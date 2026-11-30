@@ -1874,6 +1874,10 @@ func humanoid_step(dt: float) -> void:
 
 
 ## ---------------------------------------------------------------- cámara al hombro
+<<<<<<< HEAD
+=======
+var _altura_camara_moto := NAN
+>>>>>>> 84f766154e062d5e4dbee886a05f2c637f91b3ac
 const REST_CAM_DIST := 3.4          # arma apoyada: distancia de la cámara (de pie o agachado)
 const REST_CAM_DIST_TUMBADO := 3.0
 const REST_CAM_HOMBRO := 3.1        # hacia el lado (el personaje queda a un lado de la pantalla)
@@ -1927,6 +1931,13 @@ func update_camera(dt: float) -> void:
 	var eye_t := eye_base + (eye_prone - eye_base) * smooth01(maxf(prone_p, getup_p))
 	eye_cur += (eye_t - eye_cur) * minf(1, dt * 4)
 	var pivot := global_position + Vector3(0, eye_cur - rest_lower_cur, 0)
+	if en_moto:
+		if is_nan(_altura_camara_moto) or absf(pivot.y - _altura_camara_moto) > 2.0:
+			_altura_camara_moto = pivot.y
+		_altura_camara_moto = Rbx.damp(_altura_camara_moto, pivot.y, 12.0, dt)
+		pivot.y = clampf(_altura_camara_moto, pivot.y - 0.33, pivot.y + 0.33)
+	else:
+		_altura_camara_moto = NAN
 	# ladeo: la cabeza (y la cámara) salen hacia el lado y bajan un poco
 	pivot += Rbx.right(Rbx.ang(0, yaw, 0)) * lean_cur * 1.15 - Vector3(0, absf(lean_cur) * 0.18, 0)
 	# la cámara de carrera (más lejos, más campo de visión, balanceo) solo si de verdad se corre: chocando
@@ -1950,7 +1961,11 @@ func update_camera(dt: float) -> void:
 	if rest_cam > 0.001:
 		fov = lerpf(fov, REST_CAM_FOV + (Opciones.fov - 70.0), rest_cam)
 	if en_moto and not aiming:
+<<<<<<< HEAD
 		fov += clampf((v_moto - 15.0) / 55.0, 0.0, 1.0) * 14.0
+=======
+		fov += clampf((v_moto - 15.0) / 55.0, 0.0, 1.0) * 5.0
+>>>>>>> 84f766154e062d5e4dbee886a05f2c637f91b3ac
 	# mira telescópica (francotirador): aumento y el personaje no tapa la vista
 	var wcfg: Dictionary = arsenal.cfg()
 	mira_tele = aiming and wcfg.has("Scope") and arsenal.recargando <= 0.0 and arsenal.switching == null \
@@ -2071,7 +2086,7 @@ func update_camera(dt: float) -> void:
 	# temblor
 	shake = maxf(0, shake - dt * 2.5)
 	var t := now_t
-	var shk := shake * 0.02
+	var shk := shake * (0.007 if en_moto else 0.02)
 	var shake_rot := Rbx.ang(sin(t * 37.1) * shk, sin(t * 29.3 + 1.0) * shk, sin(t * 23.7 + 2.0) * shk * 0.5)
 	# balanceo al correr
 	var bob := Transform3D.IDENTITY
@@ -2082,7 +2097,11 @@ func update_camera(dt: float) -> void:
 	var roll := Rbx.ang(0, 0, -lean_cur * 0.08)
 	if en_moto:
 		# la cámara se inclina un poco con la moto en las curvas
+<<<<<<< HEAD
 		_cam_roll_moto = Rbx.damp(_cam_roll_moto, moto.inclinacion * 0.12, 4.0, dt)
+=======
+		_cam_roll_moto = Rbx.damp(_cam_roll_moto, moto.inclinacion * 0.075, 4.0, dt)
+>>>>>>> 84f766154e062d5e4dbee886a05f2c637f91b3ac
 		roll = Rbx.ang(0, 0, _cam_roll_moto)
 	else:
 		_cam_roll_moto = 0.0

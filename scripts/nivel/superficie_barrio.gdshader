@@ -6,7 +6,13 @@ varying vec3 local;
 varying vec3 normal_local;
 
 float hash(vec2 p) {
+<<<<<<< HEAD
 	return fract(sin(dot(p, vec2(17.13, 93.71))) * 4375.19);
+=======
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+>>>>>>> 84f766154e062d5e4dbee886a05f2c637f91b3ac
 }
 float ruido(vec2 p) {
 	vec2 i = floor(p), f = smoothstep(vec2(0.0), vec2(1.0), fract(p));
@@ -33,6 +39,7 @@ void fragment() {
 		relieve += 0.012 * junta;
 	} else if (acabado == 4) {
 		// Las reparaciones y la humedad rompen la uniformidad de la calle.
+<<<<<<< HEAD
 		float parche = smoothstep(0.50, 0.66, ruido(p * vec2(0.28, 0.12)));
 		float agua = smoothstep(0.60, 0.80, humedad) * parche;
 		vec2 sesgo = vec2(p.x + p.y * 0.47, p.y - p.x * 0.47);
@@ -43,6 +50,19 @@ void fragment() {
 		tono *= 0.98 - parche * 0.14 - grieta * 0.23 - agua * 0.16;
 		relieve -= grieta * 0.013;
 		rugosidad = mix(0.94, 0.33, agua);
+=======
+		float mezcla = ruido(p * 0.12) * 0.71 + ruido(p * 0.43 + 4.0) * 0.29;
+		float parche = smoothstep(0.49, 0.76, mezcla);
+		float agua = smoothstep(0.57, 0.82, humedad * 0.67 + mezcla * 0.33);
+		vec2 sesgo = vec2(p.x + p.y * 0.47, p.y - p.x * 0.47);
+		float veta = ruido(sesgo * vec2(0.48, 0.18) + vec2(ruido(p * 0.8), 0.0) * 0.36);
+		float contorno = abs(veta - 0.50);
+		float grieta = (1.0 - smoothstep(0.009, 0.019 + fwidth(veta), contorno))
+			* smoothstep(0.62, 0.87, ruido(p * 0.26 + 8.0));
+		tono *= 0.99 - parche * 0.12 - grieta * 0.27 - agua * 0.13;
+		relieve *= 0.48;
+		rugosidad = mix(0.92, 0.61, agua);
+>>>>>>> 84f766154e062d5e4dbee886a05f2c637f91b3ac
 	} else if (acabado > 0) {
 		vec2 paso = vec2(5.8, 0.63);
 		if (acabado == 1) { paso = vec2(1.55, 0.66); }
