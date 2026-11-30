@@ -1,3 +1,9 @@
+## 2026-11-29 — Desmembramiento y variedad de caídas
+
+- El desmembramiento puede separar cualquiera de las 14 articulaciones del rig, incluida la cintura. Las secciones muestran el corte en ambos lados y emiten chorros de sangre sucesivos con gotas físicas.
+- Los cortes de arma blanca son más estrechos y producen más sangre. El límite de gotas simultáneas sube a 320.
+- Las muertes del jugador y de los zombis usan 120 variantes procedurales a partir de cinco zonas de impacto, ocho direcciones y tres secuencias de caída. El ragdoll combina las curvas con el impulso físico y la postura inicial.
+
 ## 2026-11-29 — Colisiones y daño localizado
 
 - La moto genera atropellos a partir del contacto con el cuerpo y localiza el daño según el punto y la velocidad del impacto. El ajuste de altura comprueba los techos. El jugador comprueba su trayectoria al sortear obstáculos y colisiona también con cuerpos caídos.

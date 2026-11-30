@@ -1237,7 +1237,7 @@ func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary) ->
 			man.derribar(look * 38 + Vector3(0, 12, 0), 2.2)
 		else:
 			man.empujar(look * float(w.Knockback) * 0.8, float(w.get("Stagger", 0.45)))
-	Efectos.blood_at(J, ppos, -look, fuerza * (0.55 if contundente else 1.0))
+	Efectos.blood_at(J, ppos, -look, fuerza * (0.55 if contundente else 1.25), 1.0 if contundente else 1.55)
 	Efectos.sonido(J, "BatHit" if contundente else "Blade", ppos, 0.85)
 	impacto.golpe("golpe", man, pieza, ppos, clampf(dmg / 3.0, 5.0, 18.0), look)
 

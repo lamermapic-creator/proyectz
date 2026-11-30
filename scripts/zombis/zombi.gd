@@ -206,7 +206,8 @@ var _trauma_cortes := {}
 func trauma_cortante(pieza: String, energia: float, direccion: Vector3) -> void:
 	var acumulado := float(_trauma_cortes.get(pieza, 0.0)) + energia
 	_trauma_cortes[pieza] = acumulado
-	if acumulado >= (75.0 if pieza == "Head" else 48.0):
+	var umbral := 90.0 if pieza in ["UpperTorso", "LowerTorso"] else (75.0 if pieza == "Head" else 48.0)
+	if acumulado >= umbral:
 		separar_extremidad(pieza, direccion)
 
 

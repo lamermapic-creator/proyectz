@@ -153,7 +153,7 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 
 
 ## Marca adherida a la pieza animada. El mismo nodo acompaña al cuerpo al pasar a ragdoll.
-static func herida(parte: Node3D, punto: Vector3, normal: Vector3, tamano: float, corte: bool) -> void:
+static func herida(parte: Node3D, punto: Vector3, normal: Vector3, tamano: float, corte: bool, seccion := false) -> void:
 	var marcas := parte.get_node_or_null("Heridas") as Node3D
 	if marcas == null:
 		marcas = Node3D.new()
@@ -174,22 +174,24 @@ static func herida(parte: Node3D, punto: Vector3, normal: Vector3, tamano: float
 	var superficie := Node3D.new()
 	marcas.add_child(superficie)
 	superficie.position = local
-	superficie.basis = Basis.looking_at(-n, Vector3.RIGHT if absf(n.y) > 0.9 else Vector3.UP).rotated(n, randf() * TAU)
+	superficie.basis = Basis.looking_at(-n, Vector3.RIGHT if absf(n.y) > 0.9 else Vector3.UP)
+	if not seccion:
+		superficie.basis = superficie.basis.rotated(n, randf() * TAU)
 	for i in 3:
 		var capa := MeshInstance3D.new()
 		var malla := BoxMesh.new()
 		var k := 1.0 - i * 0.27
-		malla.size = Vector3(tamano * k, tamano * k * (0.32 if corte else 0.81), 0.008)
+		malla.size = Vector3(tamano * k, tamano * k * (0.20 if corte else 0.88), 0.018 if seccion else 0.008)
 		capa.mesh = malla
 		capa.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		capa.material_override = _mat_unshaded([Color8(92, 25, 24), Color8(53, 8, 9), Color8(27, 5, 7)][i])
+		capa.material_override = _mat_unshaded(([Color8(107, 16, 20), Color8(64, 8, 12), Color8(178, 108, 89)] if seccion else [Color8(92, 25, 24), Color8(53, 8, 9), Color8(27, 5, 7)])[i])
 		superficie.add_child(capa)
 		capa.position.z = 0.01 + i * 0.006
 
 
 class GotaSangre extends MeshInstance3D:
 	static var activas := 0
-	const MAXIMAS := 192
+	const MAXIMAS := 320
 	var velocidad := Vector3.ZERO
 	var tiempo := 0.0
 	var diametro := 0.1
@@ -223,7 +225,7 @@ class GotaSangre extends MeshInstance3D:
 			excluir.append(golpe.rid)
 
 
-static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0) -> void:
+static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, densidad := 1.0) -> void:
 	var escena := ctx.get_tree().current_scene
 	var padre: Node = escena if escena != null else ctx
 	var salida := normal.normalized()
@@ -233,14 +235,14 @@ static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0) ->
 	malla.radial_segments = 6
 	malla.rings = 3
 	malla.material = _mat_unshaded(Color8(80, 8, 11))
-	for i in mini(roundi(20 * fuerza), GotaSangre.MAXIMAS - GotaSangre.activas):
+	for i in mini(roundi(20 * fuerza * densidad), GotaSangre.MAXIMAS - GotaSangre.activas):
 		var gota := GotaSangre.new()
-		gota.diametro = randf_range(0.045, 0.15) * fuerza
+		gota.diametro = randf_range(0.045, 0.15) * minf(fuerza, 1.85)
 		gota.mesh = malla
 		gota.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		gota.scale = Vector3.ONE * gota.diametro
 		var dispersion := Vector3(randf_range(-0.58, 0.58), randf_range(-0.35, 0.48), randf_range(-0.58, 0.58))
-		gota.velocidad = (salida + dispersion).normalized() * randf_range(3.0, 12.0) * fuerza
+		gota.velocidad = (salida + dispersion).normalized() * randf_range(3.0, 12.0) * minf(fuerza, 2.2)
 		padre.add_child(gota)
 		GotaSangre.activas += 1
 		gota.tree_exiting.connect(func(): GotaSangre.activas -= 1)
