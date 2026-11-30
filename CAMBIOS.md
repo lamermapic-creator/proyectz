@@ -1,3 +1,8 @@
+## 2026-11-29 — Nubes volumétricas y estabilidad de la moto
+
+- Barrio del Canal y la Zona de pruebas comparten nubes volumétricas con luz solar filtrada. El asfalto del barrio usa un patrón continuo de desgaste y grietas.
+- La suspensión amortigua mejor el paso por bordillos y juntas. Al conducir, la cámara acompaña el movimiento vertical con menos sacudidas, menos balanceo y un cambio de campo visual más suave.
+
 ## 2026-11-29 — Iluminación y materiales de los mapas
 
 - Barrio del Canal y la Zona de pruebas tienen cielo nublado, luz solar cálida y sombras más suaves. La luz interior de las casas proyecta sombras sobre suelo y muebles.

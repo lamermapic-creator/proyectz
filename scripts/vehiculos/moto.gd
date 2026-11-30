@@ -84,7 +84,7 @@ const SUSP_SAG := 0.12         # compresión con el peso de la moto (con piloto,
 const SUSP_SAG_PILOTO := 0.2
 const SUSP_RECORRIDO := 0.6    # compresión máxima (hace tope)
 const SUSP_K := 170.0          # rigidez (frecuencia ~2 Hz)
-const SUSP_C := 10.0           # amortiguación (rebota un poco)
+const SUSP_C := 22.0           # amortiguación cercana a la crítica
 var cab_suelo := 0.0           # inclinación del suelo bajo las ruedas (suavizada)
 var suelo_del := {}            # último apoyo de cada rueda {pos, normal} (para aplastar el neumático)
 var suelo_tras := {}
@@ -661,6 +661,13 @@ func _mover(dt: float) -> void:
 	# --- ¿qué ruedas tocan? (en el suelo: si el suelo se aparta más deprisa de lo que la gravedad la baja, despega)
 	var tol_d := 0.004 + g2 * 0.3 if _toca_del else 0.0
 	var tol_t := 0.004 + g2 * 0.3 if _toca_tras else 0.0
+	# En un escalón bajo, la suspensión extiende la rueda en vez de disparar un salto.
+	# El margen solo vale entre superficies planas casi horizontales.
+	if apoyo0 == 2 and absf(_pend_del) < 0.08 and absf(_pend_tras) < 0.08 and absf(vf) < 35.0:
+		if h_del.has("normal") and (h_del.normal as Vector3).y > 0.99:
+			tol_d = maxf(tol_d, 0.16)
+		if h_tras.has("normal") and (h_tras.normal as Vector3).y > 0.99:
+			tol_t = maxf(tol_t, 0.16)
 	var cd := h_del.has("y") and float(h_del.y) >= fin_d.y - tol_d
 	var ct := h_tras.has("y") and float(h_tras.y) >= fin_t.y - tol_t
 	var m := m_libre
@@ -742,7 +749,7 @@ func _mover(dt: float) -> void:
 				# un escalón alto subido de golpe: frena y sacude
 				vf *= 1.0 - minf(0.3, (subida - 0.3) * 0.6)
 				if piloto != null and "shake" in piloto:
-					piloto.shake = minf(1.0, piloto.shake + subida * 0.5)
+					piloto.shake = minf(1.0, piloto.shake + minf(subida * 0.18, 0.14))
 		_pend_del = sdn
 		_pend_tras = stn
 		# velocidad vertical de cada rueda: la de su cuesta. Si el suelo la empuja hacia arriba de golpe (el canto
@@ -930,12 +937,14 @@ func _paso_suspension(dt: float, vf: float) -> void:
 	for del in [true, false]:
 		var y_e := _eje_mundo(del).y
 		var vy := (y_e - float(_eje_y.get(del, y_e))) / dt
-		var dvy := vy - float(_eje_vy.get(del, vy))
+		var previa := float(_eje_vy.get(del, vy))
+		var filtrada := Rbx.damp(previa, vy, 21.0, dt)
+		var dvy := filtrada - previa
 		_eje_y[del] = y_e
-		_eje_vy[del] = vy
+		_eje_vy[del] = filtrada
 		if apoyo == 0:
 			continue
-		var imp := clampf(dvy, -8.0, 45.0) * (0.55 if dvy > 0.0 else 0.25)
+		var imp := clampf(dvy, -7.0, 16.0) * (0.52 if dvy > 0.0 else 0.18)
 		if del:
 			sus_dv += imp
 		else:
