@@ -2639,9 +2639,9 @@ func update_rig(dt: float) -> void:
 		var lev = L.get("levanta")
 		if lev != null:
 			var lk: float = lev.k
-			var sq_l := smoothstep(0.0, 0.19, lk) * (1.0 - smoothstep(0.20, 0.88, lk))
-			crouch += 1.3 * sq_l
-			waistP -= 0.68 * sq_l
+			var sq_l := smoothstep(0.02, 0.19, lk) * (1.0 - smoothstep(0.26, 0.79, lk))
+			crouch += 1.18 * sq_l
+			waistP -= 0.48 * sq_l
 			pelvis_pitch -= 0.18 * sq_l
 			neckP += 0.35 * sq_l
 		if not grounded and va == null:

@@ -306,19 +306,23 @@ func cancelar_levantar() -> void:
 		_fisica.freeze = false
 
 
-func empezar_a_levantar() -> void:
+func empezar_a_levantar() -> bool:
 	if se_puede_levantar():
+		var de_pie := _pose_de_pie(false)
+		if de_pie.is_empty():
+			return false
 		levantando = true
 		lev_k = 0.0
 		vel_h = Vector3.ZERO
 		# desde donde quedó tumbada hasta de pie en la pata (la física se para mientras la levantan)
 		_lev_desde = cuerpo_cf()
-		var de_pie := _pose_de_pie()
 		_lev_hasta = Transform3D(Basis(Vector3.UP, de_pie[1]) * Basis(Vector3.BACK, 0.2), de_pie[0])
 		if _fisica != null:
 			_fisica.freeze = true
 			_fisica.collision_layer = 0 # (no empuja al que la está levantando)
 			_fisica.collision_mask = 0
+		return true
+	return false
 
 
 ## el piloto sale despedido (choque fuerte, aterrizaje imposible). Cómo sale y cómo cae la moto dependen del golpe
@@ -525,7 +529,7 @@ func _paso_direccion(dt: float, giro_in: float, mano: bool, v_f: float, v_l: flo
 	if piloto == null:
 		giro_in = 0.0
 	var antes := direccion
-	direccion = Rbx.damp(direccion, -giro_in * lim, 7.0, dt)
+	direccion = Rbx.damp(direccion, -giro_in * lim, lerpf(9.0, 5.0, smoothstep(6.0, 45.0, va)), dt)
 	# El ángulo medio integra el giro de este paso, en vez de usar solo el valor final.
 	var media := (antes + direccion) * 0.5
 	derrapando = Rbx.damp(derrapando, smoothstep(8.0, 22.0, va) if mano and absf(giro_in) > 0.15 else 0.0, 10.0, dt)
@@ -635,7 +639,9 @@ func _mover(dt: float) -> void:
 	if frac < 1.0:
 		var dl := d.length()
 		if dl > 1e-5:
-			n_rueda = -d / dl
+			var contacto_bloqueado := h_tras if bloqueo_tras else h_del
+			var normal := Rbx.flat(contacto_bloqueado.get("normal", Vector3.ZERO))
+			n_rueda = normal.normalized() if normal.dot(d) < -0.001 else -d / dl
 			impacto_rueda = maxf(0.0, -Rbx.flat(_vel_antes).dot(n_rueda))
 		# lo que iba contra el obstáculo se para (no se acumula velocidad empujando)
 		var plano := f * vh_f + r * vl
@@ -662,13 +668,11 @@ func _mover(dt: float) -> void:
 	# --- ¿qué ruedas tocan? (en el suelo: si el suelo se aparta más deprisa de lo que la gravedad la baja, despega)
 	var tol_d := 0.004 + g2 * 0.3 if _toca_del else 0.0
 	var tol_t := 0.004 + g2 * 0.3 if _toca_tras else 0.0
-	# En un escalón bajo, la suspensión extiende la rueda en vez de disparar un salto.
-	# El margen solo vale entre superficies planas casi horizontales.
-	if apoyo0 == 2 and absf(_pend_del) < 0.08 and absf(_pend_tras) < 0.08 and absf(vf) < 35.0:
-		if h_del.has("normal") and (h_del.normal as Vector3).y > 0.99:
-			tol_d = maxf(tol_d, 0.16)
-		if h_tras.has("normal") and (h_tras.normal as Vector3).y > 0.99:
-			tol_t = maxf(tol_t, 0.16)
+	# La rueda se extiende al bajar un bordillo. La carrocería sigue el descenso con
+	# recorrido de suspensión, sin convertir el canto en un despegue de rampa.
+	if apoyo0 == 2 and absf(_pend_del) < 0.18 and absf(_pend_tras) < 0.18 and absf(vf) < 45.0:
+		tol_d = maxf(tol_d, _extender_rueda_bordillo(h_del, fin_d.y, dt))
+		tol_t = maxf(tol_t, _extender_rueda_bordillo(h_tras, fin_t.y, dt))
 	var cd := h_del.has("y") and float(h_del.y) >= fin_d.y - tol_d
 	var ct := h_tras.has("y") and float(h_tras.y) >= fin_t.y - tol_t
 	var m := m_libre
@@ -834,7 +838,7 @@ func _mover(dt: float) -> void:
 		var col := get_slide_collision(i)
 		var cn := col.get_normal()
 		# una cuesta que se puede subir no es un choque (de la altura se encargan las ruedas)
-		if cn.y >= 0.5:
+		if cn.y >= 0.5 or _es_contacto_bordillo(col, h_del, h_tras):
 			continue
 		pared = true
 		var nf := Vector3(cn.x, 0, cn.z).normalized()
@@ -856,13 +860,6 @@ func _mover(dt: float) -> void:
 			if real.length() < vh_ahora.length():
 				var k_c := cos(cab_suelo) if apoyo == 2 else 1.0
 				vel_h = f * (real.dot(f) / maxf(0.2, k_c)) + r * real.dot(r)
-	if n_choque != Vector3.ZERO and not en_aire and not caida:
-		# rozando una pared: la moto se endereza a lo largo de ella en vez de quedarse clavada
-		var vh2 := vel_h.length()
-		if vh2 > 2.0:
-			var a_mov := atan2(-vel_h.x, -vel_h.z)
-			if absf(Rbx.wrap_a(a_mov - rumbo)) < PI * 0.5:
-				rumbo = Rbx.wrap_a(rumbo + Rbx.wrap_a(a_mov - rumbo) * minf(1.0, 5.0 * dt))
 	var golpe_nuevo := impacto > 3.0 and (_reloj - _contacto_t > 0.35 or (piloto != null and impacto >= CHOQUE))
 	if impacto > 3.0:
 		_contacto_t = _reloj
@@ -1096,7 +1093,7 @@ func _apoyo_rueda(delantera: bool, eje0: Vector3, eje1: Vector3) -> Dictionary:
 			# demasiado empinado: si da la cara (pared, bordillo alto) la para; si mira hacia donde va (el borde
 			# de una rampa o de un escalón por el que se cae) la rueda se queda sin suelo
 			if (h.normal as Vector3).dot(dir) < 0.0:
-				return {"bloq": float(i - 1) / float(n_p)}
+				return {"bloq": float(i - 1) / float(n_p), "normal": h.normal}
 			return {}
 		if h.is_empty():
 			return {}
@@ -1118,13 +1115,37 @@ func _apoyo_rueda(delantera: bool, eje0: Vector3, eje1: Vector3) -> Dictionary:
 				var subida_rampa := -normal_anterior.dot(recorrido) / maxf(normal_anterior.y, 0.45)
 				var escalon := pc.y - (r.position as Vector3).y - subida_rampa
 				if escalon > 0.15 * 1.8 + 0.25 and escalon > _escalon() + 0.05:
-					return {"bloq": float(i - 1) / float(n_p)}
+					return {"bloq": float(i - 1) / float(n_p), "normal": h.normal}
 		y = float(h.y)
 		ult = h
 	return ult
 
 
 ## escalón que la rueda puede subir: despacio un bordillo bajo; deprisa algo más alto (de un golpe)
+func _es_contacto_bordillo(col: KinematicCollision3D, del: Dictionary, tras: Dictionary) -> bool:
+	var punto := col.get_position()
+	for contacto in [del, tras]:
+		if not contacto.has("pos") or contacto.has("bloq"):
+			continue
+		var apoyo_rueda: Vector3 = contacto.pos
+		if (contacto.normal as Vector3).y < 0.25:
+			continue
+		if absf(punto.y - apoyo_rueda.y) < 0.16 and Rbx.flat(punto - apoyo_rueda).length() < 0.45:
+			return true
+	return false
+
+
+func _extender_rueda_bordillo(h: Dictionary, eje_y: float, dt: float) -> float:
+	if not h.has("y") or (h.normal as Vector3).y < 0.98:
+		return 0.0
+	var hueco := eje_y - float(h.y)
+	if hueco <= 0.0 or hueco > SUSP_RECORRIDO * 0.75:
+		return 0.0
+	var recorrido := minf(hueco, 6.5 * dt)
+	h.y = eje_y - recorrido
+	return recorrido + 0.001
+
+
 func _escalon() -> float:
 	return lerpf(ESCALON_MAX, ESCALON_RAPIDO, clampf((absf(velocidad()) - 8.0) / 17.0, 0.0, 1.0))
 
@@ -1178,6 +1199,8 @@ func _tantear(xz: Vector3, y_ini: float, y_fin: float) -> Dictionary:
 		_q_rueda.collision_mask = 1
 	# las ruedas pisan el escenario: ni personas ni otras motos (con esas chocan las formas de la moto)
 	var ex: Array[RID] = []
+	if is_instance_valid(_fisica):
+		ex.append(_fisica.get_rid())
 	for g in [GRUPO, "jugador"]:
 		for o in get_tree().get_nodes_in_group(g):
 			if o is CollisionObject3D:
@@ -1493,7 +1516,7 @@ func _crear_fisica() -> void:
 	b.center_of_mass = Vector3(0, 1.7, 0.1)
 	var mat := PhysicsMaterial.new()
 	mat.friction = 0.55
-	mat.bounce = 0.16
+	mat.bounce = 0.08
 	b.physics_material_override = mat
 	b.linear_damp = 0.05
 	b.angular_damp = 0.22
@@ -1551,7 +1574,7 @@ func _quitar_fisica() -> void:
 
 
 ## dónde y hacia dónde queda de pie (en la pata) si la levantan: [posición en el suelo, rumbo]
-func _pose_de_pie() -> Array:
+func _pose_de_pie(permitir_reubicar := true) -> Array:
 	var cpo := cuerpo_cf()
 	var p := cpo * Vector3(0, 0, 0.1)
 	var adel := Rbx.flat(-cpo.basis.z)
@@ -1564,11 +1587,11 @@ func _pose_de_pie() -> Array:
 	# hueco entre dos bloques, se ponía de pie con una rueda dentro del bloque, daba vueltas y atravesaba el suelo
 	var rumbo0 := rumbo
 	var mejor := []
-	for dg in [0.0, 0.35, -0.35, 0.7, -0.7, PI * 0.5, -PI * 0.5, PI]:
+	for dg in ([0.0, 0.35, -0.35, 0.7, -0.7, PI * 0.5, -PI * 0.5, PI] if permitir_reubicar else [0.0]):
 		var g2: float = giro + dg
 		rumbo = g2
 		var f2 := Vector3(-sin(g2), 0, -cos(g2))
-		for dd in [0.0, 0.8, -0.8, 1.6, -1.6, 2.6, -2.6]:
+		for dd in ([0.0, 0.8, -0.8, 1.6, -1.6, 2.6, -2.6] if permitir_reubicar else [0.0, 0.35, -0.35]):
 			var c := p + f2 * float(dd)
 			var hd := _tantear(c + f2 * (BATALLA * 0.5), p.y + 3.0, p.y - 4.0)
 			var ht := _tantear(c - f2 * (BATALLA * 0.5), p.y + 3.0, p.y - 4.0)
@@ -1578,12 +1601,22 @@ func _pose_de_pie() -> Array:
 				continue
 			if absf(float(hd.y) - float(ht.y)) > 0.5:
 				continue
-			mejor = [Vector3(c.x, minf(float(hd.y), float(ht.y)) - ModeloMoto.R_RUEDA, c.z), g2]
+			var destino := Vector3(c.x, maxf(float(hd.y), float(ht.y)) - ModeloMoto.R_RUEDA, c.z)
+			if not permitir_reubicar:
+				var q := PhysicsShapeQueryParameters3D.new()
+				var chasis: CollisionShape3D = _formas[0][0]
+				q.shape = chasis.shape
+				q.transform = Transform3D(Basis(Vector3.UP, g2) * Basis(Vector3.BACK, 0.2), destino) * (_formas[0][1] as Transform3D)
+				q.collision_mask = 1
+				q.exclude = exclusion_levantar()
+				if not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+					continue
+			mejor = [destino, g2]
 			break
 		if not mejor.is_empty():
 			break
 	rumbo = rumbo0
-	if not mejor.is_empty():
+	if not mejor.is_empty() or not permitir_reubicar:
 		return mejor
 	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, p.y + 4.0, p.z), Vector3(p.x, p.y - 8.0, p.z), 1)
 	var ex: Array[RID] = [get_rid()]
@@ -1596,6 +1629,12 @@ func _pose_de_pie() -> Array:
 
 
 ## tumbada (con física) o mientras la levantan
+func actualizar_levantamiento(progreso: float) -> void:
+	if levantando:
+		lev_k = progreso
+		_paso_fisica(0.0)
+
+
 func _paso_fisica(dt: float) -> void:
 	var cuerpo: Node3D = n.cuerpo
 	if levantando:
@@ -1603,11 +1642,9 @@ func _paso_fisica(dt: float) -> void:
 		caida_k = 1.0 - Rbx.smooth(lev_k)
 		var k := Rbx.smooth(lev_k)
 		var t := _lev_desde.interpolate_with(_lev_hasta, k)
-		var raiz := Transform3D(Basis(Vector3.UP, atan2(-_lev_hasta.basis.z.x, -_lev_hasta.basis.z.z)), _lev_hasta.origin)
+		var raiz := Transform3D(Basis(Vector3.UP, rumbo), t.origin)
 		global_transform = raiz
 		cuerpo.global_transform = t
-		if lev_k >= 1.0:
-			levantar()
 		_visual_ruedas(dt)
 		return
 	var b := _fisica

@@ -1,3 +1,9 @@
+## 2026-11-29 — Bordillos, levantamiento y horizonte
+
+- Las ruedas siguen los bordillos bajos al bajar mediante el recorrido de la suspensión. Los impactos con obstáculos se resuelven según la dirección de contacto, y la dirección responde de forma más progresiva a alta velocidad.
+- Al levantar la moto, se comprueba que hay apoyo y espacio para el chasis cerca de donde cayó. El manillar, el asiento y las manos avanzan juntos durante la maniobra.
+- Las nubes pierden detalle fino gradualmente cerca del horizonte para reducir el patrón visible a distancia.
+
 ## 2026-11-29 — Impactos traseros y fluidez de la moto
 
 - La rueda trasera puede levantar la suspensión al topar con un borde. La corrección del contacto mantiene el avance dentro del recorrido previsto y evita convertir la separación de una pared en velocidad hacia delante.

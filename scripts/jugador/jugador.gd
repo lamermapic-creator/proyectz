@@ -2488,12 +2488,6 @@ func levantar_moto(m: Moto) -> void:
 	if stance == 2 or prone_p > 0.01:
 		notify("Levántate primero")
 		return
-	if stance == 1:
-		set_stance(0)
-	arsenal.ir_a_recoger = null
-	if arsenal.armado() or arsenal.switching != null:
-		arsenal.guardar_ya() # hacen falta las dos manos
-	arsenal.end_rest()
 	var hacia_contacto := Rbx.flat(m.cuerpo_cf() * ModeloMoto.ASIENTO - global_position)
 	var giro := atan2(-hacia_contacto.x, -hacia_contacto.z)
 	var puno_alto := "R" if m.puno("R").origin.y > m.puno("L").origin.y else "L"
@@ -2502,7 +2496,15 @@ func levantar_moto(m: Moto) -> void:
 	if not raycast(global_position, (asiento + a_mano) * 0.5 - global_position, m.exclusion_levantar()).is_empty():
 		return
 	var derecha := Basis(Vector3.UP, giro).x
-	m.empezar_a_levantar()
+	if not m.empezar_a_levantar():
+		notify("Hace falta espacio firme para levantar la moto")
+		return
+	if stance == 1:
+		set_stance(0)
+	arsenal.ir_a_recoger = null
+	if arsenal.armado() or arsenal.switching != null:
+		arsenal.guardar_ya() # hacen falta las dos manos
+	arsenal.end_rest()
 	_vel_inercia = Vector3.ZERO
 	levantando_moto = {"moto": m, "t0": reloj, "giro": giro, "desde": rotation.y,
 		"puno": puno_alto, "puno_derecha": (a_mano - asiento).dot(derecha) > 0.0}
@@ -2519,7 +2521,7 @@ func _paso_levantar() -> void:
 	var t := reloj - float(lm.t0)
 	var total := LEVANTAR_AGARRE + Moto.LEVANTAR_DUR
 	var k := clampf(t / total, 0.0, 1.0)
-	m.lev_k = clampf((t - LEVANTAR_AGARRE) / Moto.LEVANTAR_DUR, 0.0, 1.0)
+	m.actualizar_levantamiento(clampf((t - LEVANTAR_AGARRE) / Moto.LEVANTAR_DUR, 0.0, 1.0))
 	# Las manos conservan la asignación durante todo el levantamiento.
 	var puno_alto: Vector3 = m.puno(lm.puno).origin
 	var asiento: Vector3 = m.cuerpo_cf() * (ModeloMoto.ASIENTO + Vector3(0, 0.1, 0.55))
