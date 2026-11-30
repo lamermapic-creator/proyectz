@@ -2,10 +2,6 @@
 
 [ext_resource type="Shader" path="res://scripts/nivel/cielo_exterior.gdshader" id="1"]
 
-<<<<<<< HEAD
-[sub_resource type="ShaderMaterial" id="MaterialCielo"]
-shader = ExtResource("1")
-=======
 [sub_resource type="FastNoiseLite" id="Ruido"]
 seed = 319
 frequency = 0.090
@@ -22,7 +18,6 @@ noise = SubResource("Ruido")
 [sub_resource type="ShaderMaterial" id="MaterialCielo"]
 shader = ExtResource("1")
 shader_parameter/ruido_nube = SubResource("Volumen")
->>>>>>> 84f766154e062d5e4dbee886a05f2c637f91b3ac
 
 [resource]
 radiance_size = 2

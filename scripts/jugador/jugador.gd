@@ -1874,10 +1874,7 @@ func humanoid_step(dt: float) -> void:
 
 
 ## ---------------------------------------------------------------- cámara al hombro
-<<<<<<< HEAD
-=======
 var _altura_camara_moto := NAN
->>>>>>> 84f766154e062d5e4dbee886a05f2c637f91b3ac
 const REST_CAM_DIST := 3.4          # arma apoyada: distancia de la cámara (de pie o agachado)
 const REST_CAM_DIST_TUMBADO := 3.0
 const REST_CAM_HOMBRO := 3.1        # hacia el lado (el personaje queda a un lado de la pantalla)
@@ -1961,11 +1958,7 @@ func update_camera(dt: float) -> void:
 	if rest_cam > 0.001:
 		fov = lerpf(fov, REST_CAM_FOV + (Opciones.fov - 70.0), rest_cam)
 	if en_moto and not aiming:
-<<<<<<< HEAD
-		fov += clampf((v_moto - 15.0) / 55.0, 0.0, 1.0) * 14.0
-=======
 		fov += clampf((v_moto - 15.0) / 55.0, 0.0, 1.0) * 5.0
->>>>>>> 84f766154e062d5e4dbee886a05f2c637f91b3ac
 	# mira telescópica (francotirador): aumento y el personaje no tapa la vista
 	var wcfg: Dictionary = arsenal.cfg()
 	mira_tele = aiming and wcfg.has("Scope") and arsenal.recargando <= 0.0 and arsenal.switching == null \
@@ -2097,11 +2090,7 @@ func update_camera(dt: float) -> void:
 	var roll := Rbx.ang(0, 0, -lean_cur * 0.08)
 	if en_moto:
 		# la cámara se inclina un poco con la moto en las curvas
-<<<<<<< HEAD
-		_cam_roll_moto = Rbx.damp(_cam_roll_moto, moto.inclinacion * 0.12, 4.0, dt)
-=======
 		_cam_roll_moto = Rbx.damp(_cam_roll_moto, moto.inclinacion * 0.075, 4.0, dt)
->>>>>>> 84f766154e062d5e4dbee886a05f2c637f91b3ac
 		roll = Rbx.ang(0, 0, _cam_roll_moto)
 	else:
 		_cam_roll_moto = 0.0
