@@ -146,6 +146,7 @@ func _ready() -> void:
 	rig.construir()
 	motion_mode = MOTION_MODE_FLOATING
 	camara.top_level = true
+	camara.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	yaw = rotation.y
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_crear_hud()
@@ -1243,6 +1244,7 @@ func teletransportar(pies: Vector3, giro: float) -> void:
 	cur_move = 0.0
 	yaw = giro
 	rotation.y = giro
+	reset_physics_interpolation()
 	pitch = -0.12
 	cam_pivot = null
 	var an := get_node_or_null("Animador") as Animador
@@ -1927,7 +1929,7 @@ func update_camera(dt: float) -> void:
 	var eye_prone: float = C.STANCE[2].Eye
 	var eye_t := eye_base + (eye_prone - eye_base) * smooth01(maxf(prone_p, getup_p))
 	eye_cur += (eye_t - eye_cur) * minf(1, dt * 4)
-	var pivot := global_position + Vector3(0, eye_cur - rest_lower_cur, 0)
+	var pivot := get_global_transform_interpolated().origin + Vector3(0, eye_cur - rest_lower_cur, 0)
 	if en_moto:
 		if is_nan(_altura_camara_moto) or absf(pivot.y - _altura_camara_moto) > 2.0:
 			_altura_camara_moto = pivot.y

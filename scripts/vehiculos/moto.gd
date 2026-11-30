@@ -631,6 +631,7 @@ func _mover(dt: float) -> void:
 		frac = minf(frac, float(h_tras.bloq))
 	var impacto_rueda := 0.0
 	var n_rueda := Vector3.ZERO
+	var bloqueo_tras := h_tras.has("bloq") and float(h_tras.bloq) <= frac
 	if frac < 1.0:
 		var dl := d.length()
 		if dl > 1e-5:
@@ -812,6 +813,11 @@ func _mover(dt: float) -> void:
 	var p1 := _raiz(m, c)
 	var y := p1.y
 	var mov := Vector3(p1.x - p0.x, 0, p1.z - p0.z)
+	# Un golpe atrás puede levantar el chasis, pero no adelantar su centro al reconstruir los ejes.
+	var limitar_avance := bloqueo_tras or (ct and apoyo0 > 0 and absf(_pend_tras) < 0.15 \
+		and float(h_tras.y) - fin_t.y > 0.12)
+	if limitar_avance:
+		mov += f * (clampf(mov.dot(f), minf(0.0, d.dot(f)), maxf(0.0, d.dot(f))) - mov.dot(f))
 
 	# --- desplazamiento horizontal (con choques contra paredes)
 	global_position = Vector3(p0.x, y, p0.z)
@@ -837,13 +843,16 @@ func _mover(dt: float) -> void:
 			impacto = contra
 			n_choque = nf
 	if not pared:
-		global_position = Vector3(p1.x, y, p1.z)
+		global_position = Vector3(p0.x, y, p0.z) + mov
 	else:
 		global_position.y = y
 		# la velocidad es la que de verdad ha llevado (contra una pared no se acumula velocidad "fantasma")
 		if dt > 0.0:
 			var real := Rbx.flat(get_real_velocity())
 			var vh_ahora := f * (vf * (cos(cab_suelo) if apoyo == 2 else 1.0)) + r * vl
+			# La corrección de penetración separa las formas, pero no es velocidad de conducción.
+			var avance := vh_ahora.dot(f)
+			real += f * (clampf(real.dot(f), minf(0.0, avance), maxf(0.0, avance)) - real.dot(f))
 			if real.length() < vh_ahora.length():
 				var k_c := cos(cab_suelo) if apoyo == 2 else 1.0
 				vel_h = f * (real.dot(f) / maxf(0.2, k_c)) + r * real.dot(r)

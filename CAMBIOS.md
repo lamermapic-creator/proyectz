@@ -1,3 +1,8 @@
+## 2026-11-29 — Impactos traseros y fluidez de la moto
+
+- La rueda trasera puede levantar la suspensión al topar con un borde. La corrección del contacto mantiene el avance dentro del recorrido previsto y evita convertir la separación de una pared en velocidad hacia delante.
+- Godot interpola el movimiento entre pasos de física. La cámara sigue la posición interpolada del piloto para evitar saltos visibles al conducir.
+
 ## 2026-11-29 — Nubes volumétricas y estabilidad de la moto
 
 - Barrio del Canal y la Zona de pruebas comparten nubes volumétricas con luz solar filtrada. El asfalto del barrio usa un patrón continuo de desgaste y grietas.
