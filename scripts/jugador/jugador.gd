@@ -2377,6 +2377,7 @@ func _estado_moto(k_subir: float) -> Dictionary:
 	return {
 		"cuerpo": cpo, "vel": m.velocidad(), "acel": _moto_acel, "incl": m.inclinacion,
 		"aire": m.en_aire, "direccion": m.direccion, "subir": k_subir, "lado": _moto_lado, "montaje_rapido": _moto_montaje_rapido and _moto_bajar_t < 0.0,
+		"bajando": _moto_bajar_t >= 0.0,
 		"punoL": m.puno("L"), "punoR": m.puno("R"),
 		"estriboL": m.estribo("L"), "estriboR": m.estribo("R"),
 		"pie_suelo": pie, "parada": _moto_parada,

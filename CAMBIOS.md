@@ -1,3 +1,8 @@
+## 2026-11-29 — Variaciones de animación en el juego
+
+- Se añaden 152 variantes procedurales repartidas entre marcha, carrera, sigilo, reptar, posturas, parkour, combate cuerpo a cuerpo, manejo de armas, moto, mochila y ataques de zombis.
+- La marcha mezcla ocho direcciones. Las acciones de una sola ejecución alternan curvas de preparación e impulso, manteniendo los agarres de las armas y los apoyos de manos y pies.
+
 ## 2026-11-29 — Desmembramiento y variedad de caídas
 
 - El desmembramiento puede separar cualquiera de las 14 articulaciones del rig, incluida la cintura. Las secciones muestran el corte en ambos lados y emiten chorros de sangre sucesivos con gotas físicas.

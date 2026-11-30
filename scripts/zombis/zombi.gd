@@ -97,6 +97,8 @@ var _bala := {} # contexto solo durante recibir_disparo; el contrato cuerpo a cu
 var _reaccion_balas := ImpactoBalistico.new()
 var _pieza_golpe := "UpperTorso"
 var _sale_ragdoll_t := -1.0     # mezclando la postura del suelo con la de pie (hasta esta hora)
+const Variaciones := preload("res://scripts/jugador/variaciones_animacion.gd")
+var _ataque_animado := 0
 var _fase := 0.0                # fase de la zancada
 var _brazos := 0.0              # 0 colgando .. 1 al frente
 var _var := 0.0                 # variación individual (desfase de los movimientos)
@@ -581,6 +583,8 @@ func _cambiar(nuevo: Estado) -> void:
 		return
 	var antes := estado
 	estado = nuevo
+	if nuevo == Estado.ATACAR:
+		_ataque_animado = (_ataque_animado + 1) % (2 * Variaciones.ESTILOS.size())
 	_estado_t = reloj
 	_atascos = 0
 	_rodeos = 0
@@ -980,9 +984,15 @@ func _process(dt: float) -> void:
 	# ataque: levanta los brazos (preparación) y se lanza (golpe)
 	var atk := 0.0
 	var lanza := 0.0
+	var gesto := Vector3.ZERO
+	var lado_golpe := 0.0
 	if estado == Estado.ATACAR:
 		var ta := reloj - _estado_t
 		var pg := float(C.ZOMBI.PreparaGolpe)
+		var familia := _ataque_animado % 2
+		lado_golpe = -1.0 if familia == 0 else 1.0
+		var estilo := floori(_ataque_animado / 2.0) % Variaciones.ESTILOS.size()
+		gesto = Variaciones.muestra(Variaciones.ATAQUES_ZOMBI[familia], estilo, ta / float(C.ZOMBI.Cadencia))
 		atk = Rbx.smooth(ta / pg) * (1.0 - Rbx.smooth((ta - pg) / 0.25))
 		lanza = Rbx.smooth((ta - pg + 0.1) / 0.15) * (1.0 - Rbx.smooth((ta - pg - 0.2) / 0.4))
 	var brazos_obj := 1.0 if (estado == Estado.INVESTIGAR or estado == Estado.PERSEGUIR or estado == Estado.ATACAR) else 0.0
@@ -992,8 +1002,8 @@ func _process(dt: float) -> void:
 	var baja := PIERNA * (1.0 - cos(a * amp * absf(s))) + 0.08
 	(M.Root as RigPersonaje.Motor).transform = Rbx.cf(0, -baja, -lanza * 0.4) * Rbx.ang(-0.06 - lanza * 0.15, s * 0.1 * amp, s * 0.06 * amp + 0.04)
 	# tronco encorvado, balanceándose
-	(M.Waist as RigPersonaje.Motor).transform = Rbx.ang(0, -s * 0.14 * amp + hy * 0.16, 0) \
-		* Rbx.ang(-0.3 + hp * 0.16 + atk * 0.25 - lanza * 0.35 + sin(t * 0.9) * 0.03, 0, sin(t * 0.5) * 0.05 + hr * 0.12)
+	(M.Waist as RigPersonaje.Motor).transform = Rbx.ang(0, -s * 0.14 * amp + hy * 0.16 + gesto.y, 0) \
+		* Rbx.ang(-0.3 + hp * 0.16 + atk * 0.25 - lanza * 0.35 + gesto.x + sin(t * 0.9) * 0.03, 0, sin(t * 0.5) * 0.05 + hr * 0.12 + gesto.z)
 	# cabeza: cae hacia un lado y se bambolea; buscando, mira a todas partes
 	var mira := sin(t * 1.2) * 0.6 if estado == Estado.BUSCAR else sin(t * 0.6) * 0.25
 	(M.Neck as RigPersonaje.Motor).transform = Rbx.ang(0, mira, 0) * Rbx.ang(0.22 + hh * 0.14 + sin(t * 1.3) * 0.05, 0, 0.2 + sin(t * 0.7) * 0.12)
@@ -1013,7 +1023,7 @@ func _process(dt: float) -> void:
 		var sh: RigPersonaje.Motor = M.LeftShoulder if lado == "L" else M.RightShoulder
 		var el: RigPersonaje.Motor = M.LeftElbow if lado == "L" else M.RightElbow
 		var wr: RigPersonaje.Motor = M.LeftWrist if lado == "L" else M.RightWrist
-		sh.transform = Rbx.ang(pitch_b + hp * 0.1, sg * 0.05 * _brazos, sg * (0.1 + caido * 1.1 - 0.04 * _brazos))
+		sh.transform = Rbx.ang(pitch_b + hp * 0.1 - gesto.x * (1.05 + sg * lado_golpe * 0.82), sg * 0.05 * _brazos + gesto.y * 0.4, sg * (0.1 + caido * 1.1 - 0.04 * _brazos))
 		el.transform = Rbx.ang(lerpf(0.2, 0.3, _brazos) + caido * 0.4 - lanza * 0.2, 0, 0)
 		wr.transform = Rbx.ang(-0.35 * _brazos, 0, 0)
 	_reaccion_balas.aplicar(rig, dt)

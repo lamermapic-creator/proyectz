@@ -12,6 +12,13 @@ extends Node
 
 const C = preload("res://scripts/config/zconfig.gd")
 const Muelle = Rbx.Muelle
+const Variaciones := preload("res://scripts/jugador/variaciones_animacion.gd")
+var _animaciones := Variaciones.new()
+var _acento := Vector3.ZERO
+var _fase_reptar_acento := 0.0
+var _postura_previa := 0
+var _postura_inicio := -9.0
+var _postura_animacion := 0
 
 @export var jugador: Jugador
 
@@ -2055,6 +2062,69 @@ func _preparar_transicion_pose() -> void:
 	_accion_pose = golpe
 
 
+func _variacion_juego(now: float, local: Vector3, speed: float, suelo: bool, va, hg, mt) -> Vector3:
+	var a := jugador.arsenal
+	var l: Dictionary = jugador.L
+	var postura: int = l.stance
+	if postura != _postura_previa:
+		_postura_animacion = 2 if postura == 2 else (3 if _postura_previa == 2 else (0 if postura == 1 else 1))
+		_postura_inicio = now
+		_postura_previa = postura
+	if mt != null:
+		if float(mt.subir) < 1.0:
+			var bajando: bool = mt.bajando
+			return _animaciones.evento("bajar" if bajando else ("montar_carrera" if mt.montaje_rapido else "montar"), Variaciones.MOTO[1 if bajando else 0], 1.0 - float(mt.subir) if bajando else float(mt.subir)) * Vector3(1.0, float(mt.lado), float(mt.lado))
+		var frenando := float(mt.acel) < -3.0
+		var curva := clampf(float(mt.incl) * 2.0, -1.0, 1.0)
+		var carga := smoothstep(1.0, 21.0, absf(float(mt.acel)))
+		var fase_moto := 0.25 + 0.42 * clampf(absf(float(mt.vel)) / 50.0, 0.0, 1.0)
+		var perfil_moto: Vector3 = Variaciones.MOTO[3 if frenando else 2]
+		return _animaciones.evento("frenar" if frenando else "rodar", perfil_moto, fase_moto) * Vector3(maxf(carga, absf(curva)), curva, curva)
+	if va != null:
+		var indice := 0 if va.kind == "vault" else 1
+		return _animaciones.evento(str(va.kind), Variaciones.PARKOUR[indice], float(va.p))
+	if hg != null:
+		return Variaciones.muestra(Variaciones.PARKOUR[1], 0 if float(hg.mv) < 0.0 else 1, 0.24 + 0.3 * absf(sin(float(hg.ph)))) * minf(absf(float(hg.mv)), 1.0)
+	if not a.cambio_mochila.is_empty():
+		var poner: bool = a.cambio_mochila.poner
+		return _animaciones.evento("poner_mochila" if poner else "quitar_mochila", Variaciones.EQUIPO[1 if poner else 2], a.progreso_mochila())
+	if a.recogiendo != null:
+		return _animaciones.evento("recoger", Variaciones.EQUIPO[0], (now - float(a.recogiendo.t0)) / float(a.recogiendo.dur))
+	if l.get("levanta") != null:
+		return _animaciones.evento("levantar_moto", Variaciones.EQUIPO[3], float(l.levanta.k))
+	if a.cc.accion != null:
+		var accion: Dictionary = a.cc.accion
+		var indice := ["puno", "patada", "pisoton", "empujon"].find(str(accion.tipo))
+		if indice >= 0:
+			return _animaciones.evento(str(accion.tipo) + ":" + str(accion.t0), Variaciones.COMBATE[indice], (now - float(accion.t0)) / float(accion.dur))
+	if melee_st != null and now - float(melee_st.start) < float(melee_st.dur):
+		var largo := Armas.es_larga_blanca(a.equipado)
+		return _animaciones.evento(("golpe_largo:" if largo else "golpe_corto:") + str(melee_st.start), Variaciones.COMBATE[5 if largo else 4], (now - float(melee_st.start)) / float(melee_st.dur))
+	if reload_st != null and now - float(reload_st.start) < float(reload_st.dur):
+		return _animaciones.evento("recarga:" + str(reload_st.start), Variaciones.ARMAS[2], (now - float(reload_st.start)) / float(reload_st.dur))
+	if draw_st != null:
+		return _animaciones.evento("sacar", Variaciones.ARMAS[0], (now - float(draw_st.t0)) * 2.1)
+	if a.switching != null:
+		var guardar := str(a.switching.next).is_empty()
+		return _animaciones.evento("guardar" if guardar else "sacar", Variaciones.ARMAS[1 if guardar else 0], (now - float(a.switching.t0)) * 2.1)
+	if now - last_shot_t < 0.24:
+		var indice := 3 if Armas.base(a.equipado) == "Pistola" else 4
+		return _animaciones.evento("disparo:" + str(last_shot_t), Variaciones.ARMAS[indice], (now - last_shot_t) / 0.24)
+	if l.aiming and _entrada_apuntar < 0.45:
+		return _animaciones.evento("apuntar", Variaciones.ARMAS[5], _entrada_apuntar / 0.45)
+	if now - _postura_inicio < 0.65:
+		return _animaciones.evento("postura_" + str(_postura_animacion), Variaciones.POSTURAS[_postura_animacion], (now - _postura_inicio) / 0.65)
+	if not suelo and jugador.estado in ["Jumping", "Freefall"]:
+		var saltando := local.y > 0.0
+		var avance := clampf(1.0 - local.y / 14.0, 0.0, 1.0) if saltando else clampf(-local.y / 24.0, 0.0, 1.0)
+		return _animaciones.evento("salto" if saltando else "caida", Variaciones.PARKOUR[2 if saltando else 3], avance)
+	_animaciones.evento("", Vector3.ZERO, 0.0)
+	if speed < 0.2:
+		return Vector3.ZERO
+	var modo := 3 if postura == 2 else (2 if postura == 1 else (1 if speed > C.PLAYER.WalkSpeed + 2.5 else 0))
+	return Variaciones.marcha(local, modo, _fase_reptar_acento if postura == 2 else gait_ph) * smoothstep(0.2, 4.0, speed)
+
+
 func update_rig(dt: float) -> void:
 	var J := jugador
 	var L: Dictionary = J.L
@@ -2940,6 +3010,17 @@ func update_rig(dt: float) -> void:
 	neckP += float(cc_pose.get("cue_p", 0.0))
 	neckR += float(cc_pose.get("cue_r", 0.0))
 	## ------------------------------------------------ torso provisional (para calcular el pecho)
+	if stance == 2:
+		_fase_reptar_acento = fposmod(_fase_reptar_acento + speed * dt * 2.3, TAU)
+	var acento := _variacion_juego(now, lv, speed, grounded, va, hg, mt)
+	_acento = _acento.lerp(acento, 1.0 - exp(-16.0 * dt))
+	var peso_acento := 0.45 if aiming else 1.0
+	waistP += _acento.x * peso_acento
+	waistY += _acento.y * peso_acento
+	waistR += _acento.z * peso_acento
+	neckP -= _acento.x * 0.45
+	neckY -= _acento.y * 0.32
+	neckR -= _acento.z * 0.38
 	var Mw: RigPersonaje.Motor = M.Waist
 	Mw.transform = Rbx.ang(0, waistY, 0) * Rbx.ang(waistP + breath, 0, waistR)
 	var chest_cf := fk(pelvis_cf, Mw)
