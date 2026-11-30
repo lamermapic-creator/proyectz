@@ -1,3 +1,8 @@
+## 2026-11-29 — Expresiones faciales
+
+- El superviviente parpadea, frunce el ceño al apuntar, abre la boca al jadear y gesticula al recibir daño.
+- Las doce variantes de zombi parpadean de forma desfasada y abren la boca al gruñir o atacar. Al morir, el rostro se relaja y acompaña al cuerpo físico.
+
 ## 2026-11-29 — Variaciones de animación en el juego
 
 - Se añaden 152 variantes procedurales repartidas entre marcha, carrera, sigilo, reptar, posturas, parkour, combate cuerpo a cuerpo, manejo de armas, moto, mochila y ataques de zombis.

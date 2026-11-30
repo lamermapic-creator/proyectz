@@ -125,6 +125,8 @@ var P := {}      # nombre de pieza -> Node3D (con su tamaño en meta "size")
 var _meshes: Array[GeometryInstance3D] = []
 var _fade := 0.0
 var _mats := {}
+const Rostro := preload("res://scripts/jugador/rostro.gd")
+var rostro := Rostro.new()
 
 
 func _ready() -> void:
@@ -170,6 +172,8 @@ func construir() -> void:
 		m.apply()
 	if _usa_modelo():
 		_cargar_modelo()
+		if not Engine.is_editor_hint():
+			rostro.preparar(P.Head, modelo.begins_with("zombi_"))
 		if modelo == "superviviente":
 			_cubrir_union_rodilla_izquierda()
 		return

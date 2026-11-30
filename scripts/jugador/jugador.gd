@@ -1231,6 +1231,13 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	update_camera(minf(dt, 0.1))
 	_update_hud()
+	var vivo := health > 0.0
+	var dolor := 1.0 - smoothstep(0.0, 0.55, reloj - _danio_t)
+	var esfuerzo := maxf(fatiga, 0.45 if L.sprinting else 0.0)
+	var tension := maxf(dolor, 0.74 if aiming else (0.65 if arsenal.cc.accion != null else esfuerzo * 0.55))
+	var aliento := (0.62 + 0.38 * sin(reloj * lerpf(3.2, 8.0, esfuerzo))) * esfuerzo
+	var boca := maxf(aliento * 0.75, dolor * 0.85)
+	rig.rostro.actualizar(dt, tension if vivo else 0.0, boca if vivo else 0.18, dolor * 0.55 if vivo else 0.86, vivo)
 
 
 ## ---------------------------------------------------------------- teletransporte (menú de trucos)

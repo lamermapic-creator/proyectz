@@ -1028,6 +1028,12 @@ func _process(dt: float) -> void:
 		wr.transform = Rbx.ang(-0.35 * _brazos, 0, 0)
 	_reaccion_balas.aplicar(rig, dt)
 	rig.aplicar()
+	var dolor := clampf(absf(hh) * 0.20 + absf(hp) * 0.12, 0.0, 1.0)
+	var gruñido := maxf(maxf(atk, lanza), alerta * (0.22 + 0.16 * sin(t * 3.5)))
+	if vivo():
+		rig.rostro.actualizar(dt, maxf(atk * 0.8, alerta * 0.35), maxf(gruñido, dolor * 0.6), dolor * 0.5)
+	else:
+		rig.rostro.actualizar(dt, 0.0, 0.27, 0.68, false)
 	_etiqueta.visible = Ruido.ver
 	if Ruido.ver:
 		_etiqueta.text = "%s\nalerta %.2f · vista %.2f" % [NOMBRE_ESTADO[estado], alerta, sospecha]
