@@ -138,28 +138,21 @@ func _construir() -> void:
 	# Luz y ambiente
 	var sol := DirectionalLight3D.new()
 	sol.name = "Sol"
-	sol.rotation_degrees = Vector3(-50, -35, 0)
+	sol.rotation_degrees = Vector3(-43, -39, 0)
 	sol.shadow_enabled = true
-	sol.light_energy = 1.2
+	sol.light_energy = 1.08
 	sol.light_color = Color("ffe9d8")
-	sol.light_angular_distance = 0.6
+	sol.light_angular_distance = 0.8
 	sol.directional_shadow_blend_splits = true
 	g.add_child(sol)
 
 	var we := WorldEnvironment.new()
 	we.name = "Ambiente"
 	var env := Environment.new()
-	var cielo := Sky.new()
-	var cielo_mat := ProceduralSkyMaterial.new()
-	cielo_mat.sky_top_color = Color("556b82")
-	cielo_mat.sky_horizon_color = Color("b0b8bd")
-	cielo_mat.ground_bottom_color = Color("343b41")
-	cielo_mat.ground_horizon_color = Color("b0b8bd")
-	cielo.sky_material = cielo_mat
 	env.background_mode = Environment.BG_SKY
-	env.sky = cielo
+	env.sky = preload("res://escenas/cielo_exterior.tres")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.65
+	env.ambient_light_energy = 0.54
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.ssao_enabled = true
 	env.ssao_radius = 1.0
@@ -247,20 +240,9 @@ func _mat(c: Color) -> StandardMaterial3D:
 	return m
 
 
-func _mat_cuadricula() -> StandardMaterial3D:
-	# Cuadricula de 1 m generada por codigo (proyeccion triplanar en mundo)
-	var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
-	img.fill(Color(0.42, 0.44, 0.42))
-	for i in 64:
-		for j in 2:
-			img.set_pixel(i, j, Color(0.3, 0.32, 0.3))
-			img.set_pixel(j, i, Color(0.3, 0.32, 0.3))
-	img.generate_mipmaps()
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3.ONE * 0.31 # cuadros de 1 m
-	m.roughness = 0.9
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	return m
+func _mat_cuadricula() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/nivel/superficie_barrio.gdshader")
+	mat.set_shader_parameter("color_base", Color("606660"))
+	mat.set_shader_parameter("acabado", 5)
+	return mat
