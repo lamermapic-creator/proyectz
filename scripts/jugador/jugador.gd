@@ -151,7 +151,7 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_crear_hud()
 	# capas: 1 = escenario, 2 = zonas de impacto de los muñecos (solo balas), 4 = cuerpos de los muñecos
-	collision_mask = 1 | 4
+	collision_mask = 1 | 4 | Ragdoll.CAPA
 	arsenal = Arsenal.new()
 	arsenal.name = "Arsenal"
 	add_child(arsenal)
@@ -520,7 +520,9 @@ func set_stance(n: int) -> void:
 		if not hit.is_empty():
 			desp = clampf(bajo.distance_to(hit.position) - 0.7, 0.0, desp)
 		rotation.y += PI
-		global_position += adelante * desp
+		var origen := global_position
+		move_and_collide(adelante * desp)
+		desp = origen.distance_to(global_position)
 		L.levanta_arriba = {"desp": desp, "t0": ahora()}
 		supine = false
 	if n != 2:
@@ -736,6 +738,22 @@ func step_vault(dt: float) -> void:
 	var v: Dictionary = vaulting
 	var t: float = (ahora() - v.t0) / v.dur
 	var pos := _vault_path(v, minf(t, 1))
+	var q := _preparar_consulta_esfera(global_position, 0.48, pos - global_position)
+	q.collision_mask = 1 | 4 | Ragdoll.CAPA
+	var barrido := get_world_3d().direct_space_state.cast_motion(q)
+	if barrido.size() == 2 and barrido[0] < 0.99:
+		global_position = global_position.lerp(pos, barrido[0])
+		vaulting = null
+		L.vault = null
+		collision_layer = 1
+		collision_mask = 1 | 4 | Ragdoll.CAPA
+		velocity = Vector3.ZERO
+		vel_real = Vector3.ZERO
+		_vel_inercia = Vector3.ZERO
+		_set_estado("Freefall")
+		if v.kind != "vault":
+			arsenal.sacar_tras_trepar()
+		return
 	global_position = pos
 	var rumbo := Rbx.yaw_of(Rbx.look_at(pos, pos + v.dir))
 	rotation.y = lerp_angle(float(v.yaw_inicial), rumbo, smooth01(t / 0.24))
@@ -746,7 +764,7 @@ func step_vault(dt: float) -> void:
 		vaulting = null
 		L.vault = null
 		collision_layer = 1
-		collision_mask = 1 | 4
+		collision_mask = 1 | 4 | Ragdoll.CAPA
 		velocity = v.exitVel
 		vel_real = velocity
 		_vel_inercia = Rbx.flat(v.exitVel)
@@ -937,7 +955,7 @@ func soltar_cornisa(msg := "") -> void:
 	colgado = null
 	L.hang = null
 	collision_layer = 1
-	collision_mask = 1 | 4
+	collision_mask = 1 | 4 | Ragdoll.CAPA
 	_soltado_t = ahora()
 	velocity = n * 2.5
 	vel_real = velocity
@@ -1227,7 +1245,7 @@ func teletransportar(pies: Vector3, giro: float) -> void:
 		ragdoll = null
 		L.knocked = false
 		collision_layer = 1
-		collision_mask = 1 | 4
+		collision_mask = 1 | 4 | Ragdoll.CAPA
 	if moto != null:
 		bajar_moto(true)
 	if colgado != null:
@@ -1237,7 +1255,7 @@ func teletransportar(pies: Vector3, giro: float) -> void:
 		L.vault = null
 	_subir_a = null
 	collision_layer = 1
-	collision_mask = 1 | 4
+	collision_mask = 1 | 4 | Ragdoll.CAPA
 	global_position = pies + Vector3(0, center_cur + 0.1, 0)
 	velocity = Vector3.ZERO
 	vel_real = Vector3.ZERO
@@ -1256,12 +1274,35 @@ func teletransportar(pies: Vector3, giro: float) -> void:
 ## (de momento solo hacen daño los zombis; ver docs/RUIDO_Y_ZOMBIS.md)
 const MUERTE_REINICIO := 4.0 # s desde que muere hasta que se reinicia el nivel
 var _danio_t := -99.0
+var _pierna_herida_hasta := -1.0
+var _brazo_herido_hasta := -1.0
+var _pieza_ultimo_golpe := "UpperTorso"
+
+
+static func pieza_cercana(rig_golpeado: RigPersonaje, punto: Vector3) -> String:
+	var pieza := "UpperTorso"
+	var minimo := INF
+	for nombre in rig_golpeado.P:
+		var parte: Node3D = rig_golpeado.P[nombre]
+		var tam: Vector3 = parte.get_meta("size", Vector3.ONE)
+		var local := parte.to_local(punto)
+		var exceso := (local.abs() - tam * 0.5).max(Vector3.ZERO)
+		var distancia := exceso.length_squared() + local.length_squared() * 0.05
+		if distancia < minimo:
+			minimo = distancia
+			pieza = nombre
+	return pieza
+
+
+func recibir_impacto_local(cantidad: float, desde: Vector3, punto: Vector3) -> void:
+	recibir_danio(cantidad, desde, pieza_cercana(rig, punto), punto)
+
 var _muerte_t := -1.0
 var _reiniciando := false
 
 
 ## recibe un golpe de cantidad puntos desde la posición "desde" (para el empujón y la reacción)
-func recibir_danio(cantidad: float, desde: Vector3 = Vector3.ZERO) -> void:
+func recibir_danio(cantidad: float, desde: Vector3 = Vector3.ZERO, pieza := "UpperTorso", punto := Vector3.INF) -> void:
 	if health <= 0.0 or cantidad <= 0.0 or invencible:
 		return
 	# bloqueando de frente (Arsenal.cc_bloquear): pasa solo una parte; parado a tiempo, nada
@@ -1275,6 +1316,19 @@ func recibir_danio(cantidad: float, desde: Vector3 = Vector3.ZERO) -> void:
 			(an0.S.hitPitch as Rbx.Muelle).impulse(-1.5)
 		return
 	cantidad *= parte
+	_pieza_ultimo_golpe = pieza
+	if pieza == "Head":
+		cantidad *= 1.55
+	elif "Leg" in pieza or "Foot" in pieza:
+		cantidad *= 0.8
+		_pierna_herida_hasta = reloj + clampf(cantidad * 0.4, 2.0, 9.0)
+	elif "Arm" in pieza or "Hand" in pieza:
+		cantidad *= 0.8
+		_brazo_herido_hasta = reloj + clampf(cantidad * 0.3, 1.5, 6.0)
+	if punto != Vector3.INF and cantidad >= 7.0 and rig.P.has(pieza):
+		var normal := (desde - punto).normalized()
+		Efectos.herida(rig.P[pieza], punto, normal, clampf(cantidad / 75.0, 0.12, 0.4), false)
+		Efectos.blood_at(self, punto, normal, clampf(cantidad / 35.0, 0.25, 1.2))
 	health = maxf(0.0, health - cantidad)
 	_danio_t = reloj
 	shake = minf(1.0, shake + 0.45)
@@ -1289,7 +1343,7 @@ func recibir_danio(cantidad: float, desde: Vector3 = Vector3.ZERO) -> void:
 		_golpe_dir = dir.normalized()
 	if ragdoll != null and dir.length() > 0.01:
 		# ya en el suelo: el golpe sacude el cuerpo
-		ragdoll.golpe("UpperTorso", dir.normalized() * minf(cantidad * 0.3, 8.0) + Vector3(0, 1, 0))
+		ragdoll.golpe(pieza, dir.normalized() * minf(cantidad * 0.3, 8.0) + Vector3(0, 1, 0))
 	elif health > 0.0 and moto == null and ragdoll == null and cantidad >= 15.0 and reloj - _ragdoll_t > DERRIBO_ESPERA \
 			and colgado == null and vaulting == null and not bloqueado:
 		# un golpe fuerte puede tirarte al suelo (más fácil si ya estás muy herido)
@@ -1297,7 +1351,7 @@ func recibir_danio(cantidad: float, desde: Vector3 = Vector3.ZERO) -> void:
 		if randf() < prob:
 			var dd := dir.normalized() if dir.length() > 0.01 else -Rbx.look(root_cf())
 			ragdoll_iniciar(vel_real, {"comportamiento": "caer", "impulso": dd * (8.0 + cantidad * 0.15) + Vector3(0, 2.5, 0),
-				"pieza": "UpperTorso", "duracion": 1.4})
+				"pieza": pieza, "duracion": 1.4})
 	# el cuerpo encaja el golpe (muelles de impacto del animador)
 	var an := get_node_or_null("Animador") as Animador
 	if an and not an.S.is_empty():
@@ -1319,7 +1373,7 @@ func _morir() -> void:
 		vaulting = null
 		L.vault = null
 		collision_layer = 1
-		collision_mask = 1 | 4
+		collision_mask = 1 | 4 | Ragdoll.CAPA
 		_set_estado("Freefall")
 	firing = false
 	aiming = false
@@ -1329,7 +1383,7 @@ func _morir() -> void:
 		ragdoll.morir()
 	else:
 		ragdoll_iniciar(vel_real, {"comportamiento": "morir", "vivo": false, "duracion": -1.0,
-			"impulso": _golpe_dir * 9.0 + Vector3(0, 2, 0), "pieza": "UpperTorso"})
+			"impulso": _golpe_dir * 9.0 + Vector3(0, 2, 0), "pieza": _pieza_ultimo_golpe})
 	# (la pantalla de muerte la pone HudDanio)
 
 
@@ -1446,6 +1500,8 @@ func update_character(dt: float) -> void:
 			speed = minf(speed, lerpf(C.PLAYER.WalkSpeed * (1.3 - 0.1 * back_k), C.PLAYER.SprintSpeed, pow(fwd_k, 2.0)))
 	else:
 		speed *= 0.9 + 0.1 * fwd_k - 0.12 * back_k
+	if reloj < _pierna_herida_hasta:
+		speed *= 0.62
 	# cansancio: por debajo del 40 % de estamina se va notando; agotado, del todo
 	var fat_obj := 1.0 if exhausted else clampf((0.4 - stamina / C.PLAYER.StaminaMax) / 0.4, 0.0, 1.0)
 	fatiga = Rbx.damp(fatiga, fat_obj, 1.5, dt)
@@ -1871,7 +1927,7 @@ func humanoid_step(dt: float) -> void:
 			if nxz.length() < 0.05:
 				# borde casi justo debajo: empujar en la dirección en la que iba (o hacia delante)
 				nxz = Rbx.flat(vel_real) if Rbx.flat(vel_real).length() > 0.1 else Rbx.look(global_transform)
-			global_position += nxz.normalized() * 5.0 * dt
+			move_and_collide(nxz.normalized() * 5.0 * dt)
 	vel_real = get_real_velocity()
 
 
@@ -2082,6 +2138,8 @@ func update_camera(dt: float) -> void:
 	shake = maxf(0, shake - dt * 2.5)
 	var t := now_t
 	var shk := shake * (0.007 if en_moto else 0.02)
+	if aiming and reloj < _brazo_herido_hasta:
+		shk += 0.003
 	var shake_rot := Rbx.ang(sin(t * 37.1) * shk, sin(t * 29.3 + 1.0) * shk, sin(t * 23.7 + 2.0) * shk * 0.5)
 	# balanceo al correr
 	var bob := Transform3D.IDENTITY
@@ -2442,7 +2500,7 @@ func _fin_moto(m: Moto) -> void:
 	_vel_inercia = Vector3.ZERO
 	_moto_bajar_t = -1.0
 	collision_layer = 1
-	collision_mask = 1 | 4
+	collision_mask = 1 | 4 | Ragdoll.CAPA
 	L.moto = null
 	var giro := m.rumbo if m != null else rotation.y
 	global_transform = Transform3D(Basis(Vector3.UP, giro), global_position)
@@ -2621,7 +2679,11 @@ func _ragdoll_impacto(vel: float) -> void:
 	var mult := 1.5 if arriba < -0.25 else (1.15 if arriba < 0.45 else 1.0)
 	var dmg := danio_caida(vel) * mult
 	if dmg > 0.5:
-		recibir_danio(dmg, ragdoll.pelvis() - Vector3(0, 2.5, 0))
+		var pieza := "Head" if arriba < -0.25 else ("LeftFoot" if arriba > 0.55 else "UpperTorso")
+		var punto: Vector3 = (rig.P[pieza] as Node3D).global_position
+		recibir_danio(dmg, punto - Vector3.UP, pieza, punto)
+		if health <= 0.0 and vel >= float(C.FALL.LethalSpeed) * 1.65 and is_instance_valid(ragdoll):
+			ragdoll.separar(pieza, Vector3.UP)
 	if health <= 0.0:
 		return
 	var sev := clampf(dmg / 70.0, 0.0, 1.0)
@@ -2653,7 +2715,7 @@ func _aterrizaje_fuerte(vel: float) -> void:
 	if vel <= float(F.SafeSpeed) or health <= 0.0:
 		return
 	var dmg := danio_caida(vel)
-	recibir_danio(dmg, global_position + Vector3(0, -3, 0))
+	recibir_danio(dmg, global_position + Vector3(0, -3, 0), "LeftFoot")
 	if health > 0.0 and vel >= float(F.KnockSpeed) and ragdoll == null:
 		var sev := clampf(dmg / 70.0, 0.0, 1.0)
 		ragdoll_iniciar(Rbx.flat(vel_real) * 0.3 + Vector3(0, -2, 0), {"comportamiento": "impacto", "gravedad": sev,
@@ -2736,7 +2798,7 @@ func _ragdoll_levantarse() -> void:
 	velocity = Vector3.ZERO
 	vel_real = Vector3.ZERO
 	collision_layer = 1
-	collision_mask = 1 | 4
+	collision_mask = 1 | 4 | Ragdoll.CAPA
 	L.knocked = false
 	stance = 0
 	prone_p = 0.0

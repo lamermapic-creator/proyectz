@@ -1,3 +1,9 @@
+## 2026-11-29 — Colisiones y daño localizado
+
+- La moto genera atropellos a partir del contacto con el cuerpo y localiza el daño según el punto y la velocidad del impacto. El ajuste de altura comprueba los techos. El jugador comprueba su trayectoria al sortear obstáculos y colisiona también con cuerpos caídos.
+- Las lesiones de pierna ralentizan al jugador y pueden derribar al zombi. Las lesiones de brazo afectan a la puntería del jugador y a la fuerza de ataque del zombi. La cabeza y el torso tienen reacciones distintas.
+- Los impactos graves con machete, hacha o francotirador acumulan daño por pieza y pueden separar partes del ragdoll del zombi, también después de morir. Los cortes dejan marcas en ambos extremos y proyectan más sangre. Un impacto extremo y mortal también puede separar la pieza golpeada del jugador.
+
 ## 2026-11-29 — Bordillos, levantamiento y horizonte
 
 - Las ruedas siguen los bordillos bajos al bajar mediante el recorrido de la suspensión. Los impactos con obstáculos se resuelven según la dirección de contacto, y la dirección responde de forma más progresiva a alta velocidad.

@@ -123,7 +123,7 @@ func _ready() -> void:
 	add_to_group(GRUPO)
 	motion_mode = MOTION_MODE_FLOATING
 	collision_layer = 1
-	collision_mask = 1
+	collision_mask = 1 | 4 | Ragdoll.CAPA
 	rumbo = rotation.y
 	rotation = Vector3(0, rumbo, 0)
 	n = ModeloMoto.construir(self)
@@ -513,9 +513,6 @@ func paso(dt: float, mandos: Dictionary) -> void:
 
 	# --- motor: marchas, revoluciones, sonido y ruido para los zombis
 	_paso_motor(dt, v_now, g_in)
-	# --- atropellos
-	if piloto != null or absf(v_now) > ATROPELLO_MIN:
-		_atropellar()
 	_visual(dt)
 
 
@@ -816,6 +813,12 @@ func _mover(dt: float) -> void:
 	vel_h = f * vf + r * vl
 	var p1 := _raiz(m, c)
 	var y := p1.y
+	# El ajuste de altura de las ruedas no debe colocar el chasis al otro lado de un techo.
+	if y > p0.y:
+		var techo := KinematicCollision3D.new()
+		if test_move(global_transform, Vector3.UP * (y - p0.y), techo) and techo.get_normal().y < -0.4:
+			y = p0.y + maxf(techo.get_travel().y, 0.0)
+			vel_v = minf(vel_v, 0.0)
 	var mov := Vector3(p1.x - p0.x, 0, p1.z - p0.z)
 	# Un golpe atrás puede levantar el chasis, pero no adelantar su centro al reconstruir los ejes.
 	var limitar_avance := bloqueo_tras or (ct and apoyo0 > 0 and absf(_pend_tras) < 0.15 \
@@ -837,6 +840,11 @@ func _mover(dt: float) -> void:
 	for i in get_slide_collision_count():
 		var col := get_slide_collision(i)
 		var cn := col.get_normal()
+		var objeto := col.get_collider() as CollisionObject3D
+		if objeto != null and (objeto.collision_layer & (4 | Ragdoll.CAPA)) != 0:
+			pared = true
+			_atropellar_contacto(objeto, col.get_position(), cn)
+			continue
 		# una cuesta que se puede subir no es un choque (de la altura se encargan las ruedas)
 		if cn.y >= 0.5 or _es_contacto_bordillo(col, h_del, h_tras):
 			continue
@@ -1294,59 +1302,36 @@ func _paso_motor(dt: float, v_f: float, g_in: float) -> void:
 
 
 ## ---------------------------------------------------------------- atropellos
-func _atropellar() -> void:
-	var va := vel_h.length()
-	if va < 2.0 or caida:
+func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vector3) -> void:
+	var objetivo: Node = cuerpo.get_meta("objetivo", cuerpo)
+	if not objetivo.has_method("recibir_danio"):
+		objetivo = cuerpo.get_parent()
+	if not is_instance_valid(objetivo) or not objetivo.is_in_group("objetivos"):
 		return
-	var dir_mov := vel_h / va
-	var p := global_position
-	for o in get_tree().get_nodes_in_group("objetivos"):
-		if not o.vivo():
-			continue
-		var c: Vector3 = o.centro()
-		var rel := c - p
-		if rel.y < -1.0 or rel.y > 6.5:
-			continue
-		var long := rel.dot(dir_mov)
-		var lat := absf(rel.dot(Vector3(-dir_mov.z, 0, dir_mov.x)))
-		var id := o.get_instance_id()
-		if _reloj - float(_golpeados.get(id, -9.0)) < 0.7:
-			continue
-		if o.en_pie():
-			# de pie, delante de la rueda delantera
-			if long > 1.5 and long < 4.2 and lat < 1.5:
-				_golpeados[id] = _reloj
-				if va < ATROPELLO_MIN:
-					o.empujar(dir_mov * va * 1.2, 0.5)
-					vel_h *= 0.7
-					continue
-				var danio := (va - 6.0) * 1.7
-				var imp := dir_mov * va * 0.9 + Vector3(0, va * 0.35, 0)
-				var murio: bool = o.recibir_danio(danio, "UpperTorso", imp)
-				if not murio and o.en_pie():
-					o.derribar(imp, 2.5)
-				atropellos += 1
-				vel_h *= clampf(1.0 - 9.0 / maxf(va, 1.0), 0.6, 0.92)
-				_golpe_susp(3.0, 2.0)
-				Efectos.blood_at(self, c, -dir_mov)
-				Efectos.sonido(self, "Blunt", c, 1.4, 0.75)
-				Efectos.sonido(self, "Flesh", c, 1.0, 0.8)
-				Ruido.emitir(self, c, C.RUIDO.GolpeContundente, Ruido.GOLPE, piloto if piloto != null else self)
-				if piloto != null:
-					piloto.shake = minf(1.0, piloto.shake + 0.35)
-					if piloto.get("arsenal") != null:
-						piloto.arsenal._confirmar(murio, false)
-				# a mucha velocidad, el golpe desestabiliza (un bache fuerte)
-				inclinacion += (randf() - 0.5) * 0.2
-		else:
-			# caído en el suelo: las ruedas le pasan por encima (bache y algo de daño)
-			if long > -2.6 and long < 2.6 and lat < 1.0 and va > 4.0:
-				_golpeados[id] = _reloj
-				o.recibir_danio(va * 0.6, "UpperTorso", dir_mov * 4.0)
-				_golpe_susp(4.0 + va * 0.08, 4.0 + va * 0.08)
-				Efectos.sonido(self, "Flesh", c, 0.8, 0.7)
-				if piloto != null:
-					piloto.shake = minf(1.0, piloto.shake + 0.2)
+	var velocidad_impacto := maxf(0.0, -_vel_antes.dot(normal))
+	var id := objetivo.get_instance_id()
+	if velocidad_impacto < 2.0 or _reloj - float(_golpeados.get(id, -9.0)) < 0.7:
+		return
+	_golpeados[id] = _reloj
+	var direccion := -normal
+	if not objetivo.en_pie():
+		var pieza_caida: String = cuerpo.get_meta("pieza", Jugador.pieza_cercana(objetivo.rig, punto))
+		objetivo.recibir_danio(velocidad_impacto * 0.45, pieza_caida, direccion * velocidad_impacto)
+		_golpe_susp(2.5, 2.0)
+		return
+	if velocidad_impacto < ATROPELLO_MIN:
+		objetivo.empujar(direccion * velocidad_impacto, 0.3)
+		return
+	var pieza := Jugador.pieza_cercana(objetivo.rig, punto)
+	var impulso := direccion * velocidad_impacto * 0.9 + Vector3.UP * velocidad_impacto * 0.18
+	var murio: bool = objetivo.recibir_danio((velocidad_impacto - 6.0) * 1.7, pieza, impulso)
+	if not murio and objetivo.en_pie():
+		objetivo.derribar(impulso, 2.5)
+	atropellos += 1
+	_golpe_susp(3.0, 2.0)
+	Efectos.blood_at(self, punto, direccion, 0.85)
+	Efectos.sonido(self, "Blunt", punto, 1.4, 0.75)
+	Ruido.emitir(self, punto, C.RUIDO.GolpeContundente, Ruido.GOLPE, piloto if piloto != null else self)
 
 
 ## ---------------------------------------------------------------- aspecto

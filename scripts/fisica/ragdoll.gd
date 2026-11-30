@@ -564,7 +564,7 @@ var _separadas := {}
 
 ## Suelta la rama completa del rig: los cuerpos y las uniones internas siguen simulándose.
 func separar(pieza: String, direccion: Vector3) -> void:
-	if vivo or _mezcla >= 0.0 or pieza in ["Head", "UpperTorso", "LowerTorso"]:
+	if vivo or _mezcla >= 0.0 or pieza in ["UpperTorso", "LowerTorso"]:
 		return
 	for mn in ART:
 		var motor: RigPersonaje.Motor = rig.M[mn]
@@ -597,7 +597,8 @@ func _desprender(union: Joint3D, motor: RigPersonaje.Motor, direccion: Vector3) 
 	var ancho := minf(tam.x, tam.z) * 0.85
 	Efectos.herida(parte, punto, hacia_base, ancho, false)
 	Efectos.herida(base, punto, -hacia_base, ancho, false)
-	Efectos.blood_at(self, punto, direccion, 1.15)
+	Efectos.blood_at(self, punto, direccion, 1.65)
+	Efectos.blood_at(self, punto, -hacia_base, 0.65)
 	var impulso := (direccion * 1.9 - hacia_base * 1.4 + Vector3.UP * 0.6) * miembro.mass
 	# La primera fase coloca y suelta los cuerpos. Da el impulso una vez arrancada.
 	if _fase == 0:

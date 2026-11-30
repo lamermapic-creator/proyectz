@@ -198,6 +198,18 @@ func recibir_disparo(cantidad: float, pieza: String, impulso: Vector3, punto: Ve
 	return muerto
 
 
+var _danio_pierna := 0.0
+var _danio_brazo := 0.0
+var _trauma_cortes := {}
+
+
+func trauma_cortante(pieza: String, energia: float, direccion: Vector3) -> void:
+	var acumulado := float(_trauma_cortes.get(pieza, 0.0)) + energia
+	_trauma_cortes[pieza] = acumulado
+	if acumulado >= (75.0 if pieza == "Head" else 48.0):
+		separar_extremidad(pieza, direccion)
+
+
 func separar_extremidad(pieza: String, direccion: Vector3) -> void:
 	if not vivo() and is_instance_valid(_ragdoll):
 		_ragdoll.separar(pieza, direccion)
@@ -211,6 +223,11 @@ func recibir_danio(cantidad: float, pieza: String, impulso: Vector3) -> bool:
 		return false
 	_impulso_golpe = impulso
 	_pieza_golpe = pieza
+	var pierna := "Leg" in pieza or "Foot" in pieza
+	if pierna:
+		_danio_pierna = minf(_danio_pierna + cantidad, 75.0)
+	elif "Arm" in pieza or "Hand" in pieza:
+		_danio_brazo = minf(_danio_brazo + cantidad, 70.0)
 	health = maxf(0.0, health - cantidad)
 	var dir := Rbx.flat(impulso)
 	dir = dir.normalized() if dir.length() > 0.01 else -global_transform.basis.z
@@ -224,6 +241,8 @@ func recibir_danio(cantidad: float, pieza: String, impulso: Vector3) -> bool:
 	if health <= 0.0:
 		_morir(dir)
 		return true
+	if pierna and cantidad >= 32.0 and en_pie():
+		derribar(impulso, 2.0)
 	# nota de qué lado le han dado (y, si lo tiene cerca o ya lo había notado, quién ha sido)
 	_notar_golpe(impulso)
 	if en_pie():
@@ -713,7 +732,11 @@ func _paso_atacar() -> void:
 				and _alcanzable(j): # (si se ha metido tras una pared mientras levantaba los brazos, falla)
 			var al := Rbx.flat(j.global_position - global_position).normalized()
 			if al.dot(Rbx.look(global_transform)) > 0.2 and j.has_method("recibir_danio"):
-				j.call("recibir_danio", float(C.ZOMBI.Danio), global_position)
+				var mano_l: Node3D = rig.P.LeftHand
+				var mano_r: Node3D = rig.P.RightHand
+				var objetivo: Vector3 = j.global_position
+				var mano := mano_l if mano_l.global_position.distance_squared_to(objetivo) < mano_r.global_position.distance_squared_to(objetivo) else mano_r
+				j.call("recibir_impacto_local", float(C.ZOMBI.Danio) * (1.0 - _danio_brazo * 0.006), global_position, mano.global_position)
 	if t >= float(C.ZOMBI.Cadencia):
 		var vivo_j := j != null and float(j.get("health")) > 0.0
 		_cambiar(Estado.PERSEGUIR if (vivo_j and pista != null) else Estado.BUSCAR)
@@ -731,7 +754,7 @@ func _quiere_atacar() -> bool:
 func _mover(dt: float) -> void:
 	var v := velocity
 	var h := Vector3(v.x, 0, v.z)
-	var obj_h := _dir * _vel
+	var obj_h := _dir * _vel * (1.0 - _danio_pierna * 0.007)
 	if reloj < _tambaleo_hasta:
 		obj_h *= 0.2
 	obj_h += _empuje

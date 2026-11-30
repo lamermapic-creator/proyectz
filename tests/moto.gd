@@ -169,7 +169,9 @@ func _inicio() -> void:
 			# atropellar a un zombi de verdad (el de Juan): se usa su contrato de objetivo
 			moto = _moto("Moto_1")
 			j.teletransportar(_al_lado(-1.0), 0.0)
-			zom = get_parent().get_node("Zombis").crear_zombi(moto.global_position + Vector3(0.5, 0, -40.0), 0.0)
+			zom = get_parent().get_node("Zombis").crear_zombi(moto.global_position + Vector3(0.5, 0, -40.0), 0.0, false)
+			# Fijar el blanco para probar contacto físico sin que el ruido lo saque de la trayectoria.
+			zom.set_physics_process(false)
 			fin = 6.0
 		"atropello":
 			moto = _moto("Moto_1")
