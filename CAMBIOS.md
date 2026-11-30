@@ -1,3 +1,8 @@
+## 2026-11-29 — Iluminación y materiales de los mapas
+
+- Barrio del Canal y la Zona de pruebas tienen cielo nublado, luz solar cálida y sombras más suaves. La luz interior de las casas proyecta sombras sobre suelo y muebles.
+- Las fachadas, aceras, suelos de madera y tejados reaccionan a la luz con relieve. El asfalto presenta grietas, reparaciones y zonas húmedas. La cuadrícula de pruebas ahora tiene acabado de hormigón.
+
 ## 2026-11-27 — Modelo de la pierna izquierda
 
 - La funda del muslo se fija con una correa que rodea el pantalón. Una pieza de tela cubre la unión de la rodilla al flexionarse.

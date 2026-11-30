@@ -104,9 +104,10 @@ size = Vector3(0.55, 9.6, 17)
 [sub_resource type="BoxShape3D" id="R26"]
 size = Vector3(0.55, 9.6, 17)
 
-[sub_resource type="StandardMaterial3D" id="R27"]
-albedo_color = Color(0.22331, 0.06772, 0.03995, 1)
-roughness = 0.85
+[sub_resource type="ShaderMaterial" id="R27"]
+shader = ExtResource("Superficie")
+shader_parameter/color_base = Color(0.48, 0.28, 0.22, 1)
+shader_parameter/acabado = 6
 
 [sub_resource type="PrismMesh" id="R28"]
 material = SubResource("R27")
@@ -557,13 +558,16 @@ position = Vector3(-0.2, 0.26, 4.7)
 mesh = SubResource("R63")
 
 [node name="Lampara" type="MeshInstance3D" parent="."]
+cast_shadow = 0
 position = Vector3(3, 8.9, 1)
 mesh = SubResource("R65")
 
 [node name="LuzInterior" type="OmniLight3D" parent="."]
 position = Vector3(2,7.8,1)
 light_color = Color(1,0.8,0.58,1)
-light_energy = 1.5
+light_energy = 1.75
 omni_range = 18
+shadow_enabled = true
+shadow_bias = 0.04
 
 [node name="Carpinteria" parent="." instance=ExtResource("Detalle")]

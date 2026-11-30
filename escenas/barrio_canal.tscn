@@ -12,10 +12,12 @@
 
 [ext_resource type="PackedScene" path="res://escenas/barrio/casa_3.tscn" id="Casa3"]
 
+[ext_resource type="Sky" path="res://escenas/cielo_exterior.tres" id="Cielo"]
+
 [sub_resource type="ShaderMaterial" id="R0"]
 shader = ExtResource("Superficie")
 shader_parameter/color_base = Color(0.2863, 0.2863, 0.2902, 1)
-shader_parameter/acabado = 0
+shader_parameter/acabado = 4
 
 [sub_resource type="BoxMesh" id="R1"]
 material = SubResource("R0")
@@ -306,20 +308,24 @@ size = Vector3(13, 0.7, 13)
 [sub_resource type="BoxShape3D" id="R76"]
 size = Vector3(13, 0.7, 13)
 
-[sub_resource type="ProceduralSkyMaterial" id="R77"]
-sky_top_color = Color(0.24,0.38,0.50,1)
-sky_horizon_color = Color(0.74,0.72,0.65,1)
-
-[sub_resource type="Sky" id="R78"]
-sky_material = SubResource("R77")
-
 [sub_resource type="Environment" id="R79"]
 background_mode = 2
-sky = SubResource("R78")
+sky = ExtResource("Cielo")
 ambient_light_source = 3
-tonemap_mode = 2
+ambient_light_energy = 0.54
+tonemap_mode = 3
+ssao_radius = 0.85
+ssao_intensity = 1.45
+ssao_detail = 0.65
+glow_intensity = 0.22
 fog_enabled = true
-fog_density = 0.00095
+fog_light_color = Color(0.58, 0.65, 0.72, 1)
+fog_density = 0.00115
+fog_sky_affect = 0.15
+adjustment_enabled = true
+adjustment_saturation = 0.86
+adjustment_brightness = 0.96
+adjustment_contrast = 1.04
 
 [node name="BarrioCanal" type="Node3D"]
 
@@ -2886,9 +2892,12 @@ shape = SubResource("R76")
 environment = SubResource("R79")
 
 [node name="Sol" type="DirectionalLight3D" parent="."]
-rotation = Vector3(-0.69,-0.62,0)
-light_color = Color(1,0.89,0.75,1)
+rotation = Vector3(-0.57,-0.73,0)
+light_color = Color(1, 0.91, 0.79, 1)
+light_energy = 0.97
+light_angular_distance = 0.8
 shadow_enabled = true
+directional_shadow_blend_splits = true
 
 [node name="Jugador" parent="." instance=ExtResource("Jugador")]
 position = Vector3(0,3.2,74)

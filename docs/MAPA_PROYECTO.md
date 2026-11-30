@@ -84,6 +84,7 @@ Base de código verificada: `2f0e2282ad3cbe51ca1d99cc3307e8d4a60c523b` (main al 
 - `project.godot` → `escenas/menu_principal.tscn`.
 - `scripts/ui/menu_principal.gd`: Jugar, Opciones, Controles, Salir; teclado y paneles escalables.
 - Las casas de Barrio del Canal están en `escenas/barrio/`. Las variantes heredan la geometría y las colisiones de `casa_0.tscn`.
+- `escenas/cielo_exterior.tres` ilumina ambos mapas. `scripts/nivel/superficie_barrio.gdshader` da relieve a las superficies del barrio y al hormigón de la zona de pruebas.
 - Jugar abre Zona de pruebas (`escenas/pruebas_movimiento.tscn`) o Barrio del Canal (`escenas/barrio_canal.tscn`).
 - `scripts/ui/mesa_menu.gd`: escena 3D del menú y cámara.
 - `scripts/ui/atmosfera_menu.gdshader`: viñeta sobre el paisaje.
