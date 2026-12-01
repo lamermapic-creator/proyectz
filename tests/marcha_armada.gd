@@ -28,7 +28,7 @@ func probar() -> void:
 
 func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 	var a := j.arsenal.anim
-	for i in 30:
+	for i in 65:
 		j.aiming = apuntando
 		await process_frame
 	var margen := INF
@@ -41,6 +41,8 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 	var flexion_minima := INF
 	var cruces := 0
 	var distancia_en_cruce := INF
+	var giro_torso := 0.0
+	var inclinacion_torso := 0.0
 	for codigo in [KEY_A, KEY_D, KEY_A, KEY_D]:
 		tecla(codigo, true)
 		for i in 68:
@@ -49,6 +51,10 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 			maximo_lateral = maxf(maximo_lateral, a.lat_k)
 			if a.lat_k > 0.65:
 				velocidad = maxf(velocidad, j.vel_real.length())
+				var pecho: Node3D = j.rig.P.UpperTorso
+				var frente := Rbx.flat(-pecho.global_basis.z).normalized()
+				giro_torso = maxf(giro_torso, rad_to_deg(frente.angle_to(-j.global_basis.z)))
+				inclinacion_torso = maxf(inclinacion_torso, rad_to_deg(pecho.global_basis.y.angle_to(Vector3.UP)))
 				for pie in [a.feet.L, a.feet.R]:
 					if pie.has("paso_lateral"):
 						clips_vistos[bool(pie.paso_lateral.guia)] = true
@@ -70,6 +76,8 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 		tecla(codigo, false)
 	var velocidad_esperada := 2.45 if apuntando else 3.10
 	print("MARCHA_AD apuntando=", apuntando, " velocidad=", velocidad, " ancho=", amplitud, " sin apoyo=", sin_apoyo, " clips=", clips_vistos.size(), " flexión mínima=", flexion_minima, " cruces=", cruces, " separación delante=", distancia_en_cruce)
+	print("MARCHA_TORSO apuntando=", apuntando, " giro=", giro_torso, " inclinación=", inclinacion_torso)
 	var paso_correcto := margen > 0.32 if apuntando else cruces > 0 and margen > -0.24 and distancia_en_cruce > 0.68
 	var estable := maximo_lateral > 0.9 and paso_correcto and amplitud < 1.9 and altura < 0.55 and sin_apoyo == 0 and clips_vistos.size() == 2 and flexion_minima > 15.0
-	return 0 if estable and absf(velocidad - velocidad_esperada) < 0.05 else 1
+	var torso_erguido := giro_torso < 7.0 and inclinacion_torso < 5.0
+	return 0 if estable and torso_erguido and absf(velocidad - velocidad_esperada) < 0.05 else 1

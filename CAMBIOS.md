@@ -1,3 +1,7 @@
+## 2026-12-01 — Torso erguido al caminar de lado
+
+- Con un arma equipada, el pecho sigue el frente del personaje durante los pasos con A y D. La cadera y las rodillas absorben el cambio de peso, y al invertir el paso se conserva la alineación del torso.
+
 ## 2026-12-01 — Audio dinámico por superficie
 
 - Se añaden 100 pisadas y 80 impactos de bala para diez materiales. Los pasos del jugador y los zombis varían con la intensidad, y los impactos cambian según la fuerza y el ángulo.
