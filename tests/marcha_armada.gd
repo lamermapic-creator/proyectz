@@ -37,6 +37,7 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 	var maximo_lateral := 0.0
 	var velocidad := 0.0
 	var sin_apoyo := 0
+	var clips_vistos := {}
 	for codigo in [KEY_A, KEY_D, KEY_A, KEY_D]:
 		tecla(codigo, true)
 		for i in 68:
@@ -45,6 +46,9 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 			maximo_lateral = maxf(maximo_lateral, a.lat_k)
 			if a.lat_k > 0.65:
 				velocidad = maxf(velocidad, j.vel_real.length())
+				for pie in [a.feet.L, a.feet.R]:
+					if pie.has("paso_lateral"):
+						clips_vistos[bool(pie.paso_lateral.guia)] = true
 				if bool(a.feet.L.get("anim_paso", false)) and bool(a.feet.R.get("anim_paso", false)):
 					sin_apoyo += 1
 				var izq: Vector3 = j.rig.P.LeftFoot.global_position
@@ -55,6 +59,6 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 				altura = maxf(altura, absf(der.y - izq.y))
 		tecla(codigo, false)
 	var velocidad_esperada := 2.45 if apuntando else 3.10
-	print("MARCHA_AD apuntando=", apuntando, " velocidad=", velocidad, " ancho=", amplitud, " sin apoyo=", sin_apoyo)
-	var estable := maximo_lateral > 0.9 and margen > 0.32 and amplitud < 1.9 and altura < 0.55 and sin_apoyo == 0
+	print("MARCHA_AD apuntando=", apuntando, " velocidad=", velocidad, " ancho=", amplitud, " sin apoyo=", sin_apoyo, " clips=", clips_vistos.size())
+	var estable := maximo_lateral > 0.9 and margen > 0.32 and amplitud < 1.9 and altura < 0.55 and sin_apoyo == 0 and clips_vistos.size() == 2
 	return 0 if estable and absf(velocidad - velocidad_esperada) < 0.05 else 1

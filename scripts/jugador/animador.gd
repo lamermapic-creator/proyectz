@@ -12,6 +12,7 @@ extends Node
 
 const C = preload("res://scripts/config/zconfig.gd")
 const Muelle = Rbx.Muelle
+const PasoLateral := preload("res://scripts/jugador/paso_lateral_armado.gd")
 const Variaciones := preload("res://scripts/jugador/variaciones_animacion.gd")
 var _animaciones := Variaciones.new()
 var _animaciones_disparo := Variaciones.new()
@@ -1154,6 +1155,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		for k in ["L", "R"]:
 			_pie_en_fase(feet[k], fposmod(gait01 - (0.25 if k == "L" else 0.75), 1.0), fr)
 			feet[k].erase("anim_paso")
+			feet[k].erase("paso_lateral")
 			feet[k].anim_pos0 = feet[k].get("cur") if feet[k].get("cur") != null else feet[k].pos
 			feet[k].anim_roll0 = feet[k].get("roll", 0.0)
 			# (el pie que está apoyado al arrancar sigue donde estaba: no resbala hasta su sitio de la animación)
@@ -1224,6 +1226,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 				# Planta el pie donde termina el vuelo, conservando la posición visible.
 				var ultimo: Vector3 = f.cur
 				f.anim_lock = Rbx.flat(ultimo)
+				f.erase("paso_lateral")
 			elif f.get("anim_lock") == null:
 				f.anim_lock = p_an
 			else:
@@ -1248,6 +1251,18 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 				f.anim_desde = anterior.y
 				f.anim_salida = Rbx.flat(anterior - p)
 				f.anim_u0 = u
+				f.erase("paso_lateral")
+				if lateral_armado > 0.50:
+					var otro: Dictionary = feet.R if k == "L" else feet.L
+					var apoyo: Vector3 = otro.pos if otro.get("anim_lock") == null else otro.anim_lock
+					var guia := float(f.side) * direccion > 0.0
+					var futuro := frame.origin + vel_h * (fr * ritmo_periodo * 0.90)
+					var fin := futuro + frame.basis * Vector3(float(f.side) * (0.57 if guia else 0.32), 0.0, -0.26 if guia else -0.05)
+					var ancho := (fin - apoyo).dot(frame.basis.x) * float(f.side)
+					fin -= frame.basis.x * float(f.side) * (ancho - clampf(ancho, 0.62, 1.25))
+					var piso := _suelo_pie(fin, body_gy)
+					fin.y = piso[0]
+					f.paso_lateral = {"inicio": anterior, "fin": fin, "normal": piso[1], "guia": guia}
 			var tramo := clampf((u - float(f.anim_u0)) / maxf(0.05, 1.0 - float(f.anim_u0)), 0.0, 1.0)
 			p += (f.anim_salida as Vector3) * (1.0 - Rbx.smooth(tramo))
 			var t_rest := (1.0 - u) * fr * ritmo_periodo
@@ -1270,14 +1285,26 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			f.anim_suelo = g[0]
 			f.normal = Vector3.UP.lerp(g[1], u)
 		f.anim_paso = en_paso
+		var roll: float = float(pa[2]) * lerpf(1.0, 0.28, lateral_armado)
+		if en_paso and f.has("paso_lateral"):
+			var paso: Dictionary = f.paso_lateral
+			var u := clampf((float(pa[4]) - float(f.anim_u0)) / maxf(0.05, 1.0 - float(f.anim_u0)), 0.0, 1.0)
+			var muestras: Array = PasoLateral.GUIA if paso.guia else PasoLateral.RECOGE
+			var indice := u * float(muestras.size() - 1)
+			var i := floori(indice)
+			var curva: Vector3 = (muestras[i] as Vector3).lerp(muestras[mini(i + 1, muestras.size() - 1)], indice - i)
+			var arco := (paso.inicio as Vector3).lerp(paso.fin, curva.x)
+			p = p.lerp(arco, 0.16 * lateral_armado)
+			y = arco.y + curva.y * (0.20 if paso.guia else 0.14)
+			f.normal = Vector3.UP.lerp(paso.normal, curva.x)
+			roll = curva.z
 		if en_paso and lateral_armado > 0.01:
 			var otro: Dictionary = feet.R if k == "L" else feet.L
 			var apoyo: Vector3 = otro.pos if otro.get("anim_lock") == null else otro.anim_lock
 			var lado: float = f.side
 			var ancho := (p - apoyo).dot(frame.basis.x) * lado
-			p -= frame.basis.x * lado * maxf(0.0, ancho - 1.48) * lateral_armado
+			p -= frame.basis.x * lado * maxf(0.0, ancho - 1.37) * lateral_armado
 		var pos := _pie_en_su_lado(frame, Vector3(p.x, y, p.z), f.side, min_foot_x)
-		var roll: float = float(pa[2]) * lerpf(1.0, 0.28, lateral_armado)
 		if w < 1.0:
 			pos = (f.anim_pos0 as Vector3).lerp(pos, w)
 			roll = lerpf(float(f.anim_roll0), roll, w)
