@@ -54,6 +54,8 @@ var conv_q := Quaternion.IDENTITY
 var _ajuste_mira := Quaternion.IDENTITY
 var _recogida_cerca := 0.0
 var agache_techo := 0.0 # agachado bajo un techo bajo: cuánto más se agacha
+var _transferencia_lateral := 0.0
+var _flexion_lateral := 0.0
 var lat_k := 0.0 # 0-1: cuánto se anda de lado (pasos laterales)
 var prev_lv := Vector3.ZERO
 var acc := Vector3.ZERO
@@ -2359,6 +2361,20 @@ func update_rig(dt: float) -> void:
 	var cic_y := 0.0
 	var cic_r := 0.0
 	var ph01 := gait_ph / TAU
+	var lateral_flex := lat_k * J._marcha_lateral_armada if grounded and va == null and mt == null and stance == 0 else 0.0
+	var carga := 0.0
+	var transferencia := 0.0
+	if lateral_flex > 0.01:
+		for lado in ["L", "R"]:
+			var pie: Dictionary = feet[lado]
+			if not pie.get("ap_paso", false) and pie.has("ap_x"):
+				var apoyo: float = pie.ap_x
+				var entra := smoothstep(0.0, 0.22, apoyo)
+				var sale := 1.0 - smoothstep(0.72, 1.0, apoyo)
+				transferencia += float(pie.side) * entra * sale
+				carga = maxf(carga, smoothstep(0.0, 0.13, apoyo) * (1.0 - smoothstep(0.18, 0.50, apoyo)))
+	_transferencia_lateral = Rbx.damp(_transferencia_lateral, transferencia * lateral_flex, 9.0, dt)
+	_flexion_lateral = Rbx.damp(_flexion_lateral, carga * lateral_flex, 13.0, dt)
 	var waistP := 0.0
 	var waistY := 0.0
 	var waistR := 0.0
@@ -2715,6 +2731,11 @@ func update_rig(dt: float) -> void:
 
 		# de lado: rodillas algo dobladas (ver update_feet)
 		crouch += (0.095 if J.arsenal.armado() else 0.3) * lat_k
+		# Cargar el peso sobre una rodilla flexionada y recuperar altura durante el apoyo.
+		crouch += 0.14 * lateral_flex + 0.085 * _flexion_lateral
+		cic_x += 0.13 * _transferencia_lateral
+		pelvis_roll -= 0.065 * _transferencia_lateral
+		waistR += 0.037 * _transferencia_lateral
 		# agachado bajo un techo bajo (túnel): se agacha un poco más para que la cabeza no lo atraviese
 		var techo_t := 0.0
 		if grounded and stance == 1 and va == null:
@@ -2746,7 +2767,8 @@ func update_rig(dt: float) -> void:
 			var fu: float = f.u if f.get("u") != null else 0.0
 			if grounded and (f.swing == null or fu > 0.8):
 				var hip := (yaw_only * Rbx.cf(f.side * hip_x, hip_y + bob - crouch, 0)).origin
-				var reach := leg_len * lerpf(0.994, 0.965, _cambio_ritmo if esc_fondo <= 0.0 else 0.0)
+				var alcance_normal := lerpf(0.994, 0.965, _cambio_ritmo if esc_fondo <= 0.0 else 0.0)
+				var reach := leg_len * lerpf(alcance_normal, 0.982, lateral_flex)
 				var dh := Vector2(hip.x - ankle.x, hip.z - ankle.z).length()
 				var dy := hip.y - ankle.y
 				if dh * dh + dy * dy > reach * reach:
@@ -2905,8 +2927,9 @@ func update_rig(dt: float) -> void:
 		neckP -= (leanP * 0.8 + pelvis_pitch) * 0.7
 		# rodillas hacia delante: el punto de referencia está lejos delante y a la altura de la cadera,
 		# así la rodilla no puede darse la vuelta aunque el pie suba mucho (cuestas, carrera)
-		leg_targets.poleL = (pelvis_cf * Rbx.cf(-hip_x, 0.5, -6)).origin
-		leg_targets.poleR = (pelvis_cf * Rbx.cf(hip_x, 0.5, -6)).origin
+		var sesgo_rodilla := clampf(lv.x / 3.1, -1.0, 1.0) * 0.5 * lateral_flex
+		leg_targets.poleL = (pelvis_cf * Rbx.cf(-hip_x + sesgo_rodilla, 0.5, -6)).origin
+		leg_targets.poleR = (pelvis_cf * Rbx.cf(hip_x + sesgo_rodilla, 0.5, -6)).origin
 		# piernas al sortear
 		if va != null:
 			var d: Vector3 = va.dir
