@@ -1,3 +1,7 @@
+## 2026-12-01 — Flexión de rodilla al caminar de lado
+
+- La cadera acompaña el cambio de peso entre apoyos. Las rodillas conservan flexión durante el paso y absorben la llegada del pie al suelo antes de recuperar altura.
+
 ## 2026-12-01 — Nuevas curvas del paso lateral con arma
 
 - Dos curvas animadas en Blender distinguen el pie que guía del que recoge. Cada vuelo usa una altura y un giro propios mientras la colocación del pie se ajusta al suelo y al sentido de marcha.
