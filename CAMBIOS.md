@@ -1,3 +1,8 @@
+## 2026-11-30 — Giros de mira y escalada
+
+- En giros rápidos, el arma acompaña al cuerpo con un giro limitado. El ajuste fino recupera la precisión al alinearse con la mira.
+- Al trepar, el personaje se eleva antes de cruzar el borde. Si la trayectoria se bloquea, cae y recupera la posibilidad de agarrarse al volver al suelo.
+
 ## 2026-11-30 — Prototipo V0.7.2
 
 - Las trazadoras, el fogonazo y el humo nacen con la posición del cañón desde el primer fotograma. Las ráfagas ya no dependen del primer paso de la interpolación de estos efectos.

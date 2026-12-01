@@ -52,6 +52,7 @@ var _salto_sin_parkour := false
 var _salto_t := -9.0               # último salto (para agarrarse a un borde en el aire)
 var colgado = null               # colgado de una cornisa (ver step_colgado)
 var _soltado_t := -9.0
+var _escalada_bloqueada_en_aire := false
 var _subir_a = null               # escalada pendiente (ir hasta la estructura y subir)
 
 ## ---------------------------------------------------------------- estado (ZClient)
@@ -671,7 +672,7 @@ func start_vault(v: Dictionary) -> bool:
 	else:
 		v.dur = 0.85 + v.h * 0.14
 		v.hang = Vector3(e.x, 0, e.z) - d * 0.75
-		v.pullY = v.topY - Cst * 0.15
+		v.pullY = v.topY + 0.58
 		# agarrado en el aire (más alto que la posición de colgar): no baja para volver a subir
 		v.pullY = maxf(v.pullY, minf(p0.y - 0.15, v.topY + Cst * 0.4))
 		var p_top: Vector3 = e + d * 1.05
@@ -712,7 +713,7 @@ func _vault_path(v: Dictionary, t: float) -> Vector3:
 		return _tramo_vault(v.pMid, v.p1, v.vel_medio * medio_t, v.exitVel * medio_t, u * 2.0 - 1.0)
 	var s_a := clampf(t / 0.3, 0.0, 1.0)  # pegarse a la pared (más largo que antes: sin tirón hacia ella)
 	var b := smooth01((t - 0.12) / 0.5) # tirar hacia arriba
-	var c := smooth01((t - 0.55) / 0.4) # subir el cuerpo encima
+	var c := smooth01((t - 0.62) / 0.34) # cruzar el borde después de elevar el centro
 	var p_end: Vector3 = v.pEnd
 	# (2026-11-03) el acercamiento empieza con la velocidad que traía y frena hasta pegarse, sin pasarse (muelle
 	# críticamente amortiguado): antes se paraba en seco y luego daba un tirón hacia la pared
@@ -747,8 +748,12 @@ func step_vault(dt: float) -> void:
 		L.vault = null
 		collision_layer = 1
 		collision_mask = 1 | 4 | Ragdoll.CAPA
-		velocity = Vector3.ZERO
-		vel_real = Vector3.ZERO
+		_subir_a = null
+		_escalada_bloqueada_en_aire = true
+		_soltado_t = ahora()
+		en_suelo = false
+		velocity = -(v.dir as Vector3) * 2.5
+		vel_real = velocity
 		_vel_inercia = Vector3.ZERO
 		_set_estado("Freefall")
 		if v.kind != "vault":
@@ -845,10 +850,14 @@ func _impulso_salto() -> void:
 ## Tras pulsar saltar cerca (pero no pegado) de algo escalable: avanza hacia ello y lo escala en
 ## cuanto está a distancia. Se cancela si vas hacia atrás, te caes o tarda demasiado.
 func _aproximar_escalada() -> void:
+	if _escalada_bloqueada_en_aire:
+		if not en_suelo:
+			return
+		_escalada_bloqueada_en_aire = false
 	if _salto_recto and _salto_sin_parkour:
 		return
 	# saltando hacia algo escalable: al llegar al borde se agarra y sube (no se choca con la pared)
-	if _subir_a == null and not en_suelo and vaulting == null and colgado == null and ahora() - _salto_t < 0.8 and health > 0:
+	if _subir_a == null and not en_suelo and vaulting == null and colgado == null and ahora() - _salto_t < 0.8 and ahora() - _soltado_t > 0.6 and health > 0:
 		var va = find_vault(false, true)
 		if va != null and start_vault(va):
 			return
@@ -952,6 +961,7 @@ func soltar_cornisa(msg := "") -> void:
 	if colgado == null:
 		return
 	var n: Vector3 = colgado.n
+	_escalada_bloqueada_en_aire = true
 	colgado = null
 	L.hang = null
 	collision_layer = 1
@@ -1104,9 +1114,14 @@ func step_colgado(dt: float) -> void:
 	if cg.giro == null and free_mouse == false:
 		if Input.is_physical_key_pressed(KEY_D): lat += 1.0
 		if Input.is_physical_key_pressed(KEY_A): lat -= 1.0
-		if Input.is_physical_key_pressed(KEY_W):
+		var quiere_subir := Input.is_physical_key_pressed(KEY_W)
+		if quiere_subir and not cg.get("intento_subida", false):
+			cg.intento_subida = true
 			trepar_cornisa()
-			return
+			if colgado == null:
+				return
+		elif not quiere_subir:
+			cg.intento_subida = false
 		if Input.is_physical_key_pressed(KEY_S):
 			soltar_cornisa()
 			return
@@ -1689,7 +1704,7 @@ func update_character(dt: float) -> void:
 			var yaw_apuntado := _rumbo_mira_armada()
 			var diff2 := Rbx.wrap_a(yaw_apuntado - cy)
 			var margen := deg_to_rad(4.0) if arsenal.cfg().get("Slot", "") == "Larga" and (aiming or firing) else 0.0
-			_girar_cuerpo_hacia(yaw_apuntado - signf(diff2) * minf(absf(diff2), margen), dt, 6.0)
+			_girar_cuerpo_hacia(yaw_apuntado - signf(diff2) * minf(absf(diff2), margen), dt, 9.0 if aiming else 6.0)
 		elif not _salto_recto:
 			# sin arma o corriendo: el cuerpo sigue el movimiento; los pies tienen tiempo de dar
 			# sus pasos y las piernas no se cruzan al machacar WASD
