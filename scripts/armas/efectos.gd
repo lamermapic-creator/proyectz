@@ -669,6 +669,36 @@ static func _stream(tipo: String) -> Array:
 	return [_sonidos[tipo], false]
 
 
+static func paso(ctx: Node, pos: Vector3, contacto: Object, volumen: float, tono: float) -> void:
+	var tipo := "Step"
+	if contacto is Node3D:
+		var cuerpo := contacto as Node3D
+		tipo = str(cuerpo.get_meta("audio_paso", tipo))
+		var suelo := cuerpo.get_parent() as MeshInstance3D
+		if tipo == "Step" and suelo != null and suelo.mesh != null:
+			var material := suelo.get_active_material(0) as ShaderMaterial
+			if material != null and material.get_shader_parameter("acabado") == 3:
+				tipo = "FootWood"
+	sonido(ctx, tipo, pos, volumen, tono)
+
+
+static func ambiente_exterior(ctx: Node, barrio: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var nombre := "BarrioAmbiente" if barrio else "PruebasAmbiente"
+	var archivo := CARPETA_SONIDOS + nombre + ".ogg"
+	if not ResourceLoader.exists(archivo):
+		return
+	var flujo := (load(archivo) as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+	flujo.loop = true
+	var audio := AudioStreamPlayer.new()
+	audio.name = "AmbienteExterior"
+	audio.stream = flujo
+	audio.volume_db = -22.0 if barrio else -25.0
+	ctx.add_child(audio)
+	audio.play()
+
+
 static func sonido(ctx: Node, tipo: String, pos, vol := 1.0, tono := 1.0) -> void:
 	# El servidor de audio nulo no reproduce ni libera a tiempo estos efectos.
 	if DisplayServer.get_name() == "headless":
@@ -682,7 +712,7 @@ static func sonido(ctx: Node, tipo: String, pos, vol := 1.0, tono := 1.0) -> voi
 		p2.add_to_group("efectos_audio")
 		p2.stream = sel[0]
 		p2.volume_db = linear_to_db(vol)
-		p2.pitch_scale = tono
+		p2.pitch_scale = tono / maxf(0.1, AudioServer.playback_speed_scale) if tipo.begins_with("Ui") else tono
 		raiz.add_child(p2)
 		p2.play()
 		p2.finished.connect(p2.queue_free)

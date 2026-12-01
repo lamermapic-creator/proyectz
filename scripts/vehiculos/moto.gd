@@ -227,11 +227,12 @@ func subir(j: Node) -> void:
 	motor_on = true
 	if not _audio_motor.playing:
 		_audio_motor.reproducir()
-	Efectos.sonido(self, "Draw", global_position, 0.6, 0.5)
+	Efectos.sonido(self, "BikeMount", global_position + Vector3.UP, 0.66)
 
 
 ## el piloto se baja (o sale despedido). Parada o casi: se queda en la pata de cabra
 func bajar() -> void:
+	Efectos.sonido(self, "BikeStand", global_position, 0.48)
 	piloto = null
 	motor_on = false
 	gas = 0.0
@@ -872,7 +873,8 @@ func _mover(dt: float) -> void:
 	if impacto > 3.0:
 		_contacto_t = _reloj
 	if golpe_nuevo:
-		Efectos.sonido(self, "Crash", global_position + adelante() * 2.5 + Vector3(0, 1.5, 0), clampf(impacto / 25.0, 0.3, 1.4), 0.7)
+		var sonido := "Crash" if impacto >= CHOQUE else "BikeClunk"
+		Efectos.sonido(self, sonido, global_position + adelante() * 2.5 + Vector3(0, 1.5, 0), clampf(impacto / 25.0, 0.3, 1.4), 0.7)
 		var bajo := impacto >= CHOQUE and _altura_obstaculo(-n_choque if n_choque != Vector3.ZERO else adelante()) < OBST_BAJO
 		if impacto >= (CHOQUE_BAJO if bajo else CHOQUE) and piloto != null:
 			_tirar_piloto("choque_bajo" if bajo else "choque", impacto, n_choque)

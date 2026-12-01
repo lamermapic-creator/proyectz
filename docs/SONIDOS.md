@@ -1,6 +1,6 @@
 # Sonidos del juego (`sonidos/`)
 
-Todos son **CC0 (dominio público)** de [Freesound](https://freesound.org): se pueden usar, cambiar y vender sin pedir
+Las grabaciones son **CC0 (dominio público)** de [Freesound](https://freesound.org): se pueden usar, cambiar y vender sin pedir
 permiso ni citar al autor. Aun así se apuntan aquí por orden y por si alguien quiere el original.
 Recortados, pasados a mono, nivelados por volumen y guardados en OGG con `/home/claude/sfx/proc.py` (sesión de Claude).
 
@@ -61,3 +61,8 @@ Cada familia tiene dos variantes OGG mono. Las mezclas recortan y combinan las g
 ## Propagación en el nivel
 
 Godot atenúa los emisores 3D según su distancia a la cámara, incluida la diferencia de altura. Los efectos, voces y sonidos de moto comprueban si hay una superficie estática entre el emisor y la cámara. Una pared resta hasta 11 dB y baja el corte a 1450 Hz. Un piso o techo resta hasta 16 dB y baja el corte a 850 Hz. El roce del neumático aumenta según el deslizamiento y la velocidad. Los impactos conservan la intensidad de la colisión que los produce.
+
+
+## Acciones y superficies
+
+El script `herramientas/generar_audio_acciones.py` exporta dos variantes de cada acción a partir de las grabaciones CC0 ya incluidas. Los pasos cambian en madera, tierra o metal según el suelo. Las acciones de movimiento, parkour, equipo, moto, interfaz y cortes tienen eventos independientes. El Barrio del Canal y la Zona de pruebas tienen dos ambientes de viento sintético, generados localmente con FFmpeg.

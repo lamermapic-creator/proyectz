@@ -1,3 +1,8 @@
+## 2026-12-01 — Paso cruzado y nuevos sonidos
+
+- Con el arma baja, el personaje puede cruzar el pie que recoge por delante del que soporta el peso. El cruce se activa al mantener el paso lateral en terreno llano. Al apuntar conserva el paso corto.
+- Se añaden 38 clips de pasos por material, ropa y equipo, parqueo de la moto, parkour, interfaz y cortes. Los zombis cercanos tienen pasos audibles. Ambos niveles tienen ambiente de viento.
+
 ## 2026-12-01 — Flexión de rodilla al caminar de lado
 
 - La cadera acompaña el cambio de peso entre apoyos. Las rodillas conservan flexión durante el paso y absorben la llegada del pie al suelo antes de recuperar altura.

@@ -39,6 +39,8 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 	var sin_apoyo := 0
 	var clips_vistos := {}
 	var flexion_minima := INF
+	var cruces := 0
+	var distancia_en_cruce := INF
 	for codigo in [KEY_A, KEY_D, KEY_A, KEY_D]:
 		tecla(codigo, true)
 		for i in 68:
@@ -59,11 +61,15 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 				var izq: Vector3 = j.rig.P.LeftFoot.global_position
 				var der: Vector3 = j.rig.P.RightFoot.global_position
 				var separacion := (der - izq).dot(j.global_basis.x)
+				if separacion < -0.025:
+					cruces += 1
+					distancia_en_cruce = minf(distancia_en_cruce, absf((der - izq).dot(j.global_basis.z)))
 				margen = minf(margen, separacion)
 				amplitud = maxf(amplitud, separacion)
 				altura = maxf(altura, absf(der.y - izq.y))
 		tecla(codigo, false)
 	var velocidad_esperada := 2.45 if apuntando else 3.10
-	print("MARCHA_AD apuntando=", apuntando, " velocidad=", velocidad, " ancho=", amplitud, " sin apoyo=", sin_apoyo, " clips=", clips_vistos.size(), " flexión mínima=", flexion_minima)
-	var estable := maximo_lateral > 0.9 and margen > 0.32 and amplitud < 1.9 and altura < 0.55 and sin_apoyo == 0 and clips_vistos.size() == 2 and flexion_minima > 15.0
+	print("MARCHA_AD apuntando=", apuntando, " velocidad=", velocidad, " ancho=", amplitud, " sin apoyo=", sin_apoyo, " clips=", clips_vistos.size(), " flexión mínima=", flexion_minima, " cruces=", cruces, " separación delante=", distancia_en_cruce)
+	var paso_correcto := margen > 0.32 if apuntando else cruces > 0 and margen > -0.24 and distancia_en_cruce > 0.68
+	var estable := maximo_lateral > 0.9 and paso_correcto and amplitud < 1.9 and altura < 0.55 and sin_apoyo == 0 and clips_vistos.size() == 2 and flexion_minima > 15.0
 	return 0 if estable and absf(velocidad - velocidad_esperada) < 0.05 else 1

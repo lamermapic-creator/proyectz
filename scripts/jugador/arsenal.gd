@@ -164,6 +164,7 @@ func solicitar_mochila() -> bool:
 	guardar_ya()
 	ir_a_recoger = null
 	cambio_mochila = {"t0": ahora(), "poner": not mochila_puesta, "suelo": suelo_cf}
+	Efectos.sonido(J, "Cloth", mochila.global_position, 0.42)
 	return true
 
 
@@ -210,6 +211,7 @@ func _paso_mochila() -> void:
 	frente.basis = frente.basis * Basis.from_euler(Vector3(0.18, 0.38, -0.12))
 	var destino: Transform3D = cambio_mochila.suelo
 	if p >= 1.0:
+		Efectos.sonido(J, "PackBuckle" if poner else "PackDrop", mochila.global_position, 0.58)
 		mochila_puesta = poner
 		if poner:
 			mochila.reparent(torso, false)
@@ -597,7 +599,7 @@ func _paso_recoger() -> void:
 		nodo.global_transform = gt
 		suelo.erase(item)
 		(item.etiqueta as Node3D).queue_free()
-		Efectos.sonido(J, "Draw", J.global_position, 0.5, 0.8)
+		Efectos.sonido(J, "PickupGear", J.global_position, 0.58)
 	# al final se guarda (o sustituye a la del mismo hueco, que se suelta al suelo)
 	if p >= 1.0:
 		recogiendo = null

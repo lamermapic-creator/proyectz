@@ -105,9 +105,11 @@ func _boton(texto: String, indice: int, accion: Callable, principal := false) ->
 	b.add_theme_color_override("font_color", TEXTO)
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
 	b.add_theme_color_override("font_focus_color", Color.WHITE)
+	b.pressed.connect(func(): Efectos.sonido(self, "UiOpen", null, 0.34))
 	b.pressed.connect(accion)
 	b.mouse_entered.connect(func(): b.grab_focus())
 	b.focus_entered.connect(func():
+		Efectos.sonido.call_deferred(self, "UiTick", null, 0.22)
 		_descripcion.text = ["La ciudad escucha cada paso.", "Ajusta la experiencia a tu equipo.", "Aprende a moverte sin hacer ruido.", "Volver al escritorio."][indice])
 	_rect(b, Vector2(18, 13), Vector2(2, 40 if principal else 18), ROJO if principal else Color("65706b"))
 	_texto(b, "→", Vector2(359, 17 if principal else 7), 22, ROJO)
@@ -185,7 +187,9 @@ func _crear_ui() -> void:
 	_boton_novedades.add_theme_stylebox_override("normal", _estilo(Color("39251e"), Color("735145")))
 	_boton_novedades.add_theme_stylebox_override("focus", _estilo(Color(0, 0, 0, 0), ROJO, 2))
 	_portada.add_child(_boton_novedades)
-	_boton_novedades.pressed.connect(func(): _abrir(_novedades))
+	_boton_novedades.pressed.connect(func():
+		Efectos.sonido(self, "UiOpen", null, 0.34)
+		_abrir(_novedades))
 	for b in _botones.get_children():
 		b.focus_neighbor_right = b.get_path_to(_boton_novedades)
 	_boton_novedades.focus_neighbor_left = _boton_novedades.get_path_to(_botones.get_child(0))
@@ -324,6 +328,7 @@ func _volver() -> void:
 	if _saliendo or _cerrando or not _ventanas.visible:
 		return
 	_cerrando = true
+	Efectos.sonido(self, "UiClose", null, 0.31)
 	var foco := _boton_novedades if _novedades.visible else _botones.get_child(0) as Button
 	if _tween_panel != null and _tween_panel.is_valid():
 		_tween_panel.kill()

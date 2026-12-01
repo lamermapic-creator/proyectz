@@ -973,6 +973,7 @@ func _process(dt: float) -> void:
 	var t := reloj + _var
 	var vh := Vector2(velocity.x, velocity.z).length() if en_pie() else 0.0
 	var a := clampf(0.22 + vh * 0.05, 0.22, 0.6)            # ángulo de la zancada
+	var apoyo_previo := floori(_fase / PI)
 	_fase += PI * vh / maxf(0.3, 2.0 * PIERNA * sin(a)) * dt
 	var amp := clampf(vh / 1.5, 0.0, 1.0)
 	var s := sin(_fase)
@@ -1028,6 +1029,12 @@ func _process(dt: float) -> void:
 		wr.transform = Rbx.ang(-0.35 * _brazos, 0, 0)
 	_reaccion_balas.aplicar(rig, dt)
 	rig.aplicar()
+	var apoyo_actual := floori(_fase / PI)
+	if apoyo_previo != apoyo_actual and vh > 1.4 and DisplayServer.get_name() != "headless":
+		var oyente := _jugador()
+		if oyente != null and oyente.global_position.distance_squared_to(global_position) < 26.0 * 26.0:
+			var pie: Node3D = rig.P.LeftFoot if apoyo_actual % 2 == 0 else rig.P.RightFoot
+			Efectos.sonido(self, "Step", pie.global_position, 0.22 + minf(vh * 0.02, 0.21), 0.79)
 	var dolor := clampf(absf(hh) * 0.20 + absf(hp) * 0.12, 0.0, 1.0)
 	var gruñido := maxf(maxf(atk, lanza), alerta * (0.22 + 0.16 * sin(t * 3.5)))
 	if vivo():

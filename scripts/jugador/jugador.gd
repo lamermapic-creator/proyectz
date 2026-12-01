@@ -173,6 +173,9 @@ func _ready() -> void:
 	Opciones.aplicar(get_tree())
 	# los sonidos se cargan ya (si no, el primer disparo/golpe daba un tirón al prepararlos)
 	Efectos.precargar()
+	var nivel := get_parent().scene_file_path
+	if nivel.ends_with("barrio_canal.tscn") or nivel.ends_with("pruebas_movimiento.tscn"):
+		Efectos.ambiente_exterior(self, nivel.ends_with("barrio_canal.tscn"))
 	# en el ejecutable final no hay trucos de pruebas
 	if not OS.is_debug_build():
 		estamina_infinita = false
@@ -410,6 +413,7 @@ func _unhandled_input(e: InputEvent) -> void:
 					bajar_moto()
 				KEY_L:
 					moto.luces = not moto.luces
+					Efectos.sonido(self, "BikeSwitch", moto.global_position + Vector3.UP * 2.0, 0.45)
 				KEY_H:
 					_hud["ayuda"].visible = not _hud["ayuda"].visible
 				KEY_V:
@@ -534,6 +538,7 @@ func set_stance(n: int) -> void:
 		_vel_tumbar_rapido = Rbx.flat(vel_real).limit_length(C.PLAYER.SprintSpeed)
 	stance_from = stance
 	stance = n
+	Efectos.sonido(self, "Prone" if n == 2 else "Cloth", global_position, 0.43 if n == 2 else 0.36)
 	stance_change_t = ahora()
 
 
@@ -688,6 +693,7 @@ func start_vault(v: Dictionary) -> bool:
 	# (empieza ya en este fotograma: si no, el cuerpo se quedaba quieto un fotograma justo al empezar)
 	v.t0 = ahora() - get_physics_process_delta_time()
 	v.prev = p0
+	Efectos.sonido(self, "VaultGrip", e, 0.48)
 	Ruido.emitir(self, e, C.RUIDO.Sortear if v.kind == "vault" else C.RUIDO.Encaramarse, Ruido.SORTEAR, self)
 	# encaramarse a algo alto (2026-11-02): se guarda el arma para subir con las dos manos y al terminar se vuelve a sacar
 	if v.kind != "vault":
@@ -945,6 +951,7 @@ func colgarse(c: Dictionary) -> void:
 	collision_mask = 0
 	velocity = Vector3.ZERO
 	_set_estado("Physics")
+	Efectos.sonido(self, "LedgeGrip", c.edge, 0.54)
 	Ruido.emitir(self, c.edge, C.RUIDO.Colgarse, Ruido.SORTEAR, self)
 	if not estamina_infinita:
 		stamina = maxf(0.0, stamina - 3.0)
@@ -968,6 +975,7 @@ func soltar_cornisa(msg := "") -> void:
 	collision_layer = 1
 	collision_mask = 1 | 4 | Ragdoll.CAPA
 	_soltado_t = ahora()
+	Efectos.sonido(self, "Cloth", global_position, 0.30)
 	velocity = n * 2.5
 	vel_real = velocity
 	_set_estado("Freefall")
@@ -1938,6 +1946,7 @@ func humanoid_step(dt: float) -> void:
 				air_vel = Vector3.ZERO
 				air_cap = 0.0
 			stamina = maxf(0, stamina - C.PLAYER.JumpCost)
+			Efectos.sonido(self, "JumpCloth", global_position, 0.37)
 			_set_estado("Jumping")
 	velocity = Vector3(horiz.x, v.y, horiz.z)
 	move_and_slide()
@@ -2625,6 +2634,7 @@ func _paso_levantar() -> void:
 		L.levanta = null
 		if m.caida:
 			m.levantar()
+		Efectos.sonido(self, "BikeStand", m.global_position, 0.58)
 		notify("Moto levantada · [F] para subir")
 
 

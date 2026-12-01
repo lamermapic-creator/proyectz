@@ -596,6 +596,7 @@ func _desprender(union: Joint3D, motor: RigPersonaje.Motor, direccion: Vector3) 
 	var hacia_base := (base.global_position - parte.global_position).normalized()
 	var tam: Vector3 = parte.get_meta("size")
 	var ancho := minf(tam.x, tam.z) * 0.85
+	Efectos.sonido(self, "Sever", punto, 0.88)
 	Efectos.herida(parte, punto, hacia_base, ancho, false, true)
 	Efectos.herida(base, punto, -hacia_base, ancho, false, true)
 	Efectos.blood_at(self, punto, (direccion - hacia_base + Vector3.UP * 0.5).normalized(), 2.8, 2.0)

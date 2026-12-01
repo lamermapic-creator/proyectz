@@ -86,6 +86,7 @@ func _mostrar(rueda: bool) -> void:
 		AudioServer.playback_speed_scale = _velocidad_audio_anterior * FACTOR_TIEMPO
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_raiz.show()
+		Efectos.sonido(self, "UiOpen", null, 0.31)
 	_rueda = rueda
 	_raiz.color.a = 0.23 if rueda else 0.72
 	_animar_filtro(rueda)
@@ -243,6 +244,8 @@ func _guardar() -> void:
 
 
 func _cerrar(animar := true) -> void:
+	if _raiz.visible and animar:
+		Efectos.sonido(self, "UiClose", null, 0.29)
 	_raiz.hide()
 	if animar:
 		_animar_filtro(false)

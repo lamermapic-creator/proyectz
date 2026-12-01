@@ -770,7 +770,7 @@ func update_feet(root_cf: Transform3D, vel: Vector3, speed: float, dt: float, gr
 					Ruido.emitir(jugador, to, Ruido.radio_paso(step_k, bool(sw.get("idle", false))), Ruido.PASO, jugador)
 					# pisada que se oye (más fuerte corriendo, casi nada agachado o recolocando los pies)
 					var v_paso := clampf(step_k, 0.12, 1.0) * (0.35 if bool(sw.get("idle", false)) else 1.0)
-					Efectos.sonido(jugador, "Step", to, 0.25 + 0.75 * v_paso, 0.92 + step_k * 0.12)
+					_sonido_paso(to, 0.25 + 0.75 * v_paso)
 				f.pos = to
 				f.normal = idl[1]
 				f.swing = null
@@ -1158,6 +1158,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			_pie_en_fase(feet[k], fposmod(gait01 - (0.25 if k == "L" else 0.75), 1.0), fr)
 			feet[k].erase("anim_paso")
 			feet[k].erase("paso_lateral")
+			feet[k].cruce = false
 			feet[k].anim_pos0 = feet[k].get("cur") if feet[k].get("cur") != null else feet[k].pos
 			feet[k].anim_roll0 = feet[k].get("roll", 0.0)
 			# (el pie que está apoyado al arrancar sigue donde estaba: no resbala hasta su sitio de la animación)
@@ -1243,7 +1244,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 				if era_paso == true and anim_w >= 1.0:
 					Ruido.emitir(jugador, p, Ruido.radio_paso(step_k, false), Ruido.PASO, jugador)
 					var v_paso := clampf(step_k, 0.12, 1.0)
-					Efectos.sonido(jugador, "Step", p, 0.25 + 0.75 * v_paso, 0.92 + step_k * 0.12)
+					_sonido_paso(p, 0.25 + 0.75 * v_paso)
 					_registrar_paso(k, run01)
 			y = f.anim_suelo
 		else:
@@ -1253,6 +1254,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 				f.anim_desde = anterior.y
 				f.anim_salida = Rbx.flat(anterior - p)
 				f.anim_u0 = u
+				f.cruce = false
 				f.erase("paso_lateral")
 				if lateral_armado > 0.50:
 					var otro: Dictionary = feet.R if k == "L" else feet.L
@@ -1262,6 +1264,17 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 					var fin := futuro + frame.basis * Vector3(float(f.side) * (0.57 if guia else 0.32), 0.0, -0.26 if guia else -0.05)
 					var ancho := (fin - apoyo).dot(frame.basis.x) * float(f.side)
 					fin -= frame.basis.x * float(f.side) * (ancho - clampf(ancho, 0.62, 1.25))
+					# Con el arma baja, el pie que recoge puede pasar por delante del de apoyo.
+					var cruce := not guia and not jugador.aiming and not jugador.firing and lateral_armado > 0.67 \
+						and absf(jugador.pendiente) < 0.12 and not bool(otro.get("cruce", false)) \
+						and vel_h.dot(jugador.move_direction) > 2.25
+					if cruce:
+						var candidato := apoyo + frame.basis.x * (-float(f.side) * 0.12) - frame.basis.z * 0.88
+						var frente := (candidato - futuro).dot(-frame.basis.z)
+						var piso_cruce := _suelo_pie(candidato, body_gy)
+						if frente < 1.35 and absf(float(piso_cruce[0]) - anterior.y) < 0.22:
+							fin = candidato
+							f.cruce = true
 					var piso := _suelo_pie(fin, body_gy)
 					fin.y = piso[0]
 					f.paso_lateral = {"inicio": anterior, "fin": fin, "normal": piso[1], "guia": guia}
@@ -1296,8 +1309,13 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			var i := floori(indice)
 			var curva: Vector3 = (muestras[i] as Vector3).lerp(muestras[mini(i + 1, muestras.size() - 1)], indice - i)
 			var arco := (paso.inicio as Vector3).lerp(paso.fin, curva.x)
-			p = p.lerp(arco, 0.16 * lateral_armado)
-			y = arco.y + curva.y * (0.20 if paso.guia else 0.14)
+			if f.cruce:
+				p = arco
+				# Rodea la bota plantada antes de acercarse en sentido lateral.
+				p -= frame.basis.z * sin(PI * u) * 0.30
+			else:
+				p = p.lerp(arco, 0.16 * lateral_armado)
+			y = arco.y + curva.y * (0.25 if f.cruce else (0.20 if paso.guia else 0.14))
 			f.normal = Vector3.UP.lerp(paso.normal, curva.x)
 			roll = curva.z
 		if en_paso and lateral_armado > 0.01:
@@ -1306,7 +1324,11 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			var lado: float = f.side
 			var ancho := (p - apoyo).dot(frame.basis.x) * lado
 			p -= frame.basis.x * lado * maxf(0.0, ancho - 1.37) * lateral_armado
-		var pos := _pie_en_su_lado(frame, Vector3(p.x, y, p.z), f.side, min_foot_x)
+		var pos := Vector3(p.x, y, p.z)
+		var contrario: Dictionary = feet.R if k == "L" else feet.L
+		var apoyo_de_cruce := not en_paso and bool(contrario.get("cruce", false))
+		if not f.get("cruce", false) and not apoyo_de_cruce:
+			pos = _pie_en_su_lado(frame, pos, f.side, min_foot_x)
 		if w < 1.0:
 			pos = (f.anim_pos0 as Vector3).lerp(pos, w)
 			roll = lerpf(float(f.anim_roll0), roll, w)
@@ -1340,6 +1362,13 @@ func _parar_animada(body_yaw: float) -> void:
 			f.u = null
 
 
+func _sonido_paso(punto: Vector3, volumen: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var contacto := jugador.raycast(punto + Vector3.UP * 0.35, Vector3.DOWN * 0.9)
+	Efectos.paso(jugador, punto, contacto.get("collider"), volumen, 0.92 + step_k * 0.12)
+
+
 func _registrar_paso(k: String, run01: float) -> void:
 	var now := ahora()
 	var c := now - float(step_start[k])
@@ -1362,7 +1391,8 @@ func clamp_planted(root_cf: Transform3D) -> void:
 	var frame := Rbx.cfp(root_cf.origin) * Rbx.ang(0, Rbx.yaw_of(root_cf), 0)
 	for s in feet:
 		var f: Dictionary = feet[s]
-		if f.swing == null:
+		var contrario: Dictionary = feet.R if s == "L" else feet.L
+		if f.swing == null and not f.get("cruce", false) and not contrario.get("cruce", false):
 			var lp := Rbx.to_obj(frame, f.pos)
 			if lp.x * f.side < min_foot_x:
 				var w := frame * Vector3(f.side * min_foot_x, lp.y, lp.z)
@@ -2732,7 +2762,8 @@ func update_rig(dt: float) -> void:
 		# de lado: rodillas algo dobladas (ver update_feet)
 		crouch += (0.095 if J.arsenal.armado() else 0.3) * lat_k
 		# Cargar el peso sobre una rodilla flexionada y recuperar altura durante el apoyo.
-		crouch += 0.14 * lateral_flex + 0.085 * _flexion_lateral
+		var cruce_activo := bool(feet.L.get("cruce", false)) or bool(feet.R.get("cruce", false))
+		crouch += (0.34 if cruce_activo else 0.14) * lateral_flex + 0.085 * _flexion_lateral
 		cic_x += 0.13 * _transferencia_lateral
 		pelvis_roll -= 0.065 * _transferencia_lateral
 		waistR += 0.037 * _transferencia_lateral
@@ -3056,7 +3087,9 @@ func update_rig(dt: float) -> void:
 				var off := target - hip_w
 				if off.length() > lim:
 					target = hip_w + off.normalized() * lim
-			var limita_paso := grounded and va == null and pb < 0.01 and hg == null and mt == null and kick_s == ""
+			var contrario: Dictionary = feet.R if s == "L" else feet.L
+			var apoyo_de_cruce := f.swing == null and bool(contrario.get("cruce", false))
+			var limita_paso: bool = grounded and va == null and pb < 0.01 and hg == null and mt == null and kick_s == "" and not f.get("cruce", false) and not apoyo_de_cruce
 			if limita_paso:
 				target = _pie_en_su_lado(marco_paso, target, f.side, min_foot_x * 0.83)
 				pole = _pie_en_su_lado(marco_paso, pole, f.side, hip_x)
