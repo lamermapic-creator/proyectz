@@ -91,7 +91,7 @@ func _construir() -> void:
 	var alturas := [0.2, 0.4, 0.6, 0.9, 1.2, 1.5, 2.0]
 	for i in alturas.size():
 		var h: float = alturas[i]
-		_caja(g, "Bloque_%dcm" % int(h * 100), Vector3(-12 + i * 3.0, h * 0.5, -10), Vector3(2, h, 2), _mat(NARANJA))
+		_caja(g, "Bloque_%dcm" % int(h * 100), Vector3(-12 + i * 3.0, h * 0.5, -10), Vector3(2, h, 2), _mat(NARANJA), true, "Plastic")
 
 	# Rampas de 15, 30 y 50 grados
 	var angulos := [15.0, 30.0, 50.0]
@@ -117,7 +117,7 @@ func _construir() -> void:
 			_caja(g, "Poste_%d_%d" % [x, z], Vector3(x, 1.5, z), Vector3(0.2, 3, 0.2), _mat(AZUL), false)
 
 	# Mesa y muro bajo para apoyar el arma (80 cm y 1.1 m)
-	_caja(g, "Mesa_80cm", Vector3(-6, 0.4, 14), Vector3(2.5, 0.8, 1), _mat(VERDE))
+	_caja(g, "Mesa_80cm", Vector3(-6, 0.4, 14), Vector3(2.5, 0.8, 1), _mat(VERDE), true, "Wood")
 	_caja(g, "Muro_110cm", Vector3(-2, 0.55, 14), Vector3(2.5, 1.1, 0.3), _mat(VERDE))
 	# muro alto (1.3 m): para apoyar el arma de pie
 	_caja(g, "Muro_130cm", Vector3(2, 0.65, 14), Vector3(2.5, 1.3, 0.3), _mat(VERDE))
@@ -127,8 +127,14 @@ func _construir() -> void:
 	_caja(g, "Cornisa_B", Vector3(-39, 1.25, -20), Vector3(2, 2.5, 8), _mat(Color(0.6, 0.5, 0.42)))
 
 	# Zona de tiro: barrera para apoyar el arma (1 m) mirando a los muñecos
-	_caja(g, "Barrera_tiro", Vector3(26, 0.5, 0), Vector3(0.3, 1.0, 3.0), _mat(GRIS))
+	_caja(g, "Barrera_tiro", Vector3(26, 0.5, 0), Vector3(0.3, 1.0, 3.0), _mat(GRIS), true, "Metal")
 	_caja(g, "Linea_tiro", Vector3(25, 0.005, 0), Vector3(0.1, 0.01, 12), _mat(Color(0.85, 0.75, 0.2)), false)
+
+	# Panel de vidrio para comparar el impacto con la barrera de metal de la zona de tiro.
+	var vidrio := _mat(Color(0.58, 0.79, 0.86, 0.35))
+	vidrio.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	vidrio.roughness = 0.16
+	_caja(g, "PanelVidrio", Vector3(35.0, 1.1, 5.0), Vector3(0.08, 2.2, 2.0), vidrio, true, "Glass")
 
 	# Zona de motos (v0.4): dos rampas de salto (12° y 20°) y un muro para probar los choques
 	_rampa_salto(g, 12.0, 6.0, Vector3(5, 0, -48))
@@ -173,7 +179,7 @@ func _construir() -> void:
 	g.add_child(we)
 
 
-func _caja(padre: Node, nombre: String, pos: Vector3, tam: Vector3, mat: Material, con_colision := true) -> StaticBody3D:
+func _caja(padre: Node, nombre: String, pos: Vector3, tam: Vector3, mat: Material, con_colision := true, superficie_audio := "") -> StaticBody3D:
 	var cuerpo := StaticBody3D.new()
 	cuerpo.name = nombre
 	cuerpo.position = pos * M
@@ -186,6 +192,8 @@ func _caja(padre: Node, nombre: String, pos: Vector3, tam: Vector3, mat: Materia
 	mi.material_override = mat
 	cuerpo.add_child(mi)
 	if con_colision:
+		if not superficie_audio.is_empty():
+			cuerpo.set_meta("superficie_audio", superficie_audio)
 		var cs := CollisionShape3D.new()
 		var sh := BoxShape3D.new()
 		sh.size = tam

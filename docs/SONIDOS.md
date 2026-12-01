@@ -66,3 +66,10 @@ Godot atenúa los emisores 3D según su distancia a la cámara, incluida la dife
 ## Acciones y superficies
 
 El script `herramientas/generar_audio_acciones.py` exporta dos variantes de cada acción a partir de las grabaciones CC0 ya incluidas. Los pasos cambian en madera, tierra o metal según el suelo. Las acciones de movimiento, parkour, equipo, moto, interfaz y cortes tienen eventos independientes. El Barrio del Canal y la Zona de pruebas tienen dos ambientes de viento sintético, generados localmente con FFmpeg.
+
+
+## Selección por material y fuerza
+
+`herramientas/generar_audio_superficies.py` mezcla grabaciones CC0 ya incluidas con resonancias y ruido granular. Exporta 100 pisadas y 80 impactos de bala para hormigón, asfalto, ladrillo, baldosa, madera, tierra, metal, plástico, vidrio y goma.
+
+La propiedad `metadata/superficie_audio` se puede añadir a un cuerpo o a una forma de colisión. La forma tiene prioridad. Los materiales del escenario también se reconocen por su acabado de shader, transparencia o brillo metálico. El tono y el volumen acompañan la fuerza e incidencia, y cada familia agota sus clips en orden aleatorio antes de iniciar otra ronda. La escopeta reproduce hasta tres impactos audibles por disparo.

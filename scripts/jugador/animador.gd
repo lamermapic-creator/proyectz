@@ -1366,7 +1366,7 @@ func _sonido_paso(punto: Vector3, volumen: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var contacto := jugador.raycast(punto + Vector3.UP * 0.35, Vector3.DOWN * 0.9)
-	Efectos.paso(jugador, punto, contacto.get("collider"), volumen, 0.92 + step_k * 0.12)
+	Efectos.paso(jugador, punto, contacto.get("collider"), volumen, 0.92 + step_k * 0.12, int(contacto.get("shape", -1)))
 
 
 func _registrar_paso(k: String, run01: float) -> void:

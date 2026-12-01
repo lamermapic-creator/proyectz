@@ -1,3 +1,8 @@
+## 2026-12-01 — Audio dinámico por superficie
+
+- Se añaden 100 pisadas y 80 impactos de bala para diez materiales. Los pasos del jugador y los zombis varían con la intensidad, y los impactos cambian según la fuerza y el ángulo.
+- El selector recorre cada familia en orden aleatorio, sin repetir el último clip. En la Zona de pruebas hay plástico, madera, metal y un panel de vidrio para comparar el sonido.
+
 ## 2026-12-01 — Paso cruzado y nuevos sonidos
 
 - Con el arma baja, el personaje puede cruzar el pie que recoge por delante del que soporta el peso. El cruce se activa al mantener el paso lateral en terreno llano. Al apuntar conserva el paso corto.

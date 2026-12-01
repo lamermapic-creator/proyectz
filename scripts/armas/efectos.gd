@@ -3,6 +3,7 @@ class_name Efectos
 ## humo, casquillos y sonidos: grabaciones CC0 en `res://sonidos/` (ver `sonido`) o, si falta el archivo, sintetizados.
 
 static var _decals := 0
+const AudioSuperficies := preload("res://scripts/armas/audio_superficies.gd")
 static var _sonidos := {}
 static var _mat_cache := {}
 static var _vigilando := false
@@ -30,6 +31,7 @@ static func limpiar() -> void:
 	_mat_cache.clear()
 	_variantes.clear()
 	_ultima.clear()
+	_bolsas.clear()
 	_tex_destello = null
 	_tex_humo = null
 	_casquillos.clear()
@@ -485,15 +487,23 @@ static func casquillo(ctx: Node, pos: Vector3, dir: Vector3, escopeta := false, 
 
 
 ## impacto de bala según lo que se golpea
-static func impacto(ctx: Node, pos: Vector3, normal: Vector3, tipo: String, fuerza := 1.0) -> void:
+static func impacto(ctx: Node, pos: Vector3, normal: Vector3, tipo: String, fuerza := 1.0,
+		contacto: Object = null, direccion := Vector3.ZERO, forma := -1, audible := true) -> void:
 	if tipo == "flesh":
 		blood_at(ctx, pos, normal, fuerza)
-		sonido(ctx, "BulletBody", pos, 0.8, 0.9 + randf() * 0.2)
+		if audible:
+			sonido(ctx, "BulletBody", pos, clampf(fuerza * 0.72, 0.32, 0.9))
 	elif tipo == "surface":
 		burst(ctx, pos, normal, Color8(150, 140, 125), 8, 14, 0.3, 0.6, 30)
 		burst(ctx, pos, normal, Color8(255, 200, 120), 3, 30, 0.08, 0.15, 0)
 		splat(ctx, pos, normal, Color8(20, 20, 20), 0.28, 20)
-		sonido(ctx, "Ricochet" if randf() < 0.35 else "BulletSurface", pos, 0.45, 0.9 + randf() * 0.2)
+		if audible:
+			var superficie := AudioSuperficies.material(contacto, forma)
+			var incidencia := clampf(-direccion.dot(normal), 0.0, 1.0) if direccion != Vector3.ZERO else 1.0
+			var familia := AudioSuperficies.impacto(superficie, fuerza, incidencia)
+			sonido(ctx, familia, pos, clampf(fuerza * 0.55, 0.24, 0.90), lerpf(1.10, 0.90, incidencia))
+			if incidencia < 0.24 and superficie in ["Metal", "Concrete", "Tile"] and randf() < 0.42:
+				sonido(ctx, "Ricochet", pos, 0.26, 1.08)
 
 
 ## ---------------------------------------------------------------- sonidos sintetizados
@@ -605,6 +615,7 @@ static func _generar(tipo: String) -> AudioStreamWAV:
 ## Con un sonido grabado, el tono pedido (pensado para los sintetizados) se suaviza: un tono muy cambiado suena falso.
 static var _variantes := {}       # tipo -> Array[AudioStream] (vacío = no hay grabación)
 static var _ultima := {}          # tipo -> índice de la última variante usada
+static var _bolsas := {}          # tipo -> variantes pendientes de la ronda actual
 const CARPETA_SONIDOS := "res://sonidos/"
 
 
@@ -622,6 +633,11 @@ static func _grabados(tipo: String) -> Array:
 
 ## carga (o genera) de antemano todos los sonidos: el primer disparo ya no da un tirón
 static func precargar() -> void:
+	if DisplayServer.get_name() != "headless":
+		for superficie in AudioSuperficies.SUPERFICIES:
+			for tipo in ["Paso" + superficie + "Suave", "Paso" + superficie + "Firme",
+					"Bala" + superficie + "Leve", "Bala" + superficie + "Fuerte"]:
+				_grabados(tipo)
 	for tipo in ["Pistol", "Revolver", "Rifle", "SMG", "Shotgun", "Sniper", "Pump", "Bolt", "ReloadRifle", "ReloadPistol",
 			"Reload", "Empty", "Draw", "Shell", "Swing", "Flesh", "Blunt", "Ricochet", "Impact", "Step", "Land", "BodyFall", "Hit"]:
 		if _grabados(tipo).is_empty() and not _sonidos.has(tipo):
@@ -657,11 +673,21 @@ const BASE_IMPACTO := {
 static func _stream(tipo: String) -> Array:
 	var g := _grabados(tipo)
 	if not g.is_empty():
-		var i := randi() % g.size()
-		if g.size() > 1 and i == int(_ultima.get(tipo, -1)):
-			i = (i + 1) % g.size()
+		var bolsa: Array = _bolsas.get(tipo, [])
+		if bolsa.is_empty():
+			bolsa = range(g.size())
+			bolsa.shuffle()
+			if bolsa.size() > 1 and bolsa.back() == _ultima.get(tipo, -1):
+				var repetida = bolsa.pop_back()
+				bolsa.push_front(repetida)
+			_bolsas[tipo] = bolsa
+		var i: int = bolsa.pop_back()
 		_ultima[tipo] = i
 		return [g[i], true]
+	if tipo.begins_with("Paso"):
+		return _stream("Step")
+	if tipo.begins_with("Bala"):
+		return _stream("BulletSurface")
 	tipo = BASE_IMPACTO.get(tipo, tipo)
 	if not _sonidos.has(tipo):
 		_vigilar()
@@ -669,17 +695,9 @@ static func _stream(tipo: String) -> Array:
 	return [_sonidos[tipo], false]
 
 
-static func paso(ctx: Node, pos: Vector3, contacto: Object, volumen: float, tono: float) -> void:
-	var tipo := "Step"
-	if contacto is Node3D:
-		var cuerpo := contacto as Node3D
-		tipo = str(cuerpo.get_meta("audio_paso", tipo))
-		var suelo := cuerpo.get_parent() as MeshInstance3D
-		if tipo == "Step" and suelo != null and suelo.mesh != null:
-			var material := suelo.get_active_material(0) as ShaderMaterial
-			if material != null and material.get_shader_parameter("acabado") == 3:
-				tipo = "FootWood"
-	sonido(ctx, tipo, pos, volumen, tono)
+static func paso(ctx: Node, pos: Vector3, contacto: Object, volumen: float, tono: float, forma := -1) -> void:
+	var superficie := AudioSuperficies.material(contacto, forma)
+	sonido(ctx, AudioSuperficies.pisada(superficie, volumen), pos, volumen, tono)
 
 
 static func ambiente_exterior(ctx: Node, barrio: bool) -> void:

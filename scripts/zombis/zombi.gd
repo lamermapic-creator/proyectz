@@ -1034,7 +1034,9 @@ func _process(dt: float) -> void:
 		var oyente := _jugador()
 		if oyente != null and oyente.global_position.distance_squared_to(global_position) < 26.0 * 26.0:
 			var pie: Node3D = rig.P.LeftFoot if apoyo_actual % 2 == 0 else rig.P.RightFoot
-			Efectos.sonido(self, "Step", pie.global_position, 0.22 + minf(vh * 0.02, 0.21), 0.79)
+			var consulta := PhysicsRayQueryParameters3D.create(pie.global_position + Vector3.UP * 0.4, pie.global_position + Vector3.DOWN * 0.8, 1)
+			var piso := get_world_3d().direct_space_state.intersect_ray(consulta)
+			Efectos.paso(self, pie.global_position, piso.get("collider"), 0.22 + minf(vh * 0.02, 0.21), 0.79, int(piso.get("shape", -1)))
 	var dolor := clampf(absf(hh) * 0.20 + absf(hp) * 0.12, 0.0, 1.0)
 	var gruñido := maxf(maxf(atk, lanza), alerta * (0.22 + 0.16 * sin(t * 3.5)))
 	if vivo():

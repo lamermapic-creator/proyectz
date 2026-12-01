@@ -1005,6 +1005,7 @@ func shoot() -> void:
 	var cabeza := false
 	var acerto := false
 	var impacto_superficie := Vector3.INF
+	var impactos_audibles := 0
 	var r0 := deg_to_rad(spread) * sqrt(randf())
 	var a0 := randf() * TAU
 	var eje0 := Rbx.look(Rbx.look_at(Vector3.ZERO, eje) * Rbx.ang(cos(a0) * r0, sin(a0) * r0, 0))
@@ -1017,10 +1018,11 @@ func shoot() -> void:
 		var res := forzado if not forzado.is_empty() else _rayo_bala(desde, dir, float(w.Range) + desde.distance_to(origin))
 		var punto_bala := origin + dir * float(w.Range)
 		var tipo_superficie := "none"
-		var intensidad := 1.0
+		var intensidad := clampf(sqrt(float(w.Damage) / 28.0) * (0.67 if n_balas > 1 else 1.0), 0.35, 1.55)
 		var normal := Vector3.UP
 		if not res.is_empty():
 			punto_bala = res.position
+			intensidad *= lerpf(1.0, 0.72, clampf(origin.distance_to(punto_bala) / float(w.Range), 0.0, 1.0))
 			normal = res.normal
 			if normal.length() < 0.1: # el rayo empezó dentro (blanco pegado al arma)
 				normal = -dir
@@ -1057,7 +1059,11 @@ func shoot() -> void:
 		if (n_balas == 1 or nb % 3 == 0) and (punto_bala - origin).dot(dir) > 0.0:
 			Efectos.tracer(J, origin, punto_bala)
 		if tipo_superficie != "none":
-			Efectos.impacto(J, punto_bala, normal, tipo_superficie, intensidad)
+			var audible := impactos_audibles < 3
+			Efectos.impacto(J, punto_bala, normal, tipo_superficie, intensidad, res.get("collider"),
+				dir, int(res.get("shape", -1)), audible)
+			if audible:
+				impactos_audibles += 1
 		if not forzado.is_empty():
 			break
 	if acerto:

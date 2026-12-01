@@ -123,6 +123,7 @@ func _ready() -> void:
 	add_to_group(GRUPO)
 	motion_mode = MOTION_MODE_FLOATING
 	collision_layer = 1
+	set_meta("superficie_audio", "Metal")
 	collision_mask = 1 | 4 | Ragdoll.CAPA
 	rumbo = rotation.y
 	rotation = Vector3(0, rumbo, 0)
@@ -141,6 +142,7 @@ func _ready() -> void:
 		var esf := SphereShape3D.new()
 		esf.radius = 0.55
 		cr.shape = esf
+		cr.set_meta("superficie_audio", "Rubber")
 		cr.position = Vector3(0, ModeloMoto.R_RUEDA, z)
 		add_child(cr)
 		_formas.append([cr, cr.transform])
@@ -1509,6 +1511,7 @@ func _crear_fisica() -> void:
 	b.angular_damp = 0.22
 	b.continuous_cd = true
 	b.collision_layer = 1
+	b.set_meta("superficie_audio", "Metal")
 	b.collision_mask = 1 | 4 | 16
 	# forma: chasis, las dos ruedas, el manillar y los estribos (de eso se apoya una moto tumbada)
 	_forma_caja(b, Vector3(0.95, 1.6, 3.2), Vector3(0, 2.1, 0.2))
@@ -1518,6 +1521,7 @@ func _crear_fisica() -> void:
 		cil.radius = ModeloMoto.R_RUEDA
 		cil.height = 0.42
 		cs.shape = cil
+		cs.set_meta("superficie_audio", "Rubber")
 		cs.transform = Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, ModeloMoto.R_RUEDA, z))
 		b.add_child(cs)
 	_forma_caja(b, Vector3(1.95, 0.16, 0.3), Vector3(0, 3.42, -1.5))
