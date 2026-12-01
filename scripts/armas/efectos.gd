@@ -251,26 +251,34 @@ static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, de
 
 ## trazadora: un trazo luminoso que viaja de la boca del cañón al impacto
 static func tracer(ctx: Node, from: Vector3, to: Vector3) -> void:
-	var dist := from.distance_to(to)
-	if dist < 2:
+	var tramo := to - from
+	var dist := tramo.length()
+	if dist < 2.0 or not tramo.is_finite():
 		return
+	var dir := tramo / dist
+	var up := Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT
+	var base := Basis.looking_at(dir, up)
 	var mi := MeshInstance3D.new()
+	mi.name = "Trazadora"
+	mi.top_level = true
+	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.06, 0.06, 1.0)
+	bm.size = Vector3(0.046, 0.046, 1.0)
 	mi.mesh = bm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.material_override = _mat_unshaded(Color8(255, 210, 140), true)
+	# La escena puede dibujar el nodo antes de que empiece el tween.
+	mi.transform = Transform3D(base.scaled_local(Vector3(1.0, 1.0, 0.08)), from + dir * 0.04)
 	_raiz(ctx).add_child(mi)
-	var dir := (to - from) / dist
-	var largo := minf(14.0, dist * 0.6)
-	var viaje := maxf(dist / 900.0, 0.016)
+	var largo := minf(11.0, dist * 0.6)
+	var viaje := maxf(dist / 900.0, 0.025)
 	var tw := mi.create_tween()
 	tw.tween_method(func(a: float):
-		var head := from + dir * (dist * a)
-		var tail := from + dir * maxf(0.0, dist * a - largo)
-		var l := maxf(0.1, head.distance_to(tail))
-		var up := Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT
-		mi.global_transform = Transform3D(Basis.looking_at(dir, up).scaled_local(Vector3(1, 1, l)), (head + tail) * 0.5), 0.0, 1.0, viaje)
+		var cabeza := dist * a
+		var cola := maxf(0.0, cabeza - largo)
+		var longitud := maxf(0.08, cabeza - cola)
+		mi.global_transform = Transform3D(base.scaled_local(Vector3(1.0, 1.0, longitud)), from + dir * (cola + longitud * 0.5)),
+		0.0, 1.0, viaje)
 	tw.tween_callback(mi.queue_free)
 
 
@@ -337,8 +345,10 @@ static func muzzle_flash(ctx: Node, mz: Transform3D, fuerza := 1.0) -> void:
 	luz.light_color = Color8(255, 185, 105)
 	luz.omni_range = 11
 	luz.light_energy = 4.5 * fuerza
+	luz.top_level = true
+	luz.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	luz.position = mz * Vector3(0, 0, -0.3)
 	raiz.add_child(luz)
-	luz.global_position = (mz * Rbx.cf(0, 0, -0.3)).origin
 	var t := 0.25 * fuerza * (0.85 + randf() * 0.4)
 	# de frente (siempre mirando a la cámara)
 	var f := MeshInstance3D.new()
@@ -352,9 +362,11 @@ static func muzzle_flash(ctx: Node, mz: Transform3D, fuerza := 1.0) -> void:
 		_vigilar()
 		_mat_cache["destello_bb"] = mf
 	f.material_override = _mat_cache["destello_bb"]
-	raiz.add_child(f)
-	f.global_position = (mz * Rbx.cf(0, 0, -0.35 * fuerza)).origin
+	f.top_level = true
+	f.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	f.position = mz * Vector3(0, 0, -0.35 * fuerza)
 	f.rotation.z = randf() * TAU
+	raiz.add_child(f)
 	# a lo largo del cañón (se ve bien de lado): dos planos cruzados alargados
 	for k in 2:
 		var l := MeshInstance3D.new()
@@ -363,9 +375,10 @@ static func muzzle_flash(ctx: Node, mz: Transform3D, fuerza := 1.0) -> void:
 		l.mesh = ql
 		l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		l.material_override = _mat_destello()
+		l.top_level = true
+		l.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		l.transform = mz * Transform3D(Basis(Vector3.BACK, k * PI * 0.5) * Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0, -t * 3.0))
 		raiz.add_child(l)
-		var base := mz * Transform3D(Basis(Vector3.BACK, k * PI * 0.5) * Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0, -t * 3.0))
-		l.global_transform = base
 		_borrar_en(l, 0.035)
 	_borrar_en(luz, 0.045)
 	_borrar_en(f, 0.04)
@@ -393,10 +406,12 @@ static func humo(ctx: Node, mz: Transform3D, fuerza := 1.0) -> void:
 		mi.mesh = q
 		mi.material_override = _mat_cache["humo"]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		raiz.add_child(mi)
 		var p0 := mz.origin + adelante * (0.2 + k * 0.35)
-		mi.global_position = p0
+		mi.top_level = true
+		mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		mi.position = p0
 		mi.transparency = 0.35
+		raiz.add_child(mi)
 		var dur := 0.8 + randf() * 0.5
 		var deriva := adelante * (0.6 + randf() * 0.8) * fuerza + Vector3((randf() - 0.5) * 0.4, 0.5 + randf() * 0.5, (randf() - 0.5) * 0.4)
 		var tw := mi.create_tween().set_parallel(true)

@@ -783,7 +783,7 @@ func salida_bala() -> Array:
 	# el rayo de la bala empieza en la línea del cañón a la altura de la empuñadura, no en la boca: con
 	# un zombi pegado, la boca del cañón queda DENTRO de él (el rayo cuenta los blancos desde dentro)
 	var atras := maxf(0.0, (mz_t.origin - empu).dot(dir))
-	return [mz_t.origin, dir, dentro, mz_t.origin - dir * atras]
+	return [mz_t.origin, dir, dentro, mz_t.origin - dir * atras, mz_t]
 
 
 ## ---------------------------------------------------------------- apoyar el arma (X)
@@ -998,9 +998,7 @@ func shoot() -> void:
 	# perdigones (escopeta): varios rayos con su propia dispersión; un solo marcador de impacto
 	var n_balas := int(w.get("Pellets", 1))
 	var pell := float(w.get("PelletSpread", 0.0))
-	var mz_t := Transform3D(Basis.IDENTITY, origin)
-	if modelo_mano and modelo_mano.has_node("Muzzle"):
-		mz_t = (modelo_mano.get_node("Muzzle") as Node3D).global_transform
+	var mz_t: Transform3D = sb[4]
 	var mato := false
 	var cabeza := false
 	var acerto := false
@@ -1054,8 +1052,8 @@ func shoot() -> void:
 			elif impacto_superficie == Vector3.INF:
 				impacto_superficie = punto_bala
 		# trazadoras: todas las balas; de los perdigones, solo algunas
-		if n_balas == 1 or nb % 3 == 0:
-			Efectos.tracer(J, mz_t.origin, punto_bala)
+		if (n_balas == 1 or nb % 3 == 0) and (punto_bala - origin).dot(dir) > 0.0:
+			Efectos.tracer(J, origin, punto_bala)
 		if tipo_superficie != "none":
 			Efectos.impacto(J, punto_bala, normal, tipo_superficie, intensidad)
 		if not forzado.is_empty():

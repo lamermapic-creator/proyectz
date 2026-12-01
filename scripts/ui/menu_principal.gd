@@ -8,6 +8,11 @@ const ROJO := Color("e27b52")
 const TEXTO := Color("e2ded3")
 const SUAVE := Color("969f9d")
 const NOVEDADES := {
+	"V0.7.2": [
+		"Trazadoras y fogonazos anclados al cañón desde el primer fotograma, incluso en ráfagas.",
+		"Variantes más visibles en movimiento, parkour, golpes y manejo de armas.",
+		"Expresiones faciales para el superviviente y los zombis.",
+	],
 	"V0.7": [
 		"Zancadas más fluidas y apoyos separados al caminar, correr y girar.",
 		"Transiciones más suaves al agacharse, tumbarse y levantarse.",

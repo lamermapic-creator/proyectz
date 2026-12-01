@@ -13,6 +13,7 @@ func probar() -> void:
  await process_frame
  j.set_process(false)
  j.set_physics_process(false)
+ j.arsenal.dar_arma("Pistola", true)
  j.arsenal._equipar("Pistola")
  var a := j.arsenal
  var fallos := 0
@@ -36,7 +37,22 @@ func probar() -> void:
  a.shoot()
  if int(a.datos_equipado().mag)!=municion: fallos+=1
  a.modelo_mano = modelo
- print("SALIDA_CANON comprobaciones=25 fallos=",fallos)
+ # Mantener vivas varias trazadoras a la vez y cambiar la posición de la cámara
+ # y del cañón. Se comprueba la transformación antes del primer paso del tween.
+ for i in 24:
+  j.camara.position += Vector3(1.0, 0.1, -1.0)
+  modelo.global_position += Vector3(0.07, -0.02, 0.08)
+  var salida := a.salida_bala()
+  var origen: Vector3 = salida[0]
+  var direccion: Vector3 = salida[1]
+  Efectos.tracer(j, origen, origen + direccion * 300.0)
+  var fx := root.get_node("FX_Combate")
+  var trazo := fx.get_child(fx.get_child_count() - 1) as MeshInstance3D
+  if trazo.global_position.distance_to(origen + direccion * 0.04) > 0.0001:
+   fallos += 1
+  if trazo.physics_interpolation_mode != Node.PHYSICS_INTERPOLATION_MODE_OFF:
+   fallos += 1
+ print("SALIDA_CANON comprobaciones=73 fallos=",fallos)
  mundo.queue_free()
  await process_frame
  quit(fallos)

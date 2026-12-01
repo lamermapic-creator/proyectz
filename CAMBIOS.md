@@ -1,3 +1,9 @@
+## 2026-11-30 — Prototipo V0.7.2
+
+- Las trazadoras, el fogonazo y el humo nacen con la posición del cañón desde el primer fotograma. Las ráfagas ya no dependen del primer paso de la interpolación de estos efectos.
+- Las variantes de animación se notan más en el torso y los brazos libres. El gesto de retroceso se ajusta a la cadencia de cada arma, también al disparar desde la moto.
+- Se actualizan el botón de novedades del menú y los perfiles de exportación de Windows.
+
 ## 2026-11-29 — Expresiones faciales
 
 - El superviviente parpadea, frunce el ceño al apuntar, abre la boca al jadear y gesticula al recibir daño.

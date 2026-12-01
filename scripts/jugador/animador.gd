@@ -14,6 +14,7 @@ const C = preload("res://scripts/config/zconfig.gd")
 const Muelle = Rbx.Muelle
 const Variaciones := preload("res://scripts/jugador/variaciones_animacion.gd")
 var _animaciones := Variaciones.new()
+var _animaciones_disparo := Variaciones.new()
 var _acento := Vector3.ZERO
 var _fase_reptar_acento := 0.0
 var _postura_previa := 0
@@ -2062,6 +2063,18 @@ func _preparar_transicion_pose() -> void:
 	_accion_pose = golpe
 
 
+func _variacion_disparo(now: float) -> Vector3:
+	var arma := jugador.arsenal.cfg()
+	if arma.get("Kind", "") != "Gun":
+		return Vector3.ZERO
+	var duracion := clampf(60.0 / float(arma.RPM), 0.065, 0.24)
+	var tiempo := now - last_shot_t
+	if tiempo < 0.0 or tiempo >= duracion:
+		return Vector3.ZERO
+	var indice := 3 if bool(arma.get("UnaMano", false)) else 4
+	return _animaciones_disparo.evento("disparo/" + str(indice) + ":" + str(last_shot_t), Variaciones.ARMAS[indice], tiempo / duracion)
+
+
 func _variacion_juego(now: float, local: Vector3, speed: float, suelo: bool, va, hg, mt) -> Vector3:
 	var a := jugador.arsenal
 	var l: Dictionary = jugador.L
@@ -2079,7 +2092,7 @@ func _variacion_juego(now: float, local: Vector3, speed: float, suelo: bool, va,
 		var carga := smoothstep(1.0, 21.0, absf(float(mt.acel)))
 		var fase_moto := 0.25 + 0.42 * clampf(absf(float(mt.vel)) / 50.0, 0.0, 1.0)
 		var perfil_moto: Vector3 = Variaciones.MOTO[3 if frenando else 2]
-		return _animaciones.evento("frenar" if frenando else "rodar", perfil_moto, fase_moto) * Vector3(maxf(carga, absf(curva)), curva, curva)
+		return _animaciones.evento("frenar" if frenando else "rodar", perfil_moto, fase_moto) * Vector3(maxf(carga, absf(curva)), curva, curva) + _variacion_disparo(now)
 	if va != null:
 		var indice := 0 if va.kind == "vault" else 1
 		return _animaciones.evento(str(va.kind), Variaciones.PARKOUR[indice], float(va.p))
@@ -2107,9 +2120,9 @@ func _variacion_juego(now: float, local: Vector3, speed: float, suelo: bool, va,
 	if a.switching != null:
 		var guardar := str(a.switching.next).is_empty()
 		return _animaciones.evento("guardar" if guardar else "sacar", Variaciones.ARMAS[1 if guardar else 0], (now - float(a.switching.t0)) * 2.1)
-	if now - last_shot_t < 0.24:
-		var indice := 3 if Armas.base(a.equipado) == "Pistola" else 4
-		return _animaciones.evento("disparo:" + str(last_shot_t), Variaciones.ARMAS[indice], (now - last_shot_t) / 0.24)
+	var disparo := _variacion_disparo(now)
+	if disparo != Vector3.ZERO:
+		return disparo
 	if l.aiming and _entrada_apuntar < 0.45:
 		return _animaciones.evento("apuntar", Variaciones.ARMAS[5], _entrada_apuntar / 0.45)
 	if now - _postura_inicio < 0.65:
@@ -3014,7 +3027,7 @@ func update_rig(dt: float) -> void:
 		_fase_reptar_acento = fposmod(_fase_reptar_acento + speed * dt * 2.3, TAU)
 	var acento := _variacion_juego(now, lv, speed, grounded, va, hg, mt)
 	_acento = _acento.lerp(acento, 1.0 - exp(-16.0 * dt))
-	var peso_acento := 0.45 if aiming else 1.0
+	var peso_acento := 0.68 if aiming else (1.8 if va != null or cc_w > 0.05 else 1.55)
 	waistP += _acento.x * peso_acento
 	waistY += _acento.y * peso_acento
 	waistR += _acento.z * peso_acento
@@ -3963,6 +3976,11 @@ func update_rig(dt: float) -> void:
 		Lm.top.transform = arm_t[s].sh
 		Lm.mid.transform = arm_t[s].el
 		Lm.fin.transform = arm_t[s].get("wr", Transform3D.IDENTITY)
+		# La variación acompaña el gesto de un brazo libre sin mover puntos de contacto.
+		if not hand_ik.has(s) and tool == "" and mt == null and pb < 0.1:
+			var lado := 1.0 if s == "R" else -1.0
+			Lm.top.transform *= Rbx.ang(_acento.x * 0.95 + _acento.z * lado * 1.2, 0.0, _acento.y * lado * 0.75)
+			Lm.mid.transform *= Rbx.ang(absf(_acento.z) * 1.4, 0.0, 0.0)
 		if s == "R" and correr_libre:
 			# muñeca: la pistola apunta al suelo por delante; el cuchillo y el machete, hacia abajo
 			var wp := -1.15 if Armas.base(tool) == "Pistola" else (-0.6 if tool == "Cuchillo" else -1.25)
