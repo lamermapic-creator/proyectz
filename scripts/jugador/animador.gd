@@ -1119,9 +1119,9 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		if stumble_until > ahora():
 			zan *= 0.7
 	zan *= 1.0 - 0.5 * lat_f
-	var lateral_armado := lat_k if jugador.arsenal.armado() and esc_fondo <= 0.0 else 0.0
-	zan = lerpf(zan, clampf(speed * 0.29 + 0.65, 1.45, 2.65), lateral_armado)
-	fr = lerpf(fr, 0.30, lateral_armado)
+	var lateral_armado := lat_k * jugador._marcha_lateral_armada if esc_fondo <= 0.0 else 0.0
+	zan = lerpf(zan, clampf(speed * 0.74, 1.60, 2.35), lateral_armado)
+	fr = lerpf(fr, 0.32, lateral_armado)
 	# Acotar el recorrido real del apoyo, también al frenar entre carrera y marcha.
 	if esc_fondo <= 0.0:
 		zan = minf(zan, 2.8 / maxf(0.2, 1.0 - fr))
@@ -1175,12 +1175,17 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		# ir a la par de la fase global solo se hace en el aire (paso un poco más rápido o más lento)
 		var corr := absf(dphi) * clampf(e * 3.0, -0.35, 0.6) if pie_actual.ap_paso else 0.0
 		# pie apoyado que se quedó demasiado atrás (frenada, giro): despega ya
+		var otro: Dictionary = feet.R if k == "L" else feet.L
+		var esperar_apoyo: bool = lateral_armado > 0.5 and not pie_actual.ap_paso and bool(otro.get("ap_paso", false))
+		if esperar_apoyo:
+			pie_actual.ap_x = minf(0.999, float(pie_actual.ap_x) + dphi / (1.0 - fr))
+			continue
 		if not pie_actual.ap_paso and pie_actual.get("anim_lock") != null and anim_w >= 1.0:
 			var hip_g := frame * Vector3(pie_actual.side * hip_x, 0.0, 0.0)
 			var lk: Vector3 = pie_actual.anim_lock
 			var desfase := Rbx.flat(lk - hip_g)
 			var alcance := leg_len * lerpf(0.80, 0.52, _cambio_ritmo if esc_fondo <= 0.0 else 0.0)
-			alcance = lerpf(alcance, 0.74, lateral_armado)
+			alcance = lerpf(alcance, 0.67, lateral_armado)
 			var bajo_cadera := (lk - frame.origin).dot(frame.basis.x) * float(pie_actual.side)
 			var recoge := lateral_armado > 0.55 and bajo_cadera < min_foot_x + 0.05 and desfase.dot(vel_dir) < -0.15
 			if recoge or (desfase.length() > alcance and desfase.dot(vel_dir) < 0.0):
@@ -1222,7 +1227,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			elif f.get("anim_lock") == null:
 				f.anim_lock = p_an
 			else:
-				var k_lock := 0.0 if (esc_fondo > 0.0 or anim_parando > 0.0) else 1.2
+				var k_lock := 0.0 if (esc_fondo > 0.0 or anim_parando > 0.0) else lerpf(1.2, 0.0, lateral_armado)
 				f.anim_lock = (f.anim_lock as Vector3).lerp(p_an, 1.0 - exp(-dt * k_lock))
 			p = Vector3(f.anim_lock.x, p.y, f.anim_lock.z)
 			if era_paso == null or era_paso == true:
@@ -1265,6 +1270,12 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			f.anim_suelo = g[0]
 			f.normal = Vector3.UP.lerp(g[1], u)
 		f.anim_paso = en_paso
+		if en_paso and lateral_armado > 0.01:
+			var otro: Dictionary = feet.R if k == "L" else feet.L
+			var apoyo: Vector3 = otro.pos if otro.get("anim_lock") == null else otro.anim_lock
+			var lado: float = f.side
+			var ancho := (p - apoyo).dot(frame.basis.x) * lado
+			p -= frame.basis.x * lado * maxf(0.0, ancho - 1.48) * lateral_armado
 		var pos := _pie_en_su_lado(frame, Vector3(p.x, y, p.z), f.side, min_foot_x)
 		var roll: float = float(pa[2]) * lerpf(1.0, 0.28, lateral_armado)
 		if w < 1.0:

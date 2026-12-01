@@ -1,0 +1,60 @@
+extends SceneTree
+
+func _initialize() -> void:
+	probar.call_deferred()
+
+func tecla(codigo: Key, activa: bool) -> void:
+	var entrada := InputEventKey.new()
+	entrada.keycode = codigo
+	entrada.physical_keycode = codigo
+	entrada.pressed = activa
+	Input.parse_input_event(entrada)
+
+func probar() -> void:
+	change_scene_to_file("res://escenas/pruebas_movimiento.tscn")
+	await scene_changed
+	var j: Jugador = current_scene.get_node("Jugador")
+	j.teletransportar(Vector3(-100, 0, 100), 0.0)
+	j.arsenal.dar_arma("Rifle", true)
+	j.arsenal._equipar("Rifle")
+	j.arsenal.switching = null
+	var fallos := 0
+	for apuntando in [false, true]:
+		j.teletransportar(Vector3(-100, 0, 100), 0.0)
+		fallos += await comprobar_marcha(j, apuntando)
+	print("MARCHA_ARMADA modos=2 fallos=", fallos)
+	quit(fallos)
+
+
+func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
+	var a := j.arsenal.anim
+	for i in 30:
+		j.aiming = apuntando
+		await process_frame
+	var margen := INF
+	var altura := 0.0
+	var amplitud := 0.0
+	var maximo_lateral := 0.0
+	var velocidad := 0.0
+	var sin_apoyo := 0
+	for codigo in [KEY_A, KEY_D, KEY_A, KEY_D]:
+		tecla(codigo, true)
+		for i in 68:
+			j.aiming = apuntando
+			await process_frame
+			maximo_lateral = maxf(maximo_lateral, a.lat_k)
+			if a.lat_k > 0.65:
+				velocidad = maxf(velocidad, j.vel_real.length())
+				if bool(a.feet.L.get("anim_paso", false)) and bool(a.feet.R.get("anim_paso", false)):
+					sin_apoyo += 1
+				var izq: Vector3 = j.rig.P.LeftFoot.global_position
+				var der: Vector3 = j.rig.P.RightFoot.global_position
+				var separacion := (der - izq).dot(j.global_basis.x)
+				margen = minf(margen, separacion)
+				amplitud = maxf(amplitud, separacion)
+				altura = maxf(altura, absf(der.y - izq.y))
+		tecla(codigo, false)
+	var velocidad_esperada := 2.45 if apuntando else 3.10
+	print("MARCHA_AD apuntando=", apuntando, " velocidad=", velocidad, " ancho=", amplitud, " sin apoyo=", sin_apoyo)
+	var estable := maximo_lateral > 0.9 and margen > 0.32 and amplitud < 1.9 and altura < 0.55 and sin_apoyo == 0
+	return 0 if estable and absf(velocidad - velocidad_esperada) < 0.05 else 1

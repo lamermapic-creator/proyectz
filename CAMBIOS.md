@@ -1,3 +1,8 @@
+## 2026-12-01 — Ritmo de la marcha lateral armada
+
+- La marcha lateral alcanza 3,10 studs/s con el arma baja y 2,45 apuntando. Al invertir la dirección, se frena antes de arrancar hacia el otro lado.
+- La cadencia sigue la velocidad real. Los pies se turnan el apoyo, limitan su separación y el pie plantado conserva su posición.
+
 ## 2026-12-01 — Pasos laterales con arma
 
 - Al caminar con A o D con un arma en mano, el pie del lado del movimiento abre el paso y el otro recoge antes. Los pies apuntan ligeramente hacia el desplazamiento y la cadera se balancea menos.

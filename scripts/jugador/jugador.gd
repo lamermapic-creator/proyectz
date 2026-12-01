@@ -68,6 +68,7 @@ var estamina_infinita: bool = C.PLAYER.get("InfiniteStamina", false) # F4 la act
 var cam_dist := 9.0
 var hud_danio: HudDanio
 var _notif_inicio := false
+var _marcha_lateral_armada := 0.0
 var _vel_inercia := Vector3.ZERO # velocidad horizontal con inercia (ver humanoid_step)
 var dist_suave := -1.0  # distancia deseada de la cámara, suavizada (ver update_camera)
 # zoom de la cámara con la rueda del ratón (multiplica la distancia normal; apuntando no cambia)
@@ -1522,6 +1523,14 @@ func update_character(dt: float) -> void:
 			speed = minf(speed, lerpf(C.PLAYER.WalkSpeed * (1.3 - 0.1 * back_k), C.PLAYER.SprintSpeed, pow(fwd_k, 2.0)))
 	else:
 		speed *= 0.9 + 0.1 * fwd_k - 0.12 * back_k
+	# Las diagonales conservan su ritmo. El paso lateral con arma tiene su propia velocidad.
+	var marcha_lateral := 0.0
+	if moving and stance == 0 and not sprinting and arsenal.armado():
+		var lateral := absf(move_direction.normalized().dot(root_cf().basis.x))
+		marcha_lateral = smoothstep(0.68, 1.0, lateral)
+		var velocidad_lateral := 2.45 if aiming else 3.10
+		speed = lerpf(speed, minf(speed, velocidad_lateral), marcha_lateral)
+	_marcha_lateral_armada = Rbx.damp(_marcha_lateral_armada, marcha_lateral, 12.0, dt)
 	if reloj < _pierna_herida_hasta:
 		speed *= 0.62
 	# cansancio: por debajo del 40 % de estamina se va notando; agotado, del todo
@@ -1609,7 +1618,8 @@ func update_character(dt: float) -> void:
 		cur_move = cur_move + (speed - cur_move) * (1 - exp(-rate * dt))
 	else:
 		cur_move = minf(cur_move, 3)
-	walk_speed = 0.0 if in_transition else maxf(0.8 if stance == 2 else 2.5, cur_move)
+	var velocidad_min := 0.8 if stance == 2 else lerpf(2.5, 0.8, _marcha_lateral_armada)
+	walk_speed = 0.0 if in_transition else maxf(velocidad_min, cur_move)
 	jump_height = C.PLAYER.JumpHeight if (stamina >= C.PLAYER.JumpCost and stance == 0 and not in_transition) else 0.0
 	# EN EL AIRE se conserva la inercia: no se puede frenar ni girar en seco (solo un poco de control)
 	if (estado == "Freefall" or estado == "Jumping") and vaulting == null and not L.knocked:
@@ -1839,6 +1849,7 @@ func humanoid_step(dt: float) -> void:
 			a = C.PLAYER.Frenada
 		elif obj.dot(_vel_inercia) < 0.0 or obj.length() < _vel_inercia.length() - 0.5:
 			a = C.PLAYER.Frenada * 1.4
+		a = lerpf(a, 13.0, _marcha_lateral_armada)
 		_vel_inercia = _vel_inercia.move_toward(obj, a * dt)
 		horiz = Vector3(_vel_inercia.x, horiz.y, _vel_inercia.z)
 	else:
