@@ -1,3 +1,7 @@
+## 2026-12-01 — Nuevo ciclo lateral con arma
+
+- Se rehacen en Blender las curvas del pie guía, el paso de recogida y el paso cruzado. Cada vuelo parte del apoyo anterior, y las correcciones de anchura y dirección se incorporan gradualmente para evitar saltos al cambiar de pie.
+
 ## 2026-12-01 — Torso erguido al caminar de lado
 
 - Con un arma equipada, el pecho sigue el frente del personaje durante los pasos con A y D. La cadera y las rodillas absorben el cambio de peso, y al invertir el paso se conserva la alineación del torso.

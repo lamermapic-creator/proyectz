@@ -1,4 +1,4 @@
-"""Hornea dos acciones de desplazamiento lateral para los objetivos IK de Godot.
+"""Hornea tres acciones de desplazamiento lateral para los objetivos IK de Godot.
 
 blender -b -t 1 -P animaciones/blender/movimiento/paso_lateral_armado.py
 """
@@ -8,22 +8,32 @@ import bpy
 
 
 POSES = {
+    # Avance hacia la huella, elevación normalizada y extensión del tobillo.
     "GUIA": [
         (0, 0.00, 0.00, 0.00),
-        (6, 0.07, 0.42, -0.04),
-        (13, 0.47, 1.00, 0.02),
-        (21, 0.88, 0.44, 0.09),
+        (4, 0.02, 0.24, -0.10),
+        (10, 0.25, 0.90, -0.06),
+        (16, 0.66, 0.82, 0.045),
+        (23, 0.96, 0.28, 0.075),
         (30, 1.00, 0.00, 0.00),
     ],
     "RECOGE": [
         (0, 0.00, 0.00, 0.00),
-        (6, 0.09, 0.37, -0.08),
-        (14, 0.57, 1.00, -0.02),
-        (23, 0.93, 0.30, 0.04),
+        (5, 0.06, 0.42, -0.095),
+        (11, 0.30, 0.94, -0.05),
+        (18, 0.76, 0.60, 0.025),
+        (25, 0.98, 0.12, 0.035),
+        (30, 1.00, 0.00, 0.00),
+    ],
+    "CRUCE": [
+        (0, 0.00, 0.00, 0.00),
+        (6, 0.09, 0.67, -0.08),
+        (13, 0.43, 1.00, -0.035),
+        (21, 0.88, 0.44, 0.045),
+        (27, 0.99, 0.07, 0.025),
         (30, 1.00, 0.00, 0.00),
     ],
 }
-
 
 def accion(nombre, poses):
     clip = bpy.data.actions.new(nombre)

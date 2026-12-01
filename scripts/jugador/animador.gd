@@ -1279,7 +1279,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 							f.cruce = true
 					var piso := _suelo_pie(fin, body_gy)
 					fin.y = piso[0]
-					f.paso_lateral = {"inicio": anterior, "fin": fin, "normal": piso[1], "guia": guia}
+					f.paso_lateral = {"inicio": anterior, "fin": fin, "normal": piso[1], "guia": guia, "direccion": direccion}
 			var tramo := clampf((u - float(f.anim_u0)) / maxf(0.05, 1.0 - float(f.anim_u0)), 0.0, 1.0)
 			p += (f.anim_salida as Vector3) * (1.0 - Rbx.smooth(tramo))
 			var t_rest := (1.0 - u) * fr * ritmo_periodo
@@ -1303,10 +1303,11 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			f.normal = Vector3.UP.lerp(g[1], u)
 		f.anim_paso = en_paso
 		var roll: float = float(pa[2]) * lerpf(1.0, 0.28, lateral_armado)
+		var progresion_lateral := smoothstep(float(f.get("anim_u0", 0.0)), 0.66, float(pa[4])) if en_paso else 1.0
 		if en_paso and f.has("paso_lateral"):
 			var paso: Dictionary = f.paso_lateral
 			var u := clampf((float(pa[4]) - float(f.anim_u0)) / maxf(0.05, 1.0 - float(f.anim_u0)), 0.0, 1.0)
-			var muestras: Array = PasoLateral.GUIA if paso.guia else PasoLateral.RECOGE
+			var muestras: Array = PasoLateral.CRUCE if f.cruce else (PasoLateral.GUIA if paso.guia else PasoLateral.RECOGE)
 			var indice := u * float(muestras.size() - 1)
 			var i := floori(indice)
 			var curva: Vector3 = (muestras[i] as Vector3).lerp(muestras[mini(i + 1, muestras.size() - 1)], indice - i)
@@ -1316,8 +1317,10 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 				# Rodea la bota plantada antes de acercarse en sentido lateral.
 				p -= frame.basis.z * sin(PI * u) * 0.30
 			else:
-				p = p.lerp(arco, 0.16 * lateral_armado)
-			y = arco.y + curva.y * (0.25 if f.cruce else (0.20 if paso.guia else 0.14))
+				# La huella se fija al despegar. Si cambia el sentido, la transición usa el paso de recuperación.
+				var sigue := smoothstep(-0.10, 0.85, eje.x * float(paso.direccion))
+				p = p.lerp(arco, sigue * (0.45 if jugador.aiming else 1.0))
+			y = arco.y + curva.y * (0.27 if f.cruce else (0.185 if paso.guia else 0.145))
 			f.normal = Vector3.UP.lerp(paso.normal, curva.x)
 			roll = curva.z
 		if en_paso and lateral_armado > 0.01:
@@ -1325,12 +1328,12 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			var apoyo: Vector3 = otro.pos if otro.get("anim_lock") == null else otro.anim_lock
 			var lado: float = f.side
 			var ancho := (p - apoyo).dot(frame.basis.x) * lado
-			p -= frame.basis.x * lado * maxf(0.0, ancho - 1.37) * lateral_armado
+			p -= frame.basis.x * lado * maxf(0.0, ancho - 1.37) * lateral_armado * progresion_lateral
 		var pos := Vector3(p.x, y, p.z)
 		var contrario: Dictionary = feet.R if k == "L" else feet.L
 		var apoyo_de_cruce := not en_paso and bool(contrario.get("cruce", false))
 		if not f.get("cruce", false) and not apoyo_de_cruce:
-			pos = _pie_en_su_lado(frame, pos, f.side, min_foot_x)
+			pos = pos.lerp(_pie_en_su_lado(frame, pos, f.side, min_foot_x), progresion_lateral if lateral_armado > 0.05 else 1.0)
 		if w < 1.0:
 			pos = (f.anim_pos0 as Vector3).lerp(pos, w)
 			roll = lerpf(float(f.anim_roll0), roll, w)
@@ -3103,7 +3106,10 @@ func update_rig(dt: float) -> void:
 			var apoyo_de_cruce := f.swing == null and bool(contrario.get("cruce", false))
 			var limita_paso: bool = grounded and va == null and pb < 0.01 and hg == null and mt == null and kick_s == "" and not f.get("cruce", false) and not apoyo_de_cruce
 			if limita_paso:
-				target = _pie_en_su_lado(marco_paso, target, f.side, min_foot_x * 0.83)
+				var peso := 1.0
+				if lateral_flex > 0.05 and f.get("u") != null:
+					peso = smoothstep(float(f.get("anim_u0", 0.0)), 0.66, float(f.u))
+				target = target.lerp(_pie_en_su_lado(marco_paso, target, f.side, min_foot_x * 0.83), peso)
 				pole = _pie_en_su_lado(marco_paso, pole, f.side, hip_x)
 			var res := solve(Lg, pelvis_cf, target, pole)
 			# la pierna en el aire no atraviesa muros ni mesas: si la rodilla, la espinilla o la
@@ -3124,7 +3130,7 @@ func update_rig(dt: float) -> void:
 					var pen := 1.0 - (target - (hl.position as Vector3)).dot(n)
 					target += Vector3(n.x, 0, n.z).normalized() * maxf(pen, 0.3)
 					res = solve(Lg, pelvis_cf, target, pole)
-			if limita_paso:
+			if limita_paso and (lateral_flex <= 0.05 or f.get("u") == null):
 				var corregido := _pie_en_su_lado(marco_paso, target, f.side, min_foot_x * 0.83)
 				if not corregido.is_equal_approx(target):
 					target = corregido
