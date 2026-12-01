@@ -1,3 +1,7 @@
+## 2026-12-01 — Nuevas curvas del paso lateral con arma
+
+- Dos curvas animadas en Blender distinguen el pie que guía del que recoge. Cada vuelo usa una altura y un giro propios mientras la colocación del pie se ajusta al suelo y al sentido de marcha.
+
 ## 2026-12-01 — Ritmo de la marcha lateral armada
 
 - La marcha lateral alcanza 3,10 studs/s con el arma baja y 2,45 apuntando. Al invertir la dirección, se frena antes de arrancar hacia el otro lado.
