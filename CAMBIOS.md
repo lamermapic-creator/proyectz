@@ -1,3 +1,7 @@
+## 2026-12-01 — Pasos laterales con arma
+
+- Al caminar con A o D con un arma en mano, el pie del lado del movimiento abre el paso y el otro recoge antes. Los pies apuntan ligeramente hacia el desplazamiento y la cadera se balancea menos.
+
 ## 2026-11-30 — Giros de mira y escalada
 
 - En giros rápidos, el arma acompaña al cuerpo con un giro limitado. El ajuste fino recupera la precisión al alinearse con la mira.
