@@ -18,6 +18,12 @@ func _initialize() -> void:
    if i>0: salto_max=maxf(salto_max,actual.distance_to(previo))
    previo=actual
  if salto_max>0.2: fallos+=1
+ for direccion in [-1.0, 1.0]:
+  for avance in [-1.4, 0.0, 1.4]:
+   var guia := Animador._apoyo_lateral_armado(direccion, direccion, avance, 0.33)
+   var atras := Animador._apoyo_lateral_armado(-direccion, direccion, avance, 0.33)
+   if guia.x * direccion < 0.29 or atras.x * direccion > -0.29: fallos+=1
+   if absf(guia.x) > 0.95 or absf(atras.x) > 0.77 or guia.z >= atras.z: fallos+=1
  print("PASOS_SUAVES salto_muestra=%.3f fallos=%d"%[salto_max,fallos])
  a.free()
  quit(fallos)

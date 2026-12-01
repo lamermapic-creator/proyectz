@@ -989,6 +989,13 @@ func _tobillo_anim(k: String, z: float, eje: Vector3, desp_x: float, estrecha: f
 	return Vector3(x, 0.0, eje.z * z)
 
 
+## El pie guía abre el paso y el otro recoge la separación sin cruzar el centro.
+static func _apoyo_lateral_armado(lado: float, direccion: float, avance: float, cadera: float) -> Vector3:
+	var guia := lado * direccion > 0.0
+	var distancia := clampf(cadera + lado * direccion * avance * 0.62, 0.30, 0.94 if guia else 0.76)
+	return Vector3(lado * distancia, 0.0, -0.12 if guia else 0.16)
+
+
 ## Cada pie lleva su propio avance (apoyo s / paso u) y no la fase global directamente: así, al pasar de andar a correr
 ## (cambia la parte del ciclo que va en el aire) ningún pie salta de golpe de apoyado a en el aire; un pequeño ajuste
 ## lo mantiene a la par de la fase global (siempre alternando).
@@ -1112,6 +1119,9 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		if stumble_until > ahora():
 			zan *= 0.7
 	zan *= 1.0 - 0.5 * lat_f
+	var lateral_armado := lat_k if jugador.arsenal.armado() and esc_fondo <= 0.0 else 0.0
+	zan = lerpf(zan, clampf(speed * 0.29 + 0.65, 1.45, 2.65), lateral_armado)
+	fr = lerpf(fr, 0.30, lateral_armado)
 	# Acotar el recorrido real del apoyo, también al frenar entre carrera y marcha.
 	if esc_fondo <= 0.0:
 		zan = minf(zan, 2.8 / maxf(0.2, 1.0 - fr))
@@ -1170,7 +1180,10 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			var lk: Vector3 = pie_actual.anim_lock
 			var desfase := Rbx.flat(lk - hip_g)
 			var alcance := leg_len * lerpf(0.80, 0.52, _cambio_ritmo if esc_fondo <= 0.0 else 0.0)
-			if desfase.length() > alcance and desfase.dot(vel_dir) < 0.0:
+			alcance = lerpf(alcance, 0.74, lateral_armado)
+			var bajo_cadera := (lk - frame.origin).dot(frame.basis.x) * float(pie_actual.side)
+			var recoge := lateral_armado > 0.55 and bajo_cadera < min_foot_x + 0.05 and desfase.dot(vel_dir) < -0.15
+			if recoge or (desfase.length() > alcance and desfase.dot(vel_dir) < 0.0):
 				pie_actual.ap_paso = true
 				pie_actual.ap_x = 0.0
 		_avanza_pie(pie_actual, dphi + corr, fr)
@@ -1189,7 +1202,12 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		var z_ext := minf(f.side * eje.x * dd * (delante - 1.15), f.side * eje.x * dd * delante)
 		var desp_x := maxf(0.0, ANIM_MIN_X - (hip_x - estrecha) - z_ext)
 		var loc := _tobillo_anim(k, pa[0], eje, desp_x, estrecha)
-		var fyaw := Rbx.ang(0, body_yaw + f.side * -0.1, 0).basis
+		var direccion := signf(eje.x)
+		loc = loc.lerp(_apoyo_lateral_armado(f.side, direccion, pa[0], hip_x), lateral_armado)
+		var giro_entrante := -direccion * deg_to_rad(13.0 if f.side * direccion > 0.0 else 7.0) * lateral_armado
+		f.yaw_lateral = Rbx.damp(float(f.get("yaw_lateral", 0.0)), giro_entrante, 10.0, dt)
+		var yaw_pie := body_yaw + float(f.yaw_lateral)
+		var fyaw := Rbx.ang(0, yaw_pie + f.side * -0.1, 0).basis
 		var ank_w := frame * loc
 		var p := ank_w + fyaw * Vector3(0, 0, -0.2)   # centro del pie (el tobillo está 0,2 por detrás)
 		var en_paso: bool = pa[3]
@@ -1228,7 +1246,9 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			var tramo := clampf((u - float(f.anim_u0)) / maxf(0.05, 1.0 - float(f.anim_u0)), 0.0, 1.0)
 			p += (f.anim_salida as Vector3) * (1.0 - Rbx.smooth(tramo))
 			var t_rest := (1.0 - u) * fr * ritmo_periodo
-			var aterriza := frame * _tobillo_anim(k, dd * delante, eje, desp_x, estrecha) + vel_h * t_rest + fyaw * Vector3(0, 0, -0.2)
+			var objetivo := _tobillo_anim(k, dd * delante, eje, desp_x, estrecha)
+			objetivo = objetivo.lerp(_apoyo_lateral_armado(f.side, direccion, dd * delante, hip_x), lateral_armado)
+			var aterriza := frame * objetivo + vel_h * t_rest + fyaw * Vector3(0, 0, -0.2)
 			# escalera: el pie apoya en el centro de la huella (no en el borde ni a medias); el escalón se elige al
 			# despegar y el pie se va acercando a él durante el paso
 			if era_paso != true:
@@ -1241,12 +1261,12 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			var y0: float = f.anim_desde
 			var rise: float = g[0] - y0
 			var hu := Rbx.smooth((u - 0.05) / 0.5) if rise > 0 else Rbx.smooth(u / lerpf(1.0, 0.55, clampf(-rise / 1.5, 0.0, 1.0)))
-			y = y0 + (rise * hu + float(pa[1])) * Rbx.smooth(tramo * 5.0)
+			y = y0 + (rise * hu + float(pa[1]) * lerpf(1.0, 0.64, lateral_armado)) * Rbx.smooth(tramo * 5.0)
 			f.anim_suelo = g[0]
 			f.normal = Vector3.UP.lerp(g[1], u)
 		f.anim_paso = en_paso
 		var pos := _pie_en_su_lado(frame, Vector3(p.x, y, p.z), f.side, min_foot_x)
-		var roll: float = pa[2]
+		var roll: float = float(pa[2]) * lerpf(1.0, 0.28, lateral_armado)
 		if w < 1.0:
 			pos = (f.anim_pos0 as Vector3).lerp(pos, w)
 			roll = lerpf(float(f.anim_roll0), roll, w)
@@ -1258,7 +1278,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		f.swing = null
 		if en_paso:
 			f.swing = {"anim": true}
-		f.yaw = body_yaw
+		f.yaw = yaw_pie
 		f.swingYaw = null
 		f.overreach = false
 
@@ -2631,7 +2651,8 @@ func update_rig(dt: float) -> void:
 		amp_ciclo = gait_amp * clampf(speed / v_nom, 0.45, 1.15) if grounded else Rbx.damp(amp_ciclo, 0.0, 8.0, dt)
 		ph01 = gait_ph / TAU
 		if amp_ciclo > 0.001 and va == null:
-			var ac := amp_ciclo
+			var lateral := lat_k if J.arsenal.armado() else 0.0
+			var ac := amp_ciclo * lerpf(1.0, 0.42, lateral)
 			bob += _ciclo("raiz_y", ph01) * ac
 			cic_x = _ciclo("raiz_x", ph01) * ac
 			cic_z = _ciclo("raiz_z", ph01) * ac
@@ -2655,7 +2676,7 @@ func update_rig(dt: float) -> void:
 			pelvis_roll += sin(now * 0.45 + breath_t * 0.1) * 0.025
 
 		# de lado: rodillas algo dobladas (ver update_feet)
-		crouch += 0.3 * lat_k
+		crouch += (0.095 if J.arsenal.armado() else 0.3) * lat_k
 		# agachado bajo un techo bajo (túnel): se agacha un poco más para que la cabeza no lo atraviese
 		var techo_t := 0.0
 		if grounded and stance == 1 and va == null:
@@ -3039,7 +3060,7 @@ func update_rig(dt: float) -> void:
 	var peso_acento := 0.68 if aiming else (1.8 if va != null or cc_w > 0.05 else 1.55)
 	waistP += _acento.x * peso_acento
 	waistY += _acento.y * peso_acento
-	waistR += _acento.z * peso_acento
+	waistR += _acento.z * peso_acento * (1.0 - 0.55 * lat_k if J.arsenal.armado() and grounded else 1.0)
 	neckP -= _acento.x * 0.45
 	neckY -= _acento.y * 0.32
 	neckR -= _acento.z * 0.38
