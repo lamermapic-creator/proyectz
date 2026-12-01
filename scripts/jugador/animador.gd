@@ -56,6 +56,8 @@ var _recogida_cerca := 0.0
 var agache_techo := 0.0 # agachado bajo un techo bajo: cuánto más se agacha
 var _transferencia_lateral := 0.0
 var _flexion_lateral := 0.0
+var _flexion_cruce := 0.0
+var _torso_lateral := 0.0
 var lat_k := 0.0 # 0-1: cuánto se anda de lado (pasos laterales)
 var prev_lv := Vector3.ZERO
 var acc := Vector3.ZERO
@@ -2230,6 +2232,15 @@ func _variacion_juego(now: float, local: Vector3, speed: float, suelo: bool, va,
 	return Variaciones.marcha(local, modo, _fase_reptar_acento if postura == 2 else gait_ph) * smoothstep(0.2, 4.0, speed)
 
 
+func _alinear_torso_lateral(pose: Transform3D, pelvis: Transform3D, cintura: RigPersonaje.Motor, erguido: Basis) -> Transform3D:
+	if _torso_lateral <= 0.001:
+		return pose
+	# Se cancela el giro acumulado de la pelvis en el espacio del pecho.
+	var marco_cintura := pelvis.basis * cintura.c0.basis
+	var destino := marco_cintura.inverse() * erguido * cintura.c1.basis
+	return Transform3D(pose.basis.slerp(destino, _torso_lateral), pose.origin)
+
+
 func update_rig(dt: float) -> void:
 	var J := jugador
 	var L: Dictionary = J.L
@@ -2763,7 +2774,8 @@ func update_rig(dt: float) -> void:
 		crouch += (0.095 if J.arsenal.armado() else 0.3) * lat_k
 		# Cargar el peso sobre una rodilla flexionada y recuperar altura durante el apoyo.
 		var cruce_activo := bool(feet.L.get("cruce", false)) or bool(feet.R.get("cruce", false))
-		crouch += (0.34 if cruce_activo else 0.14) * lateral_flex + 0.085 * _flexion_lateral
+		_flexion_cruce = Rbx.damp(_flexion_cruce, lateral_flex if cruce_activo else 0.0, 12.0, dt)
+		crouch += 0.14 * lateral_flex + 0.18 * _flexion_cruce + 0.085 * _flexion_lateral
 		cic_x += 0.13 * _transferencia_lateral
 		pelvis_roll -= 0.065 * _transferencia_lateral
 		waistR += 0.037 * _transferencia_lateral
@@ -3158,8 +3170,16 @@ func update_rig(dt: float) -> void:
 	neckP -= _acento.x * 0.45
 	neckY -= _acento.y * 0.32
 	neckR -= _acento.z * 0.38
+	# La intención lateral sigue activa cuando la velocidad pasa por cero al invertir el paso.
+	var marcha_lateral := J._marcha_lateral_armada if grounded and stance == 0 and va == null and mt == null else 0.0
+	if cc_w > 0.05 or mel_t >= 0.0 or reload_st != null or L.holster != null or draw_st != null \
+			or rec != null or not cambio_mochila.is_empty() or absf(ln) > 0.1:
+		marcha_lateral = 0.0
+	_torso_lateral = Rbx.damp(_torso_lateral, smoothstep(0.18, 0.62, marcha_lateral), 15.0, dt)
+	var torso_erguido := yaw_cf.basis * Rbx.ang(-0.022 + breath * 0.60, 0.0, -0.02 * _transferencia_lateral).basis
 	var Mw: RigPersonaje.Motor = M.Waist
-	Mw.transform = Rbx.ang(0, waistY, 0) * Rbx.ang(waistP + breath, 0, waistR)
+	var pose_torso := Rbx.ang(0, waistY, 0) * Rbx.ang(waistP + breath, 0, waistR)
+	Mw.transform = _alinear_torso_lateral(pose_torso, pelvis_cf, Mw, torso_erguido)
 	var chest_cf := fk(pelvis_cf, Mw)
 	var chest_yaw_base := Rbx.cfp(chest_cf.origin) * yaw_cf
 	jugador.arsenal.impacto.marco(chest_yaw_base)
@@ -3687,7 +3707,7 @@ func update_rig(dt: float) -> void:
 			var kp := pie_k
 			var t_w := Rbx.ang(0, waistY + pie_w.x * kp - blade, 0) \
 					* Rbx.ang(waistP + breath + pie_w.y * kp + pc * 0.35 * (1.0 - kp), 0, waistR + pie_w.z * kp)
-			var pecho_fin: Transform3D = pelvis_cf * Mw.c0 * t_w * Mw.c1inv
+			var pecho_fin: Transform3D = pelvis_cf * Mw.c0 * _alinear_torso_lateral(t_w, pelvis_cf, Mw, torso_erguido) * Mw.c1inv
 			handle_cf = _arma_de_fuego_fuera(handle_cf, _puntos_arma(mdl, tool), pelvis_cf, pecho_fin, fuera_w)
 		# arma apoyada: a ras del apoyo (ni flotando ni metida dentro). Apuntando junto a una barrera o un muro (sin
 		# apoyar, 2026-11-03): el cuerpo se incorpora lo justo para que el arma pase por encima y no lo atraviese
@@ -4106,6 +4126,7 @@ func update_rig(dt: float) -> void:
 		Mw.transform.basis = Basis(Quaternion.IDENTITY.slerp(dw.normalized(), moto_apunta_k)) * Mw.transform.basis
 		Mn.transform.basis = Basis(Quaternion.IDENTITY.slerp(dn.normalized(), moto_apunta_k)) * Mn.transform.basis
 	smooth_j(Mw, "Waist", 6.0 if pb > 0.01 else (30.0 if (mel_t >= 0.0 or cc_rapido) else 10.0), dt)
+	Mw.transform = _alinear_torso_lateral(Mw.transform, pelvis_cf, Mw, torso_erguido)
 	smooth_j(Mn, "Neck", 7, dt)
 	chest_cf = fk(pelvis_cf, Mw)
 	for s in ["L", "R"]:
