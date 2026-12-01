@@ -128,6 +128,8 @@ var moto_corr_q := Quaternion.IDENTITY # pequeña corrección de la muñeca para
 var feet_aim := 0.0
 var _entrada_apuntar := 0.0
 var _vel_giro_arma_pie := 0.0
+var _mira_visual := Vector2(INF, 0.0)
+var _peso_convergencia_giro := 1.0
 var prone_rel := 0.0
 var w_side := {"L": 0.0, "R": 0.0}
 var step_k := 0.4
@@ -2183,6 +2185,13 @@ func update_rig(dt: float) -> void:
 		grounded = false
 
 	var pitch: float = L.pitch
+	var rumbo_mira: float = L.yaw
+	if not is_finite(_mira_visual.x):
+		_mira_visual = Vector2(rumbo_mira, pitch)
+	var error_yaw := Rbx.wrap_a(rumbo_mira - _mira_visual.x)
+	var error_pitch := pitch - _mira_visual.y
+	var paso_mira := Vector2(error_yaw, error_pitch).limit_length(deg_to_rad(275.0) * dt)
+	_mira_visual += paso_mira
 	var aiming: bool = L.aiming
 	_entrada_apuntar = minf(_entrada_apuntar + dt, 0.45) if aiming else 0.0
 	var exhausted: bool = L.exhausted and speed < 1.5
@@ -3066,8 +3075,8 @@ func update_rig(dt: float) -> void:
 	else:
 		_soltar_mano_moto()
 		if J.arsenal.cfg().get("Kind", "") == "Gun" and (aiming or L.firing or now - last_shot_t < 0.45):
-			rel_obj = Rbx.wrap_a(float(L.yaw) - yaw)
-			if aiming:
+			rel_obj = Rbx.wrap_a(_mira_visual.x - yaw)
+			if aiming and absf(error_yaw) < deg_to_rad(12.0):
 				var punto_cerca := J.arsenal.punto_mira()
 				var hacia_cerca := punto_cerca - chest_cf.origin
 				if hacia_cerca.length() < 10.0 and hacia_cerca.length() > 0.3:
@@ -3088,8 +3097,11 @@ func update_rig(dt: float) -> void:
 		else:
 			var larga_pie: bool = J.arsenal.cfg().get("Slot", "") == "Larga"
 			rel_obj = _limitar_anticipacion_arma(rel_obj, larga_pie)
+			var coordinar: bool = aiming or not L.sprinting
+			if coordinar and not larga_pie:
+				rel_obj = clampf(rel_obj, -deg_to_rad(28.0), deg_to_rad(28.0))
 			var destino_pie := rel_aim + Rbx.wrap_a(rel_obj - rel_aim)
-			var giro_pie := _muelle_lim(rel_aim, _vel_giro_arma_pie, destino_pie, 12.0, deg_to_rad(540), deg_to_rad(2400), dt)
+			var giro_pie := _muelle_lim(rel_aim, _vel_giro_arma_pie, destino_pie, 10.0, deg_to_rad(275.0 if coordinar or larga_pie else 420.0), deg_to_rad(1250.0), dt)
 			rel_aim = _limitar_anticipacion_arma(giro_pie[0], larga_pie)
 			_vel_giro_arma_pie = giro_pie[1]
 			if larga_pie and absf(rel_aim) >= deg_to_rad(8) - 0.0001 and _vel_giro_arma_pie * rel_aim > 0.0:
@@ -3098,7 +3110,7 @@ func update_rig(dt: float) -> void:
 		if moto_fuego:
 			# APUNTADO EN LA MOTO: la pose (cintura, cuello y brazo derecho) sale de las poses hechas en Blender
 			# (PosesMoto), mezcladas según hacia dónde se apunta; se aplica abajo, en "aplicar torso, cuello y brazos"
-			moto_pose = _pose_moto(rel_aim, clampf(pitch, -1.2, 1.1), now)
+			moto_pose = _pose_moto(rel_aim, clampf(_mira_visual.y, -1.2, 1.1), now)
 		else:
 			waistY += rel_aim * 0.45
 			neckY += rel_aim * 0.3
@@ -3257,7 +3269,7 @@ func update_rig(dt: float) -> void:
 		var target_rel: Transform3D
 		var speed_pose := 7.0
 		var firing_recent := now - last_shot_t < 0.8
-		var pc := clampf(pitch, -1.2, 1.1)
+		var pc := clampf(_mira_visual.y, -1.2, 1.1)
 		# eje del arma: hacia donde mira el cuerpo (tumbado: cabeza o pies, con un pequeño margen)
 		var aim_base := Rbx.cfp(chest_cf.origin) * Rbx.ang(0, yaw + rel_aim, 0)
 		if prone_aim:
@@ -3495,7 +3507,17 @@ func update_rig(dt: float) -> void:
 				and not (sprinting and not aiming and not firing_recent):
 			conv_t = 1.0 - clampf(arma_alzada * 3.0, 0.0, 1.0)
 		conv_w = Rbx.damp(conv_w, conv_t, 10.0, dt)
-		var peso_mira := conv_w * (1.0 - apoyo_patada)
+		# El ajuste fino solo toma el mando cuando la mira y la postura han convergido.
+		var desfase := Vector2(error_yaw, error_pitch).length()
+		var peso_giro := 1.0 - smoothstep(deg_to_rad(3.0), deg_to_rad(22.0), desfase)
+		if mt != null:
+			var difer_moto := absf(Rbx.wrap_a(rel_obj - rel_aim))
+			peso_giro *= 1.0 - smoothstep(deg_to_rad(6.0), deg_to_rad(28.0), difer_moto)
+		elif aiming and not prone_aim:
+			var difer_pecho := absf(Rbx.wrap_a(J._rumbo_mira_armada() - yaw - rel_aim))
+			peso_giro *= 1.0 - smoothstep(deg_to_rad(5.0), deg_to_rad(30.0), difer_pecho)
+		_peso_convergencia_giro = Rbx.damp(_peso_convergencia_giro, peso_giro, 25.0 if peso_giro < _peso_convergencia_giro else 12.0, dt)
+		var peso_mira := conv_w * (1.0 - apoyo_patada) * _peso_convergencia_giro
 		if peso_mira > 0.001 and mdl and mdl.has_node("Muzzle"):
 			var mz_l: Vector3 = (mdl.get_node("Muzzle") as Node3D).position
 			var mz_w := handle_cf * mz_l
@@ -3515,7 +3537,7 @@ func update_rig(dt: float) -> void:
 				# la mira está pegada al arma (blanco encima) o muy desviada: sin corrección
 				conv_q = conv_q.slerp(Quaternion.IDENTITY, 1.0 - exp(-10.0 * dt))
 			# Cerrar el error de la postura/IK sobre el arma visible, nunca sobre la bala.
-			if aiming and _entrada_apuntar >= 0.45 and conv_w > 0.99 and mt == null and now - last_shot_t > 0.35 and absf(yaw_rate) < 0.4:
+			if aiming and _entrada_apuntar >= 0.45 and conv_w > 0.99 and mt == null and now - last_shot_t > 0.35 and absf(yaw_rate) < 0.4 and _peso_convergencia_giro > 0.95:
 				var boca_real := mdl.get_node("Muzzle") as Node3D
 				var hacia := J.arsenal.punto_mira() - boca_real.global_position
 				var eje_real := -boca_real.global_basis.z.normalized()
@@ -3531,7 +3553,7 @@ func update_rig(dt: float) -> void:
 					_ajuste_mira = _ajuste_mira.slerp(Quaternion.IDENTITY, 1.0 - exp(-8.0 * dt))
 			else:
 				_ajuste_mira = _ajuste_mira.slerp(Quaternion.IDENTITY, 1.0 - exp(-8.0 * dt))
-			var qw := Quaternion.IDENTITY.slerp(_ajuste_mira, 1.0 - apoyo_patada) * Quaternion.IDENTITY.slerp(conv_q, peso_mira)
+			var qw := Quaternion.IDENTITY.slerp(_ajuste_mira, (1.0 - apoyo_patada) * _peso_convergencia_giro) * Quaternion.IDENTITY.slerp(conv_q, peso_mira)
 			# gira alrededor de la empuñadura (la mano no se mueve; el cañón sube/baja/gira un poco)
 			handle_cf = Transform3D(Basis(qw) * handle_cf.basis, handle_cf.origin)
 		# las armas blancas nunca atraviesan el propio cuerpo (torso, cabeza, cadera, muslos)
