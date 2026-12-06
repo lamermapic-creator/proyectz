@@ -1,6 +1,24 @@
+> Dirección vigente: [v7, bloques limpios sin repliegues](MODELOS_LIMPIOS_V7.md).
+
+- Pulido de la portada: veta filtrada en función de la distancia de pantalla, sangre limitada a la tapa, separación de caras superpuestas del rifle de exhibición y sombras más suaves.
+
+- La portada muestra el rifle del juego sobre una mesa de madera manchada de sangre, con casquillos, cuaderno y luz de trabajo. Godot renderiza el bodegón en tiempo real.
+
+- El fondo del menú se renderiza en Godot. Usa terreno alpino procedural, bosque instanciado, lago con oleaje animado, cielo atmosférico, iluminación solar y niebla.
+
+- La portada muestra un paisaje fotorrealista de un valle alpino al atardecer. La imagen WebP llena la ventana y se recorta proporcionalmente.
+
+- La portada estrena un corredor interior de descontaminación, con fluorescentes, luz de emergencia ámbar y un sanitario en primer plano.
+
+- Menú principal: puesto de cuarentena con luces frías y luces de trabajo cálidas, lluvia en movimiento, cámara con deriva sutil y más detalle en el escenario. La portada y los paneles entran y salen con fundido y desplazamiento.
+
+Versión actual de Proyecto Z: **V0.7.2**.
+
+> Dirección vigente: [v6, todas las piezas cuadradas](CORRECCION_CUADRADA_V6.md).
+
 > Revisión visual vigente: [v5](REVISION_VISUAL_V5.md). Conserva el estilo cuadrado de v4, contratos y flujo.
 
-# Menú principal de cuarentena — 2026-11-16
+# Menú principal — 2026-11-16
 
 Rediseño de la portada de Proyecto Z. La entrada sigue siendo `escenas/menu_principal.tscn`, que
 usa `scripts/ui/menu_principal.gd`. No es necesario importar otra escena para ver el cambio al jugar.
@@ -11,20 +29,17 @@ usa `scripts/ui/menu_principal.gd`. No es necesario importar otra escena para ve
 
 ## Presentación
 
-- Escenario nocturno exclusivo: carretera, barreras, alambrada, cartel de cuarentena, niebla y luz roja.
-- Tres rigs decorativos de los zombis existentes, con respiración y movimientos suaves. No ejecutan IA,
-  física, navegación, ruido ni combate. No se carga el nivel de pruebas para decorar la portada.
-- Título de dos líneas, acento rojo apagado, navegación numerada, foco visible y descripción por acción.
-- Viñeta y grano sutil estático mediante `atmosfera_menu.gdshader`, sin imágenes ni servicios externos.
+- Mesa de trabajo con el rifle, casquillos y un cuaderno. `tablero_menu.gdshader` dibuja la veta, las manchas y las gotas de sangre sobre la madera.
+- Título de dos líneas, acento rojo apagado, foco visible y descripción por acción.
+- Viñeta y grano sutil mediante `atmosfera_menu.gdshader`, sin imágenes ni servicios externos.
 - Fuentes Open Sans incluidas con su licencia Apache 2.0 en `assets/fuentes/`.
 
 ## Funciones y controles
 
-Se conservan Jugar, Opciones, Controles y Salir. Jugar utiliza `PantallaCarga` para entrar al nivel
-existente. Salir usa un fundido antes de cerrar. Las acciones se desactivan durante la transición
+Se conservan Jugar, Opciones, Controles y Salir. Jugar abre el selector de destino. Zona de pruebas y Barrio del Canal usan `PantallaCarga` para entrar al mapa elegido. Salir usa un fundido antes de cerrar. Las acciones se desactivan durante la transición
 para que pulsar Enter varias veces no duplique cargas.
 
-Ratón o flechas para navegar; Enter para seleccionar. Esc cierra Opciones/Controles y devuelve el
+Ratón o flechas para navegar; Enter para seleccionar. Esc cierra el selector de destino, Opciones o Controles y devuelve el
 foco a Jugar. Opciones reutiliza `PanelOpciones` y su guardado de preferencias. La lista de controles
 incluye las acciones actuales de cuerpo a cuerpo. La pausa y el tema compartido de otros menús no
 se rediseñaron: el tema nuevo se aplica localmente a la portada.
@@ -40,7 +55,7 @@ No se modificaron `project.godot`, los controles del jugador ni la resolución d
 ## Archivos que editar
 
 - `scripts/ui/menu_principal.gd`: composición, botones, paneles, foco y transiciones.
-- `scripts/ui/fondo_menu.gd`: geometría, actores, cámara y luces de la portada.
+- `scripts/ui/mesa_menu.gd`: escena 3D de la portada.
 - `scripts/ui/atmosfera_menu.gdshader`: viñeta y grano.
 - `assets/fuentes/`: fuentes originales y licencia; mantener sus avisos al distribuir.
 

@@ -31,10 +31,28 @@ var normal_suelo := Vector3.UP
 var move_direction := Vector3.ZERO
 var _move_override = null         # hum:Move() en el aire
 var vel_real := Vector3.ZERO      # root.AssemblyLinearVelocity
+const PAUSA_TRAS_CARRERA := 0.16
+var _carrera_hasta := -9.0
+var _apuntar_pedido := false
+var _frenar_combate_hasta := -9.0
+var _vel_giro_cuerpo := 0.0
+var _shift_postura_previo := false
+var _pedir_levantarse_carrera := false
+var _levantarse_carrera_hasta := -9.0
+var _tumbar_rapido_hasta := -9.0
+var _vel_tumbar_rapido := Vector3.ZERO
 var _salto_pedido := false
+var _direccion_salto := Vector3.ZERO
+var _distancia_salto := 0.0
+var _giro_salto_desde := 0.0
+var _giro_salto_hasta := 0.0
+var _giro_salto_duracion := 0.0
+var _salto_recto := false
+var _salto_sin_parkour := false
 var _salto_t := -9.0               # último salto (para agarrarse a un borde en el aire)
 var colgado = null               # colgado de una cornisa (ver step_colgado)
 var _soltado_t := -9.0
+var _escalada_bloqueada_en_aire := false
 var _subir_a = null               # escalada pendiente (ir hasta la estructura y subir)
 
 ## ---------------------------------------------------------------- estado (ZClient)
@@ -50,6 +68,7 @@ var estamina_infinita: bool = C.PLAYER.get("InfiniteStamina", false) # F4 la act
 var cam_dist := 9.0
 var hud_danio: HudDanio
 var _notif_inicio := false
+var _marcha_lateral_armada := 0.0
 var _vel_inercia := Vector3.ZERO # velocidad horizontal con inercia (ver humanoid_step)
 var dist_suave := -1.0  # distancia deseada de la cámara, suavizada (ver update_camera)
 # zoom de la cámara con la rueda del ratón (multiplica la distancia normal; apuntando no cambia)
@@ -129,11 +148,12 @@ func _ready() -> void:
 	rig.construir()
 	motion_mode = MOTION_MODE_FLOATING
 	camara.top_level = true
+	camara.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	yaw = rotation.y
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_crear_hud()
 	# capas: 1 = escenario, 2 = zonas de impacto de los muñecos (solo balas), 4 = cuerpos de los muñecos
-	collision_mask = 1 | 4
+	collision_mask = 1 | 4 | Ragdoll.CAPA
 	arsenal = Arsenal.new()
 	arsenal.name = "Arsenal"
 	add_child(arsenal)
@@ -153,15 +173,28 @@ func _ready() -> void:
 	Opciones.aplicar(get_tree())
 	# los sonidos se cargan ya (si no, el primer disparo/golpe daba un tirón al prepararlos)
 	Efectos.precargar()
+	var nivel := get_parent().scene_file_path
+	if nivel.ends_with("barrio_canal.tscn") or nivel.ends_with("pruebas_movimiento.tscn"):
+		Efectos.ambiente_exterior(self, nivel.ends_with("barrio_canal.tscn"))
 	# en el ejecutable final no hay trucos de pruebas
 	if not OS.is_debug_build():
 		estamina_infinita = false
 
 
 ## ---------------------------------------------------------------- utilidades de física
+var _consulta_rayo := PhysicsRayQueryParameters3D.new()
+var _consulta_esfera := PhysicsShapeQueryParameters3D.new()
+var _esferas_consulta: Dictionary[float, SphereShape3D] = {}
+
+
 func raycast(desde: Vector3, dir: Vector3, excluir_extra: Array = []) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(desde, desde + dir, 1)
-	q.exclude = _excluir() + excluir_extra
+	var q := _consulta_rayo
+	q.from = desde
+	q.to = desde + dir
+	q.collision_mask = 1
+	var exclusiones := _excluir()
+	exclusiones.append_array(excluir_extra)
+	q.exclude = exclusiones
 	var r := get_world_3d().direct_space_state.intersect_ray(q)
 	if r.is_empty():
 		return {}
@@ -169,28 +202,31 @@ func raycast(desde: Vector3, dir: Vector3, excluir_extra: Array = []) -> Diction
 	return r
 
 
-## ¿una esfera en ese punto toca el escenario?
-func _esfera_choca(p: Vector3, radio: float) -> bool:
-	var sh := SphereShape3D.new()
-	sh.radius = radio
-	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = sh
+func _preparar_consulta_esfera(p: Vector3, radio: float, movimiento: Vector3) -> PhysicsShapeQueryParameters3D:
+	var esfera := _esferas_consulta.get(radio) as SphereShape3D
+	if esfera == null:
+		esfera = SphereShape3D.new()
+		esfera.radius = radio
+		if _esferas_consulta.size() < 8:
+			_esferas_consulta[radio] = esfera
+	var q := _consulta_esfera
+	q.shape = esfera
 	q.transform = Transform3D(Basis.IDENTITY, p)
+	q.motion = movimiento
 	q.collision_mask = 1
 	q.exclude = _excluir()
+	return q
+
+
+## ¿una esfera en ese punto toca el escenario?
+func _esfera_choca(p: Vector3, radio: float) -> bool:
+	var q := _preparar_consulta_esfera(p, radio, Vector3.ZERO)
 	return not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
 ## workspace:Spherecast: devuelve la distancia recorrida hasta chocar (o -1 si no choca)
 func spherecast(desde: Vector3, radio: float, dir: Vector3) -> float:
-	var sh := SphereShape3D.new()
-	sh.radius = radio
-	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = sh
-	q.transform = Transform3D(Basis.IDENTITY, desde)
-	q.motion = dir
-	q.collision_mask = 1
-	q.exclude = _excluir()
+	var q := _preparar_consulta_esfera(desde, radio, dir)
 	var space := get_world_3d().direct_space_state
 	if not space.intersect_shape(q, 1).is_empty():
 		return 0.0
@@ -253,7 +289,7 @@ func _crear_hud() -> void:
 	capa.add_child(aviso)
 	_hud["aviso"] = aviso
 	var ayuda := Label.new()
-	ayuda.text = "1-4: armas · Clic der: apuntar (arma de fuego) / guardia (arma blanca o sin arma) · Clic izq: disparar/golpear (sin arma: puñetazos) · Clic der + Espacio: bloquear (a tiempo: parada) · Clic der + doble Espacio: empujón · G: patada (en el suelo: pisotón) · R: recargar · X: apoyar arma · F: recoger / subir a la moto · Shift: correr · C: agacharse · Z: cuerpo a tierra · Espacio: saltar/sortear · Q/E: asomarse · V: hombro · H: esta ayuda · Rueda: acercar/alejar cámara · Colgado: A/D moverse (Shift: rápido), Espacio subir, S soltarse · Esc: pausa" + (" · F1: trucos · F4: estamina infinita · F5: balas infinitas · F6: ver ruido · F7: zombis sordos · F8: zombis ciegos" if OS.is_debug_build() else "")
+	ayuda.text = "Tab: rueda de armas · I: inventario · Clic der: apuntar (arma de fuego) / guardia (arma blanca o sin arma) · Clic izq: disparar/golpear (sin arma: puñetazos) · Clic der + Espacio: bloquear (a tiempo: parada) · Clic der + doble Espacio: empujón · G: patada (en el suelo: pisotón) · R: recargar · X: apoyar arma · F: recoger / subir a la moto · Shift: correr (tumbado: levantarse y correr) · C: agacharse · Z: cuerpo a tierra (corriendo: rápido) · Espacio: saltar/sortear · Q/E: asomarse · V: hombro · H: esta ayuda · Rueda: acercar/alejar cámara · Colgado: A/D moverse (Shift: rápido), Espacio subir, S soltarse · Esc: pausa" + (" · F1: trucos · F4: estamina infinita · F5: balas infinitas · F6: ver ruido · F7: zombis sordos · F8: zombis ciegos" if OS.is_debug_build() else "")
 	# ayuda de controles: oculta (H la muestra/oculta), en un recuadro que no se sale de la pantalla
 	ayuda.add_theme_font_size_override("font_size", 15)
 	ayuda.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -333,7 +369,7 @@ func _update_hud() -> void:
 		var kmh := absf(moto.velocidad()) * C.STUD * 3.6
 		var m_txt := "R" if moto.velocidad() < -0.5 else str(moto.marcha)
 		velo.text = "%d km/h\n%sª%s" % [roundi(kmh), m_txt, " · luces" if moto.luces else ""]
-		_hud["ayuda"].text = "W: gas · S: freno / marcha atrás · A/D: girar · Espacio: freno de mano (derrapar) · En el aire: Shift/Ctrl inclinarse · Clic der: apuntar · Clic izq: disparar/golpear · 1-4: armas de una mano · F: bajarse (en marcha, saltar) · L: luces · V: hombro · H: esta ayuda · Esc: pausa"
+		_hud["ayuda"].text = "W: gas · S: freno / marcha atrás · A/D: girar · Espacio: freno de mano (derrapar) · En el aire: Shift/Ctrl inclinarse · Clic der: apuntar · Clic izq: disparar/golpear · Tab: rueda de armas de una mano · F: bajarse (en marcha, saltar) · L: luces · V: hombro · H: esta ayuda · Esc: pausa"
 	else:
 		_hud["ayuda"].text = _hud["ayuda_pie"]
 
@@ -354,9 +390,14 @@ func _input(e: InputEvent) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if arsenal.interfaz.abierto() or not arsenal.cambio_mochila.is_empty():
+		return
 	if e is InputEventMouseButton:
 		if e.button_index == MOUSE_BUTTON_RIGHT:
-			aiming = e.pressed
+			_apuntar_pedido = e.pressed
+			if e.pressed and L.sprinting:
+				_carrera_hasta = ahora() + PAUSA_TRAS_CARRERA
+			aiming = e.pressed and ahora() >= _carrera_hasta
 		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			# rueda: acercar / alejar la cámara (no cambia la distancia al apuntar)
 			var paso := -ZOOM_PASO if e.button_index == MOUSE_BUTTON_WHEEL_UP else ZOOM_PASO
@@ -372,6 +413,7 @@ func _unhandled_input(e: InputEvent) -> void:
 					bajar_moto()
 				KEY_L:
 					moto.luces = not moto.luces
+					Efectos.sonido(self, "BikeSwitch", moto.global_position + Vector3.UP * 2.0, 0.45)
 				KEY_H:
 					_hud["ayuda"].visible = not _hud["ayuda"].visible
 				KEY_V:
@@ -389,7 +431,7 @@ func _unhandled_input(e: InputEvent) -> void:
 						if mc.caida:
 							levantar_moto(mc)
 						else:
-							subir_moto(mc)
+							_pedir_montar(mc)
 				KEY_C, KEY_CTRL:
 					if colgado != null:
 						soltar_cornisa()
@@ -432,6 +474,8 @@ var _mouse_delta := Vector2.ZERO
 
 
 func _leer_movimiento() -> Vector3:
+	if arsenal != null and arsenal.interfaz != null and (arsenal.interfaz.abierto() or not arsenal.cambio_mochila.is_empty()):
+		return Vector3.ZERO
 	var f := 0.0
 	var r := 0.0
 	if Input.is_physical_key_pressed(KEY_W): f += 1
@@ -482,11 +526,19 @@ func set_stance(n: int) -> void:
 		if not hit.is_empty():
 			desp = clampf(bajo.distance_to(hit.position) - 0.7, 0.0, desp)
 		rotation.y += PI
-		global_position += adelante * desp
+		var origen := global_position
+		move_and_collide(adelante * desp)
+		desp = origen.distance_to(global_position)
 		L.levanta_arriba = {"desp": desp, "t0": ahora()}
 		supine = false
+	if n != 2:
+		_tumbar_rapido_hasta = -9.0
+	if n == 2 and stance == 0 and en_suelo and L.sprinting and moto == null and ragdoll == null:
+		_tumbar_rapido_hasta = ahora() + 0.45
+		_vel_tumbar_rapido = Rbx.flat(vel_real).limit_length(C.PLAYER.SprintSpeed)
 	stance_from = stance
 	stance = n
+	Efectos.sonido(self, "Prone" if n == 2 else "Cloth", global_position, 0.43 if n == 2 else 0.36)
 	stance_change_t = ahora()
 
 
@@ -578,10 +630,9 @@ func find_vault(lejos := false, en_aire := false):
 	return {"kind": "mantle", "edge": edge, "dir": d, "topY": flo.position.y, "landY": flo.position.y, "h": h, "feetY": feet_y}
 
 
-## curva cuadrática que pasa por p_mid en t = 0.5
-static func thru(p0: Vector3, p_mid: Vector3, p1: Vector3, t: float) -> Vector3:
-	var c := p_mid * 2 - (p0 + p1) * 0.5
-	return p0 * pow(1 - t, 2) + c * (2 * t * (1 - t)) + p1 * (t * t)
+## Interpolación de Hermite. Las tangentes se expresan en distancia por tramo.
+static func _tramo_vault(origen: Vector3, destino: Vector3, entrada: Vector3, salida: Vector3, t: float) -> Vector3:
+	return origen.bezier_interpolate(origen + entrada / 3.0, destino - salida / 3.0, destino, t)
 
 
 static func smooth01(x: float) -> float:
@@ -604,18 +655,30 @@ func start_vault(v: Dictionary) -> bool:
 	if v.kind == "vault":
 		# rápido si vas corriendo, más pausado si vas andando
 		v.dur = clampf(0.95 - hs * 0.028, 0.55, 0.9) + v.h * 0.04
-		var over: Vector3 = e + d * (v.depth * 0.5)
-		v.pMid = Vector3(over.x, v.topY + 1.45, over.z)
+		var over: Vector3 = e + d * (v.depth * 0.42)
+		v.pMid = Vector3(over.x, maxf(v.topY + 1.58, p0.y + 0.42), over.z)
 		var land: Vector3 = e + d * (v.depth + 1.4)
 		v.p1 = Vector3(land.x, v.landY + Cst, land.z)
 		# arranque: primero se acerca al borde (sin subir), luego el arco por encima
 		v.pre = Vector3(e.x, p0.y, e.z) - d * 0.9
 		v.k = 0.25 if face_dist > 1.2 else 0.0
-		v.exitVel = d * maxf(hs, 5.5) # (antes al menos 7: andando despacio, al caer salía acelerado)
+		var inicio_arco: Vector3 = v.pre if v.k > 0.0 else p0
+		var medio: Vector3 = v.pMid
+		var fin: Vector3 = v.p1
+		var medio_t: float = (1.0 - v.k) * v.dur * 0.5
+		var subida := maxf(0.0, (medio - inicio_arco).dot(d)) / medio_t
+		var bajada := maxf(0.0, (fin - medio).dot(d)) / medio_t
+		var entrada_max := subida
+		if v.k > 0.0:
+			entrada_max = maxf(0.0, (inicio_arco - p0).dot(d)) / (v.k * v.dur)
+		v.vel_entrada = d * minf(hs, entrada_max * 2.0)
+		v.vel_arco = d * minf(entrada_max, subida) if v.k > 0.0 else v.vel_entrada
+		v.vel_medio = d * minf(subida, bajada)
+		v.exitVel = d * minf(maxf(hs, 5.5), bajada * 2.0)
 	else:
 		v.dur = 0.85 + v.h * 0.14
 		v.hang = Vector3(e.x, 0, e.z) - d * 0.75
-		v.pullY = v.topY - Cst * 0.15
+		v.pullY = v.topY + 0.58
 		# agarrado en el aire (más alto que la posición de colgar): no baja para volver a subir
 		v.pullY = maxf(v.pullY, minf(p0.y - 0.15, v.topY + Cst * 0.4))
 		var p_top: Vector3 = e + d * 1.05
@@ -626,9 +689,11 @@ func start_vault(v: Dictionary) -> bool:
 		v.v0 = maxf(Vector3(vel_real.x, 0, vel_real.z).dot(d), 0.0)
 		v.dist0 = dist_h
 	v.p0 = p0
+	v.yaw_inicial = rotation.y
 	# (empieza ya en este fotograma: si no, el cuerpo se quedaba quieto un fotograma justo al empezar)
 	v.t0 = ahora() - get_physics_process_delta_time()
 	v.prev = p0
+	Efectos.sonido(self, "VaultGrip", e, 0.48)
 	Ruido.emitir(self, e, C.RUIDO.Sortear if v.kind == "vault" else C.RUIDO.Encaramarse, Ruido.SORTEAR, self)
 	# encaramarse a algo alto (2026-11-02): se guarda el arma para subir con las dos manos y al terminar se vuelve a sacar
 	if v.kind != "vault":
@@ -646,12 +711,16 @@ func _vault_path(v: Dictionary, t: float) -> Vector3:
 	if v.kind == "vault":
 		var k: float = v.k
 		if t < k:
-			return p0.lerp(v.pre, t / k)
-		var u := (t - k) / (1 - k)
-		return thru(v.pre if k > 0 else p0, v.pMid, v.p1, u)
+			var segundos: float = k * v.dur
+			return _tramo_vault(p0, v.pre, v.vel_entrada * segundos, v.vel_arco * segundos, t / k)
+		var u := (t - k) / (1.0 - k)
+		var medio_t: float = (1.0 - k) * v.dur * 0.5
+		if u < 0.5:
+			return _tramo_vault(v.pre if k > 0.0 else p0, v.pMid, v.vel_arco * medio_t, v.vel_medio * medio_t, u * 2.0)
+		return _tramo_vault(v.pMid, v.p1, v.vel_medio * medio_t, v.exitVel * medio_t, u * 2.0 - 1.0)
 	var s_a := clampf(t / 0.3, 0.0, 1.0)  # pegarse a la pared (más largo que antes: sin tirón hacia ella)
 	var b := smooth01((t - 0.12) / 0.5) # tirar hacia arriba
-	var c := smooth01((t - 0.55) / 0.4) # subir el cuerpo encima
+	var c := smooth01((t - 0.62) / 0.34) # cruzar el borde después de elevar el centro
 	var p_end: Vector3 = v.pEnd
 	# (2026-11-03) el acercamiento empieza con la velocidad que traía y frena hasta pegarse, sin pasarse (muelle
 	# críticamente amortiguado): antes se paraba en seco y luego daba un tirón hacia la pared
@@ -677,7 +746,29 @@ func step_vault(dt: float) -> void:
 	var v: Dictionary = vaulting
 	var t: float = (ahora() - v.t0) / v.dur
 	var pos := _vault_path(v, minf(t, 1))
-	global_transform = Rbx.look_at(pos, pos + v.dir)
+	var q := _preparar_consulta_esfera(global_position, 0.48, pos - global_position)
+	q.collision_mask = 1 | 4 | Ragdoll.CAPA
+	var barrido := get_world_3d().direct_space_state.cast_motion(q)
+	if barrido.size() == 2 and barrido[0] < 0.99:
+		global_position = global_position.lerp(pos, barrido[0])
+		vaulting = null
+		L.vault = null
+		collision_layer = 1
+		collision_mask = 1 | 4 | Ragdoll.CAPA
+		_subir_a = null
+		_escalada_bloqueada_en_aire = true
+		_soltado_t = ahora()
+		en_suelo = false
+		velocity = -(v.dir as Vector3) * 2.5
+		vel_real = velocity
+		_vel_inercia = Vector3.ZERO
+		_set_estado("Freefall")
+		if v.kind != "vault":
+			arsenal.sacar_tras_trepar()
+		return
+	global_position = pos
+	var rumbo := Rbx.yaw_of(Rbx.look_at(pos, pos + v.dir))
+	rotation.y = lerp_angle(float(v.yaw_inicial), rumbo, smooth01(t / 0.24))
 	vel_real = (pos - v.prev) / maxf(dt, 1.0 / 240)
 	velocity = vel_real
 	v.prev = pos
@@ -685,7 +776,7 @@ func step_vault(dt: float) -> void:
 		vaulting = null
 		L.vault = null
 		collision_layer = 1
-		collision_mask = 1 | 4
+		collision_mask = 1 | 4 | Ragdoll.CAPA
 		velocity = v.exitVel
 		vel_real = velocity
 		_vel_inercia = Rbx.flat(v.exitVel)
@@ -695,28 +786,64 @@ func step_vault(dt: float) -> void:
 			arsenal.sacar_tras_trepar()
 
 
+func _rumbo_mira_armada() -> float:
+	if aiming and arsenal.es_arma_fuego():
+		var hacia := Rbx.flat(arsenal.punto_mira() - global_position)
+		var distancia := hacia.length()
+		if distancia > 0.3 and distancia < 10.0:
+			var rumbo := atan2(-hacia.x, -hacia.z)
+			return yaw + Rbx.wrap_a(rumbo - yaw) * (1.0 - smoothstep(6.0, 10.0, distancia))
+	return yaw
+
+
 func jump_or_vault() -> void:
 	if health <= 0 or vaulting != null or L.knocked or L.gettingUp:
 		return
 	if not en_suelo or ahora() - jump_prep_t < 0.3:
 		return
-	var v = find_vault()
-	if v != null and start_vault(v):
-		return
-	# estructura escalable un poco más lejos: no salta, va hasta ella y la escala
-	var vl = find_vault(true)
-	if vl != null:
-		_subir_a = {"t": ahora(), "dir": vl.dir}
-		return
+	var izquierda := Input.is_physical_key_pressed(KEY_A)
+	var derecha := Input.is_physical_key_pressed(KEY_D)
+	var lateral := int(derecha) - int(izquierda)
+	var adelante := Input.is_physical_key_pressed(KEY_W)
+	var atras := Input.is_physical_key_pressed(KEY_S)
+	var armado := arsenal.armado()
+	var eje := Vector2(lateral, int(adelante) - int(atras))
+	if armado and adelante and atras:
+		eje = Vector2.ZERO
+	var salto_sin_parkour := atras or izquierda or derecha
+	if not salto_sin_parkour:
+		var v = find_vault()
+		if v != null and start_vault(v):
+			return
+		var vl = find_vault(true)
+		if vl != null:
+			_subir_a = {"t": ahora(), "dir": vl.dir}
+			return
 	if jump_height <= 0:
 		return
-	var hs := Vector3(vel_real.x, 0, vel_real.z).length()
+	_subir_a = null
+	_salto_sin_parkour = salto_sin_parkour
+	_direccion_salto = Vector3.ZERO
+	_distancia_salto = 0.0
+	_giro_salto_duracion = 0.0
+	var pausa := 0.11 if Rbx.flat(vel_real).length() < 3.0 else 0.0
+	if eje != Vector2.ZERO:
+		var rumbo := _rumbo_mira_armada() if armado else yaw
+		var marco := Rbx.ang(0, rumbo, 0)
+		_direccion_salto = (Rbx.right(marco) * eje.x + Rbx.look(marco) * eje.y).normalized()
+		_distancia_salto = float(C.PLAYER.JumpDistance) * (0.28 if armado and not adelante else 1.0)
+		if not armado:
+			_giro_salto_desde = rotation.y
+			_giro_salto_hasta = atan2(-_direccion_salto.x, -_direccion_salto.z)
+			var angulo := absf(Rbx.wrap_a(_giro_salto_hasta - _giro_salto_desde))
+			if angulo > deg_to_rad(3.0):
+				_giro_salto_duracion = clampf(angulo / 10.0, 0.08, 0.28)
+				pausa = maxf(pausa, _giro_salto_duracion)
 	jump_prep_t = ahora()
 	_salto_t = ahora()
-	if hs < 3:
-		# salto parado: se agacha y se impulsa
+	if pausa > 0.0:
 		L.jumpPrep = jump_prep_t
-		get_tree().create_timer(0.11).timeout.connect(_impulso_salto)
+		get_tree().create_timer(pausa).timeout.connect(_impulso_salto)
 	else:
 		L.jumpPrep = null
 		_salto_pedido = true
@@ -730,8 +857,14 @@ func _impulso_salto() -> void:
 ## Tras pulsar saltar cerca (pero no pegado) de algo escalable: avanza hacia ello y lo escala en
 ## cuanto está a distancia. Se cancela si vas hacia atrás, te caes o tarda demasiado.
 func _aproximar_escalada() -> void:
+	if _escalada_bloqueada_en_aire:
+		if not en_suelo:
+			return
+		_escalada_bloqueada_en_aire = false
+	if _salto_recto and _salto_sin_parkour:
+		return
 	# saltando hacia algo escalable: al llegar al borde se agarra y sube (no se choca con la pared)
-	if _subir_a == null and not en_suelo and vaulting == null and colgado == null and ahora() - _salto_t < 0.8 and health > 0:
+	if _subir_a == null and not en_suelo and vaulting == null and colgado == null and ahora() - _salto_t < 0.8 and ahora() - _soltado_t > 0.6 and health > 0:
 		var va = find_vault(false, true)
 		if va != null and start_vault(va):
 			return
@@ -818,6 +951,7 @@ func colgarse(c: Dictionary) -> void:
 	collision_mask = 0
 	velocity = Vector3.ZERO
 	_set_estado("Physics")
+	Efectos.sonido(self, "LedgeGrip", c.edge, 0.54)
 	Ruido.emitir(self, c.edge, C.RUIDO.Colgarse, Ruido.SORTEAR, self)
 	if not estamina_infinita:
 		stamina = maxf(0.0, stamina - 3.0)
@@ -835,11 +969,13 @@ func soltar_cornisa(msg := "") -> void:
 	if colgado == null:
 		return
 	var n: Vector3 = colgado.n
+	_escalada_bloqueada_en_aire = true
 	colgado = null
 	L.hang = null
 	collision_layer = 1
-	collision_mask = 1 | 4
+	collision_mask = 1 | 4 | Ragdoll.CAPA
 	_soltado_t = ahora()
+	Efectos.sonido(self, "Cloth", global_position, 0.30)
 	velocity = n * 2.5
 	vel_real = velocity
 	_set_estado("Freefall")
@@ -987,9 +1123,14 @@ func step_colgado(dt: float) -> void:
 	if cg.giro == null and free_mouse == false:
 		if Input.is_physical_key_pressed(KEY_D): lat += 1.0
 		if Input.is_physical_key_pressed(KEY_A): lat -= 1.0
-		if Input.is_physical_key_pressed(KEY_W):
+		var quiere_subir := Input.is_physical_key_pressed(KEY_W)
+		if quiere_subir and not cg.get("intento_subida", false):
+			cg.intento_subida = true
 			trepar_cornisa()
-			return
+			if colgado == null:
+				return
+		elif not quiere_subir:
+			cg.intento_subida = false
 		if Input.is_physical_key_pressed(KEY_S):
 			soltar_cornisa()
 			return
@@ -1084,37 +1225,43 @@ func step_colgado(dt: float) -> void:
 
 
 ## ---------------------------------------------------------------- bucle principal
-func _process(dt: float) -> void:
-	dt = minf(dt, 0.1)
+func _physics_process(dt: float) -> void:
 	reloj += dt
 	if ragdoll != null:
+		arsenal.cancelar_mochila()
 		# en el suelo / por los aires: el cuerpo lo lleva la física (Ragdoll); el jugador solo lo sigue
 		_paso_ragdoll(dt)
-		update_camera(dt)
 		_paso_salud(dt)
-		_update_hud()
 		return
 	if moto != null:
 		_paso_moto(dt)
 		if moto != null:
 			arsenal.actualizar(dt)
-			update_camera(dt)
 			_paso_salud(dt)
-			_update_hud()
 			return
 	move_direction = _leer_movimiento() if health > 0 else Vector3.ZERO
 	if levantando_moto != null:
-		_paso_levantar(dt)
+		_paso_levantar()
 	_aproximar_escalada()
 	arsenal.dirigir()
 	update_character(dt)
 	if levantando_moto != null:
-		rotation.y = float(levantando_moto.giro) # mirando a la moto mientras la levanta
+		rotation.y = lerp_angle(float(levantando_moto.desde), float(levantando_moto.giro), Rbx.smooth((reloj - float(levantando_moto.t0)) / LEVANTAR_AGARRE))
 	arsenal.actualizar(dt)
 	humanoid_step(dt)
-	update_camera(dt)
 	_paso_salud(dt)
+
+
+func _process(dt: float) -> void:
+	update_camera(minf(dt, 0.1))
 	_update_hud()
+	var vivo := health > 0.0
+	var dolor := 1.0 - smoothstep(0.0, 0.55, reloj - _danio_t)
+	var esfuerzo := maxf(fatiga, 0.45 if L.sprinting else 0.0)
+	var tension := maxf(dolor, 0.74 if aiming else (0.65 if arsenal.cc.accion != null else esfuerzo * 0.55))
+	var aliento := (0.62 + 0.38 * sin(reloj * lerpf(3.2, 8.0, esfuerzo))) * esfuerzo
+	var boca := maxf(aliento * 0.75, dolor * 0.85)
+	rig.rostro.actualizar(dt, tension if vivo else 0.0, boca if vivo else 0.18, dolor * 0.55 if vivo else 0.86, vivo)
 
 
 ## ---------------------------------------------------------------- teletransporte (menú de trucos)
@@ -1123,14 +1270,15 @@ var invencible := false # truco: no recibe daño
 
 ## pone al jugador de pie en "pies" (studs) mirando hacia "giro"; suelta la cornisa o el salto en curso
 func teletransportar(pies: Vector3, giro: float) -> void:
+	_cancelar_levantar_moto()
 	if ragdoll != null:
 		ragdoll.terminar(0.0)
 		ragdoll = null
 		L.knocked = false
 		collision_layer = 1
-		collision_mask = 1 | 4
+		collision_mask = 1 | 4 | Ragdoll.CAPA
 	if moto != null:
-		bajar_moto()
+		bajar_moto(true)
 	if colgado != null:
 		soltar_cornisa()
 	if vaulting != null:
@@ -1138,13 +1286,14 @@ func teletransportar(pies: Vector3, giro: float) -> void:
 		L.vault = null
 	_subir_a = null
 	collision_layer = 1
-	collision_mask = 1 | 4
+	collision_mask = 1 | 4 | Ragdoll.CAPA
 	global_position = pies + Vector3(0, center_cur + 0.1, 0)
 	velocity = Vector3.ZERO
 	vel_real = Vector3.ZERO
 	cur_move = 0.0
 	yaw = giro
 	rotation.y = giro
+	reset_physics_interpolation()
 	pitch = -0.12
 	cam_pivot = null
 	var an := get_node_or_null("Animador") as Animador
@@ -1156,16 +1305,41 @@ func teletransportar(pies: Vector3, giro: float) -> void:
 ## (de momento solo hacen daño los zombis; ver docs/RUIDO_Y_ZOMBIS.md)
 const MUERTE_REINICIO := 4.0 # s desde que muere hasta que se reinicia el nivel
 var _danio_t := -99.0
+var _pierna_herida_hasta := -1.0
+var _brazo_herido_hasta := -1.0
+var _pieza_ultimo_golpe := "UpperTorso"
+
+
+static func pieza_cercana(rig_golpeado: RigPersonaje, punto: Vector3) -> String:
+	var pieza := "UpperTorso"
+	var minimo := INF
+	for nombre in rig_golpeado.P:
+		var parte: Node3D = rig_golpeado.P[nombre]
+		var tam: Vector3 = parte.get_meta("size", Vector3.ONE)
+		var local := parte.to_local(punto)
+		var exceso := (local.abs() - tam * 0.5).max(Vector3.ZERO)
+		var distancia := exceso.length_squared() + local.length_squared() * 0.05
+		if distancia < minimo:
+			minimo = distancia
+			pieza = nombre
+	return pieza
+
+
+func recibir_impacto_local(cantidad: float, desde: Vector3, punto: Vector3) -> void:
+	recibir_danio(cantidad, desde, pieza_cercana(rig, punto), punto)
+
 var _muerte_t := -1.0
 var _reiniciando := false
 
 
 ## recibe un golpe de cantidad puntos desde la posición "desde" (para el empujón y la reacción)
-func recibir_danio(cantidad: float, desde: Vector3 = Vector3.ZERO) -> void:
+func recibir_danio(cantidad: float, desde: Vector3 = Vector3.ZERO, pieza := "UpperTorso", punto := Vector3.INF) -> void:
 	if health <= 0.0 or cantidad <= 0.0 or invencible:
 		return
 	# bloqueando de frente (Arsenal.cc_bloquear): pasa solo una parte; parado a tiempo, nada
 	var parte := arsenal.cc_bloquear(cantidad, desde) if arsenal != null else 1.0
+	if desde != Vector3.ZERO and is_equal_approx(parte, 1.0):
+		Efectos.sonido(self, "Punch", global_position + Vector3.UP, 0.9)
 	var bloqueado := parte < 1.0
 	if parte <= 0.0:
 		var an0 := get_node_or_null("Animador") as Animador
@@ -1173,11 +1347,26 @@ func recibir_danio(cantidad: float, desde: Vector3 = Vector3.ZERO) -> void:
 			(an0.S.hitPitch as Rbx.Muelle).impulse(-1.5)
 		return
 	cantidad *= parte
+	_pieza_ultimo_golpe = pieza
+	if pieza == "Head":
+		cantidad *= 1.55
+	elif "Leg" in pieza or "Foot" in pieza:
+		cantidad *= 0.8
+		_pierna_herida_hasta = reloj + clampf(cantidad * 0.4, 2.0, 9.0)
+	elif "Arm" in pieza or "Hand" in pieza:
+		cantidad *= 0.8
+		_brazo_herido_hasta = reloj + clampf(cantidad * 0.3, 1.5, 6.0)
+	if punto != Vector3.INF and cantidad >= 7.0 and rig.P.has(pieza):
+		var normal := (desde - punto).normalized()
+		Efectos.herida(rig.P[pieza], punto, normal, clampf(cantidad / 75.0, 0.12, 0.4), false)
+		Efectos.blood_at(self, punto, normal, clampf(cantidad / 35.0, 0.25, 1.2))
 	health = maxf(0.0, health - cantidad)
 	_danio_t = reloj
 	shake = minf(1.0, shake + 0.45)
 	if hud_danio:
-		var origen = desde if (desde != Vector3.ZERO and Rbx.flat(desde - global_position).length() > 0.6) else null
+		var origen = null
+		if desde != Vector3.ZERO and Rbx.flat(desde - global_position).length() > 0.6:
+			origen = desde
 		hud_danio.golpe(cantidad, global_position, origen)
 	var dir := Rbx.flat(global_position - desde)
 	if dir.length() > 0.01:
@@ -1185,7 +1374,7 @@ func recibir_danio(cantidad: float, desde: Vector3 = Vector3.ZERO) -> void:
 		_golpe_dir = dir.normalized()
 	if ragdoll != null and dir.length() > 0.01:
 		# ya en el suelo: el golpe sacude el cuerpo
-		ragdoll.golpe("UpperTorso", dir.normalized() * minf(cantidad * 0.3, 8.0) + Vector3(0, 1, 0))
+		ragdoll.golpe(pieza, dir.normalized() * minf(cantidad * 0.3, 8.0) + Vector3(0, 1, 0))
 	elif health > 0.0 and moto == null and ragdoll == null and cantidad >= 15.0 and reloj - _ragdoll_t > DERRIBO_ESPERA \
 			and colgado == null and vaulting == null and not bloqueado:
 		# un golpe fuerte puede tirarte al suelo (más fácil si ya estás muy herido)
@@ -1193,7 +1382,7 @@ func recibir_danio(cantidad: float, desde: Vector3 = Vector3.ZERO) -> void:
 		if randf() < prob:
 			var dd := dir.normalized() if dir.length() > 0.01 else -Rbx.look(root_cf())
 			ragdoll_iniciar(vel_real, {"comportamiento": "caer", "impulso": dd * (8.0 + cantidad * 0.15) + Vector3(0, 2.5, 0),
-				"pieza": "UpperTorso", "duracion": 1.4})
+				"pieza": pieza, "duracion": 1.4})
 	# el cuerpo encaja el golpe (muelles de impacto del animador)
 	var an := get_node_or_null("Animador") as Animador
 	if an and not an.S.is_empty():
@@ -1207,9 +1396,7 @@ func _morir() -> void:
 	_muerte_t = reloj
 	if moto != null:
 		expulsar_moto(moto.vel_h * 0.6 + Vector3(0, 4, 0), 0.0, "muerte")
-	if levantando_moto != null:
-		levantando_moto = null
-		L.levanta = null
+	_cancelar_levantar_moto()
 	if colgado != null:
 		soltar_cornisa()
 	if vaulting != null:
@@ -1217,7 +1404,7 @@ func _morir() -> void:
 		vaulting = null
 		L.vault = null
 		collision_layer = 1
-		collision_mask = 1 | 4
+		collision_mask = 1 | 4 | Ragdoll.CAPA
 		_set_estado("Freefall")
 	firing = false
 	aiming = false
@@ -1227,7 +1414,7 @@ func _morir() -> void:
 		ragdoll.morir()
 	else:
 		ragdoll_iniciar(vel_real, {"comportamiento": "morir", "vivo": false, "duracion": -1.0,
-			"impulso": _golpe_dir * 9.0 + Vector3(0, 2, 0), "pieza": "UpperTorso"})
+			"impulso": _golpe_dir * 9.0 + Vector3(0, 2, 0), "pieza": _pieza_ultimo_golpe})
 	# (la pantalla de muerte la pone HudDanio)
 
 
@@ -1242,6 +1429,18 @@ func _paso_salud(dt: float) -> void:
 	if reloj - _muerte_t > MUERTE_REINICIO and get_tree().current_scene and not _reiniciando:
 		_reiniciando = true
 		get_tree().reload_current_scene()
+
+
+## Giro con aceleración y frenada, sin saltos al cambiar de dirección.
+func _girar_cuerpo_hacia(destino: float, dt: float, rapidez: float) -> void:
+	var error := Rbx.wrap_a(destino - rotation.y)
+	var objetivo := clampf(error * rapidez, -deg_to_rad(300), deg_to_rad(300))
+	_vel_giro_cuerpo = move_toward(_vel_giro_cuerpo, objetivo, deg_to_rad(1200) * dt)
+	var paso := _vel_giro_cuerpo * dt
+	if paso * error > 0.0 and absf(paso) > absf(error):
+		paso = error
+		_vel_giro_cuerpo = 0.0
+	rotation.y += paso
 
 
 func update_character(dt: float) -> void:
@@ -1259,9 +1458,27 @@ func update_character(dt: float) -> void:
 	if colgado != null:
 		step_colgado(dt)
 
+	# Una pulsación nueva de Shift levanta; mantenerlo al tirarse no cancela la caída.
+	var shift_postura := Input.is_physical_key_pressed(KEY_SHIFT)
+	if shift_postura and not _shift_postura_previo and stance == 2:
+		_pedir_levantarse_carrera = true
+	_shift_postura_previo = shift_postura
+	if not shift_postura:
+		_pedir_levantarse_carrera = false
+	if _pedir_levantarse_carrera and move_direction.length() > 0.1 and stance == 2 and en_suelo and not L.knocked and not L.gettingUp and ragdoll == null and colgado == null and vaulting == null and levantando_moto == null and arsenal.recogiendo == null:
+		if (prone_p <= 0.001 or prone_p >= 0.999) and headroom(5.6):
+			var desde_arriba := supine
+			set_stance(0)
+			if stance == 0:
+				_levantarse_carrera_hasta = ahora() + (C.PLAYER.ProneTime if desde_arriba else 0.65)
+				_pedir_levantarse_carrera = false
 	# estamina y velocidad
 	var moving := move_direction.length() > 0.1
-	var want_sprint := Input.is_physical_key_pressed(KEY_SHIFT) and moving and not aiming and not firing
+	if _apuntar_pedido:
+		aiming = ahora() >= _carrera_hasta and (arsenal.cfg().get("Kind", "") == "Gun" or Rbx.flat(vel_real).length() <= C.PLAYER.WalkSpeed * 1.1)
+	var want_sprint: bool = Input.is_physical_key_pressed(KEY_SHIFT) and moving and not aiming and not _apuntar_pedido and ahora() >= _frenar_combate_hasta and (not firing or arsenal.cfg().get("Slot", "") == "Corta")
+	if arsenal.cc.accion != null and arsenal.cc.accion.tipo in ["patada", "pisoton"]:
+		want_sprint = false
 	# tumbado: Shift = reptar rápido (solo boca abajo y ya tumbado); agachado se corre agachado
 	if stance == 2:
 		want_sprint = want_sprint and not supine and prone_p > 0.98
@@ -1274,6 +1491,8 @@ func update_character(dt: float) -> void:
 	if exhausted and stamina > C.PLAYER.StaminaMax * C.PLAYER.ExhaustRecover:
 		exhausted = false
 	var sprinting := want_sprint and not exhausted
+	if sprinting:
+		_carrera_hasta = ahora() + PAUSA_TRAS_CARRERA
 	var crouch_sprint := sprinting and stance == 1
 	var prone_sprint := sprinting and stance == 2
 	# dirección de la carrera respecto a hacia dónde mira el cuerpo: de lado o hacia atrás se va más lento
@@ -1307,8 +1526,21 @@ func update_character(dt: float) -> void:
 	if sprinting:
 		# de frente a tope; de lado ~60 %; hacia atrás ~50 %
 		speed *= 0.6 + 0.4 * pow(fwd_k, 1.5) - 0.1 * back_k
+		# Pasos tácticos laterales/atrás: no arrastrar la marcha a velocidad de carrera frontal.
+		if stance == 0:
+			speed = minf(speed, lerpf(C.PLAYER.WalkSpeed * (1.3 - 0.1 * back_k), C.PLAYER.SprintSpeed, pow(fwd_k, 2.0)))
 	else:
 		speed *= 0.9 + 0.1 * fwd_k - 0.12 * back_k
+	# Las diagonales conservan su ritmo. El paso lateral con arma tiene su propia velocidad.
+	var marcha_lateral := 0.0
+	if moving and stance == 0 and not sprinting and arsenal.armado():
+		var lateral := absf(move_direction.normalized().dot(root_cf().basis.x))
+		marcha_lateral = smoothstep(0.68, 1.0, lateral)
+		var velocidad_lateral := 2.45 if aiming else 3.10
+		speed = lerpf(speed, minf(speed, velocidad_lateral), marcha_lateral)
+	_marcha_lateral_armada = Rbx.damp(_marcha_lateral_armada, marcha_lateral, 12.0, dt)
+	if reloj < _pierna_herida_hasta:
+		speed *= 0.62
 	# cansancio: por debajo del 40 % de estamina se va notando; agotado, del todo
 	var fat_obj := 1.0 if exhausted else clampf((0.4 - stamina / C.PLAYER.StaminaMax) / 0.4, 0.0, 1.0)
 	fatiga = Rbx.damp(fatiga, fat_obj, 1.5, dt)
@@ -1394,7 +1626,8 @@ func update_character(dt: float) -> void:
 		cur_move = cur_move + (speed - cur_move) * (1 - exp(-rate * dt))
 	else:
 		cur_move = minf(cur_move, 3)
-	walk_speed = 0.0 if in_transition else maxf(0.8 if stance == 2 else 2.5, cur_move)
+	var velocidad_min := 0.8 if stance == 2 else lerpf(2.5, 0.8, _marcha_lateral_armada)
+	walk_speed = 0.0 if in_transition else maxf(velocidad_min, cur_move)
 	jump_height = C.PLAYER.JumpHeight if (stamina >= C.PLAYER.JumpCost and stance == 0 and not in_transition) else 0.0
 	# EN EL AIRE se conserva la inercia: no se puede frenar ni girar en seco (solo un poco de control)
 	if (estado == "Freefall" or estado == "Jumping") and vaulting == null and not L.knocked:
@@ -1405,19 +1638,36 @@ func update_character(dt: float) -> void:
 		# chocó con algo (pared): la inercia se pierde
 		if hv.length() < (air_vel as Vector3).length() * 0.5:
 			air_vel = hv
-		air_vel += move_direction * C.WORLD.AirControl * dt
+		if not _salto_recto:
+			air_vel += move_direction * C.WORLD.AirControl * dt
 		if (air_vel as Vector3).length() > air_cap:
 			air_vel = (air_vel as Vector3).normalized() * air_cap
 		walk_speed = (air_vel as Vector3).length()
 		_move_override = (air_vel as Vector3).normalized() if walk_speed > 0.05 else Vector3.ZERO
 	else:
+		_salto_recto = false
 		air_vel = null
 		_move_override = null
+	# Z durante carrera: caída rápida y deslizamiento frenado, resuelto por move_and_slide.
+	var tumbar_rapido: bool = stance == 2 and ahora() < _tumbar_rapido_hasta and en_suelo and not L.knocked and vaulting == null and ragdoll == null
+	if tumbar_rapido:
+		var avance_t := clampf(1.0 - (_tumbar_rapido_hasta - ahora()) / 0.45, 0.0, 1.0)
+		walk_speed = _vel_tumbar_rapido.length() * (1.0 - smoothstep(0.0, 1.0, avance_t))
+		_move_override = _vel_tumbar_rapido.normalized()
+		jump_height = 0.0
+	# Dar los primeros pasos al terminar de incorporarse, antes de acelerar a carrera.
+	if stance == 0 and ahora() < _levantarse_carrera_hasta and prone_p < 0.3 and getup_p <= 0.0 and en_suelo:
+		walk_speed = C.PLAYER.WalkSpeed * (1.0 - smoothstep(0.0, 0.3, prone_p))
+		cur_move = walk_speed
+		_move_override = move_direction
 	# altura del cuerpo según la postura. Tumbarse avanza a ritmo constante (fases de la animación)
 	var p_t := 1.0 if stance == 2 else 0.0
-	prone_p = prone_p + clampf(p_t - prone_p, -dt / C.PLAYER.ProneTime, dt / C.PLAYER.ProneTime)
+	var tiempo_tumbar: float = 0.4 if tumbar_rapido else C.PLAYER.ProneTime
+	if stance == 0 and ahora() < _levantarse_carrera_hasta and L.levanta_arriba == null:
+		tiempo_tumbar = 0.6
+	prone_p = prone_p + clampf(p_t - prone_p, -dt / tiempo_tumbar, dt / tiempo_tumbar)
 	var base_c: float = C.STANCE[1 if stance == 2 else stance].Center
-	non_prone_c += (base_c - non_prone_c) * minf(1, dt * 3.5)
+	non_prone_c = Rbx.damp(non_prone_c, base_c, 3.5, dt)
 	var sp := smooth01(maxf(prone_p, getup_p))
 	center_cur = non_prone_c + (C.STANCE[2].Center - non_prone_c) * sp
 	# cápsula baja al tumbarse: cabe por debajo de un coche
@@ -1456,6 +1706,9 @@ func update_character(dt: float) -> void:
 				var step := prone_turn_rate * dt
 				if absf(step) > 1e-5:
 					rotation = Vector3(0, cy + step, 0)
+		elif _giro_salto_duracion > 0.0 and en_suelo and ahora() - jump_prep_t < _giro_salto_duracion:
+			var giro := smooth01((ahora() - jump_prep_t) / _giro_salto_duracion)
+			rotation.y = lerp_angle(_giro_salto_desde, _giro_salto_hasta, giro)
 		elif arsenal.recogiendo != null:
 			# recogiendo: el cuerpo se gira hacia lo que coge (lo deja un poco del lado de la mano)
 			var rp: Vector3 = arsenal.recogiendo.pos
@@ -1464,21 +1717,19 @@ func update_character(dt: float) -> void:
 				var lado_m := 0.35 if arsenal.recogiendo.mano == "R" else -0.35
 				var ty := atan2(-dv.x, -dv.z) + lado_m
 				rotation = Vector3(0, cy + Rbx.wrap_a(ty - cy) * minf(1, dt * 8), 0)
-		elif aiming or arsenal.armado():
-			# con arma o apuntando, el cuerpo sigue a la mira con algo de peso
-			var diff2 := Rbx.wrap_a(yaw - cy)
-			rotation = Vector3(0, cy + diff2 * minf(1, dt * 10), 0)
-		else:
-			# sin arma: el cuerpo gira hacia donde se mueve CON PESO: los pies tienen tiempo de dar
+		elif (not sprinting or _salto_recto) and (aiming or arsenal.armado()):
+			# Con el arma en mano, el torso sigue la mira también durante el salto.
+			var yaw_apuntado := _rumbo_mira_armada()
+			var diff2 := Rbx.wrap_a(yaw_apuntado - cy)
+			var margen := deg_to_rad(4.0) if arsenal.cfg().get("Slot", "") == "Larga" and (aiming or firing) else 0.0
+			_girar_cuerpo_hacia(yaw_apuntado - signf(diff2) * minf(absf(diff2), margen), dt, 9.0 if aiming else 6.0)
+		elif not _salto_recto:
+			# sin arma o corriendo: el cuerpo sigue el movimiento; los pies tienen tiempo de dar
 			# sus pasos y las piernas no se cruzan al machacar WASD
 			var md := move_direction
 			if md.length() > 0.1 and getup_p <= 0:
 				var ty := atan2(-md.x, -md.z)
-				var diff3 := Rbx.wrap_a(ty - cy)
-				var max_step := deg_to_rad(400 if stance == 1 else 560) * dt
-				var step_a := clampf(diff3 * minf(1, dt * 10), -max_step, max_step)
-				if absf(step_a) > 1e-5:
-					rotation = Vector3(0, cy + step_a, 0)
+				_girar_cuerpo_hacia(ty, dt, 10.0)
 
 	# estado para el sistema de animación
 	L.pitch = pitch
@@ -1492,7 +1743,7 @@ func update_character(dt: float) -> void:
 	L.stanceT = stance_change_t
 	L.stanceFrom = stance_from
 	L.proneP = prone_p
-	L.yaw = yaw
+	L.yaw = rotation.y if sprinting and not firing else yaw
 	L.supine = supine
 	if L.levanta_arriba != null and (stance == 2 or prone_p <= 0.001):
 		L.levanta_arriba = null
@@ -1524,7 +1775,9 @@ func _actualizar_formas() -> void:
 		_cil_piernas.radius = 0.7
 		forma_piernas.shape = _cil_piernas
 	var prone_shape := root_size.y < STAND_SIZE.y - 0.01
-	var want: Shape3D = _caja_tumbado if prone_shape else _capsula
+	var want: Shape3D = _capsula
+	if prone_shape:
+		want = _caja_tumbado
 	if forma_cuerpo.shape != want:
 		forma_cuerpo.shape = want
 	# la cápsula llega desde la cintura hasta la cabeza (el centro del cuerpo + 1.6 studs)
@@ -1604,6 +1857,7 @@ func humanoid_step(dt: float) -> void:
 			a = C.PLAYER.Frenada
 		elif obj.dot(_vel_inercia) < 0.0 or obj.length() < _vel_inercia.length() - 0.5:
 			a = C.PLAYER.Frenada * 1.4
+		a = lerpf(a, 13.0, _marcha_lateral_armada)
 		_vel_inercia = _vel_inercia.move_toward(obj, a * dt)
 		horiz = Vector3(_vel_inercia.x, horiz.y, _vel_inercia.z)
 	else:
@@ -1676,15 +1930,23 @@ func humanoid_step(dt: float) -> void:
 		if en_suelo and jump_height > 0:
 			v.y = sqrt(2.0 * g * jump_height)
 			en_suelo = false
-			# distancia FIJA: si te mueves, el salto siempre recorre JumpDistance studs en la dirección
-			# en la que vas (da igual si andas o corres). Sin moverte, salto vertical.
-			if mov.length() > 0.1:
+			# Conserva la dirección elegida al pulsar Espacio.
+			_salto_recto = true
+			if _giro_salto_duracion > 0.0:
+				rotation.y = _giro_salto_hasta
+				_giro_salto_duracion = 0.0
+			if _direccion_salto.length_squared() > 0.1:
 				var t_aire := 2.0 * v.y / g
-				var hs: float = C.PLAYER.JumpDistance / t_aire
-				horiz = Vector3(mov.x, 0, mov.z).normalized() * hs
+				var hs := _distancia_salto / t_aire
+				horiz = _direccion_salto * hs
 				air_vel = horiz
 				air_cap = hs
+			else:
+				horiz = Vector3.ZERO
+				air_vel = Vector3.ZERO
+				air_cap = 0.0
 			stamina = maxf(0, stamina - C.PLAYER.JumpCost)
+			Efectos.sonido(self, "JumpCloth", global_position, 0.37)
 			_set_estado("Jumping")
 	velocity = Vector3(horiz.x, v.y, horiz.z)
 	move_and_slide()
@@ -1707,11 +1969,12 @@ func humanoid_step(dt: float) -> void:
 			if nxz.length() < 0.05:
 				# borde casi justo debajo: empujar en la dirección en la que iba (o hacia delante)
 				nxz = Rbx.flat(vel_real) if Rbx.flat(vel_real).length() > 0.1 else Rbx.look(global_transform)
-			global_position += nxz.normalized() * 5.0 * dt
+			move_and_collide(nxz.normalized() * 5.0 * dt)
 	vel_real = get_real_velocity()
 
 
 ## ---------------------------------------------------------------- cámara al hombro
+var _altura_camara_moto := NAN
 const REST_CAM_DIST := 3.4          # arma apoyada: distancia de la cámara (de pie o agachado)
 const REST_CAM_DIST_TUMBADO := 3.0
 const REST_CAM_HOMBRO := 3.1        # hacia el lado (el personaje queda a un lado de la pantalla)
@@ -1764,7 +2027,14 @@ func update_camera(dt: float) -> void:
 	var eye_prone: float = C.STANCE[2].Eye
 	var eye_t := eye_base + (eye_prone - eye_base) * smooth01(maxf(prone_p, getup_p))
 	eye_cur += (eye_t - eye_cur) * minf(1, dt * 4)
-	var pivot := global_position + Vector3(0, eye_cur - rest_lower_cur, 0)
+	var pivot := get_global_transform_interpolated().origin + Vector3(0, eye_cur - rest_lower_cur, 0)
+	if en_moto:
+		if is_nan(_altura_camara_moto) or absf(pivot.y - _altura_camara_moto) > 2.0:
+			_altura_camara_moto = pivot.y
+		_altura_camara_moto = Rbx.damp(_altura_camara_moto, pivot.y, 12.0, dt)
+		pivot.y = clampf(_altura_camara_moto, pivot.y - 0.33, pivot.y + 0.33)
+	else:
+		_altura_camara_moto = NAN
 	# ladeo: la cabeza (y la cámara) salen hacia el lado y bajan un poco
 	pivot += Rbx.right(Rbx.ang(0, yaw, 0)) * lean_cur * 1.15 - Vector3(0, absf(lean_cur) * 0.18, 0)
 	# la cámara de carrera (más lejos, más campo de visión, balanceo) solo si de verdad se corre: chocando
@@ -1788,7 +2058,7 @@ func update_camera(dt: float) -> void:
 	if rest_cam > 0.001:
 		fov = lerpf(fov, REST_CAM_FOV + (Opciones.fov - 70.0), rest_cam)
 	if en_moto and not aiming:
-		fov += clampf((v_moto - 15.0) / 55.0, 0.0, 1.0) * 14.0
+		fov += clampf((v_moto - 15.0) / 55.0, 0.0, 1.0) * 5.0
 	# mira telescópica (francotirador): aumento y el personaje no tapa la vista
 	var wcfg: Dictionary = arsenal.cfg()
 	mira_tele = aiming and wcfg.has("Scope") and arsenal.recargando <= 0.0 and arsenal.switching == null \
@@ -1909,7 +2179,9 @@ func update_camera(dt: float) -> void:
 	# temblor
 	shake = maxf(0, shake - dt * 2.5)
 	var t := now_t
-	var shk := shake * 0.02
+	var shk := shake * (0.007 if en_moto else 0.02)
+	if aiming and reloj < _brazo_herido_hasta:
+		shk += 0.003
 	var shake_rot := Rbx.ang(sin(t * 37.1) * shk, sin(t * 29.3 + 1.0) * shk, sin(t * 23.7 + 2.0) * shk * 0.5)
 	# balanceo al correr
 	var bob := Transform3D.IDENTITY
@@ -1920,7 +2192,7 @@ func update_camera(dt: float) -> void:
 	var roll := Rbx.ang(0, 0, -lean_cur * 0.08)
 	if en_moto:
 		# la cámara se inclina un poco con la moto en las curvas
-		_cam_roll_moto = Rbx.damp(_cam_roll_moto, moto.inclinacion * 0.12, 4.0, dt)
+		_cam_roll_moto = Rbx.damp(_cam_roll_moto, moto.inclinacion * 0.075, 4.0, dt)
 		roll = Rbx.ang(0, 0, _cam_roll_moto)
 	else:
 		_cam_roll_moto = 0.0
@@ -1965,7 +2237,38 @@ var _moto_v_prev := 0.0
 var _moto_acel := 0.0
 var _cam_roll_moto := 0.0
 var _moto_parada := true
-const MOTO_SUBIR_DUR := 0.55 # s que tarda en pasar la pierna y sentarse
+const MOTO_SUBIR_DUR := 0.72 # s que tarda en pasar la pierna y sentarse
+
+
+const MOTO_BAJAR_DUR := 0.68
+var _moto_subir_dur := MOTO_SUBIR_DUR
+var _moto_montaje_rapido := false
+var _moto_lado := -1.0
+var _moto_bajar_t := -1.0
+
+
+func _al_alcance_moto(m: Moto) -> bool:
+	var asiento := m.asiento_cf().origin
+	var delta := global_position - asiento
+	var lateral := absf(delta.dot(Rbx.flat(m.derecha()).normalized()))
+	return lateral >= 1.2 and lateral <= 3.3 and absf(delta.dot(Rbx.flat(m.adelante()).normalized())) < 1.6 and absf(delta.y) < 1.4
+
+
+func _pedir_montar(m: Moto) -> void:
+	if not en_suelo or levantando_moto != null or not _al_alcance_moto(m):
+		return
+	var tramo := m.asiento_cf().origin - global_position
+	if not raycast(global_position, tramo, [m.get_rid()]).is_empty():
+		return
+	subir_moto(m, true)
+
+
+func _sitio_moto(m: Moto, lado: float) -> Vector3:
+	var pie := m.asiento_cf().origin + Rbx.flat(m.derecha()).normalized() * (lado * 2.5)
+	var piso := raycast(pie + Vector3.UP * 2.0, Vector3.DOWN * 8.0, [m.get_rid()])
+	if piso.is_empty() or (piso.normal as Vector3).y < 0.43:
+		return Vector3.INF
+	return piso.position
 
 
 ## la moto más cercana a la que se puede subir (o levantar), o null
@@ -1977,13 +2280,15 @@ func moto_cercana() -> Moto:
 		if mm == null or mm.piloto != null:
 			continue
 		var d := (mm.global_position + Vector3(0, 2.0, 0) - global_position).length()
-		if d < dmin and mm.de_lado(global_position):
+		if d < dmin and (_al_alcance_levantar(mm) if mm.caida else mm.se_puede_subir() and absf(mm.velocidad()) < 0.8 and _al_alcance_moto(mm)):
 			dmin = d
 			mejor = mm
 	return mejor
 
 
-func subir_moto(m: Moto) -> void:
+func subir_moto(m: Moto, desde_f := false) -> void:
+	if not desde_f and (L.sprinting or ahora() < _carrera_hasta):
+		return
 	if moto != null or m == null or not m.se_puede_subir():
 		return
 	if health <= 0 or colgado != null or vaulting != null or L.knocked or L.gettingUp:
@@ -2004,6 +2309,10 @@ func subir_moto(m: Moto) -> void:
 	_subir_a = null
 	air_vel = null
 	_move_override = null
+	_moto_bajar_t = -1.0
+	_moto_montaje_rapido = desde_f and L.sprinting
+	_moto_subir_dur = 0.52 if _moto_montaje_rapido else MOTO_SUBIR_DUR
+	_moto_lado = 1.0 if (global_position - m.global_position).dot(m.derecha()) > 0.0 else -1.0
 	moto = m
 	m.subir(self)
 	collision_layer = 0
@@ -2012,6 +2321,7 @@ func subir_moto(m: Moto) -> void:
 	_moto_desde = global_transform
 	_moto_v_prev = 0.0
 	_moto_raton_t = -9.0
+	_vel_inercia = Vector3.ZERO
 	velocity = Vector3.ZERO
 	L.moto = _estado_moto(0.0)
 	notify("MOTO: W gas · S freno · A/D girar · Espacio derrapar · F bajar · L luces")
@@ -2024,28 +2334,41 @@ func _paso_moto(dt: float) -> void:
 		moto = null
 		_fin_moto(null)
 		return
-	var mandos := {}
-	if health > 0 and not free_mouse:
+	var mandos := {"freno_mano": true} if _moto_bajar_t >= 0.0 else {}
+	if health > 0 and not free_mouse and not arsenal.interfaz.abierto() and _moto_bajar_t < 0.0 and reloj - _moto_t0 >= _moto_subir_dur:
 		var g := 1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0
 		var f := 1.0 if Input.is_physical_key_pressed(KEY_S) else 0.0
 		var giro := 0.0
 		if Input.is_physical_key_pressed(KEY_D): giro += 1.0
 		if Input.is_physical_key_pressed(KEY_A): giro -= 1.0
-		# mientras se sienta todavía no arranca
-		if reloj - _moto_t0 < MOTO_SUBIR_DUR * 0.8:
-			g = 0.0
 		mandos = {"gas": g, "freno": f, "giro": giro, "freno_mano": Input.is_physical_key_pressed(KEY_SPACE)}
 	m.paso(dt, mandos)
 	if moto == null:
 		return # se ha caído en este paso (expulsar_moto ya lo ha colocado)
 	# el cuerpo va sentado (al subir, pasa de donde estaba al asiento)
 	var objetivo := m.asiento_cf()
-	var k := Rbx.smooth((reloj - _moto_t0) / MOTO_SUBIR_DUR)
+	var k := Rbx.smooth((reloj - _moto_t0) / _moto_subir_dur)
+	if _moto_bajar_t >= 0.0:
+		k = 1.0 - Rbx.smooth((reloj - _moto_bajar_t) / MOTO_BAJAR_DUR)
+		if k <= 0.0:
+			moto = null
+			m.bajar()
+			_fin_moto(m)
+			return
 	if k < 1.0:
-		var desde := _moto_desde
-		# pasa la pierna por encima: el cuerpo sube un poco a mitad
-		var alto := Transform3D(desde.basis, desde.origin + Vector3(0, sin(PI * k) * 0.6, 0))
-		global_transform = alto.interpolate_with(objetivo, k)
+		var desde := _moto_desde.interpolate_with(objetivo, k)
+		if _moto_bajar_t < 0.0:
+			# Primero carga el pie de apoyo, luego cruza la cadera mientras gira hacia el manillar.
+			var cruce := smoothstep(0.0 if _moto_montaje_rapido else 0.10, 0.86, k)
+			var giro := smoothstep(0.03, 0.62, k)
+			desde.basis = _moto_desde.basis.slerp(objetivo.basis, giro)
+			desde.origin = _moto_desde.origin.lerp(objetivo.origin, cruce)
+			desde.origin += m.adelante() * (sin(PI * cruce) * 0.24)
+			desde.origin.y += sin(PI * cruce) * (0.75 if _moto_montaje_rapido else 0.56) - sin(PI * clampf(k / 0.28, 0.0, 1.0)) * 0.16
+		else:
+			var desnivel := absf(_moto_desde.origin.y - objetivo.origin.y)
+			desde.origin.y += sin(PI * k) * (0.48 + desnivel * 0.45)
+		global_transform = desde
 	else:
 		global_transform = objetivo
 	var v := m.velocidad()
@@ -2081,7 +2404,7 @@ func _paso_moto(dt: float) -> void:
 func _estado_moto(k_subir: float) -> Dictionary:
 	var m := moto
 	var cpo := m.cuerpo_cf()
-	var izq := -m.derecha()
+	var izq := m.derecha() * (_moto_lado if k_subir < 1.0 else -1.0)
 	# pie al suelo: con margen (si no, a ~2 studs/s el pie sube y baja sin parar)
 	var vm := absf(m.velocidad())
 	if m.en_aire or vm > 3.2:
@@ -2089,13 +2412,14 @@ func _estado_moto(k_subir: float) -> Dictionary:
 	elif vm < 1.4:
 		_moto_parada = true
 	# donde apoyaría el pie izquierdo parado (en el suelo, junto a la moto)
-	var pie := m.global_position + izq * 1.25 + m.adelante() * 0.35
+	var pie := _moto_desde.origin - Vector3.UP * center_cur if k_subir < 1.0 else m.global_position + izq * 1.25 + m.adelante() * 0.35
 	var gs := raycast(pie + Vector3(0, 3.0, 0), Vector3(0, -6.0, 0))
 	if not gs.is_empty():
 		pie = gs.position
 	return {
 		"cuerpo": cpo, "vel": m.velocidad(), "acel": _moto_acel, "incl": m.inclinacion,
-		"aire": m.en_aire, "direccion": m.direccion, "subir": k_subir,
+		"aire": m.en_aire, "direccion": m.direccion, "subir": k_subir, "lado": _moto_lado, "montaje_rapido": _moto_montaje_rapido and _moto_bajar_t < 0.0,
+		"bajando": _moto_bajar_t >= 0.0,
 		"punoL": m.puno("L"), "punoR": m.puno("R"),
 		"estriboL": m.estribo("L"), "estriboR": m.estribo("R"),
 		"pie_suelo": pie, "parada": _moto_parada,
@@ -2111,13 +2435,28 @@ func _mando_inclinar() -> float:
 
 
 ## bajarse con F. Parado: se baja por la izquierda (o la derecha si hay pared). En marcha: salta
-func bajar_moto() -> void:
+func bajar_moto(inmediato := false) -> void:
 	var m := moto
 	if m == null:
 		return
+	if not inmediato and (_moto_bajar_t >= 0.0 or reloj - _moto_t0 < _moto_subir_dur):
+		return
+	if not inmediato and absf(m.velocidad()) <= 0.8 and not m.en_aire:
+		var pie := _sitio_moto(m, -1.0)
+		var lado_salida := -1.0
+		if not _salida_moto_libre(m, pie):
+			lado_salida = 1.0
+			pie = _sitio_moto(m, lado_salida)
+		if not _salida_moto_libre(m, pie):
+			notify("No hay espacio para bajar")
+			return
+		m.vel_h = Vector3.ZERO
+		_moto_lado = lado_salida
+		_moto_desde = Transform3D(Basis(Vector3.UP, m.rumbo), pie + Vector3.UP * center_cur)
+		_moto_bajar_t = reloj
+		return
 	var vh := m.vel_h
-	# (marcha atrás se va empujando con los pies, a paso de persona: bajarse así no es saltar en marcha)
-	var rapida := m.velocidad() >= 4.0 or m.en_aire
+	var rapida := not inmediato and (absf(m.velocidad()) > 0.8 or m.en_aire)
 	var asiento := m.asiento_cf().origin
 	moto = null
 	m.bajar()
@@ -2130,7 +2469,7 @@ func bajar_moto() -> void:
 	if rapida:
 		# salta en marcha: sale por el lado con la inercia de la moto
 		global_position = asiento + lado * 1.0 + Vector3(0, 0.4, 0)
-		var vel := vh * 0.7 + lado * 6.0 + Vector3(0, 8.0, 0)
+		var vel := vh + lado * 6.0 + Vector3(0, 7.0, 0)
 		var vv := vh.length()
 		if vv > 14.0:
 			# demasiado deprisa para caer de pie: rueda por el suelo (los golpes hacen el daño)
@@ -2147,27 +2486,43 @@ func bajar_moto() -> void:
 	vel_real = Vector3.ZERO
 
 
+func _salida_moto_libre(m: Moto, pie: Vector3) -> bool:
+	if pie == Vector3.INF:
+		return false
+	var desde := m.asiento_cf().origin
+	var hasta := pie + Vector3.UP * center_cur
+	# En una ladera el trayecto primero sube, luego pasa la pierna y aterriza.
+	var altura := maxf(desde.y, hasta.y) + 0.55
+	var sobre_asiento := Vector3(desde.x, altura, desde.z)
+	var sobre_pie := Vector3(hasta.x, altura, hasta.z)
+	return raycast(desde, sobre_asiento - desde).is_empty() \
+		and raycast(sobre_asiento, sobre_pie - sobre_asiento).is_empty() \
+		and raycast(hasta, Vector3.UP * maxf(2.5, altura - hasta.y)).is_empty()
+
+
 ## la moto tira al piloto (choque, mal aterrizaje): sale despedido con "imp" y recibe "danio"
 func expulsar_moto(imp: Vector3, danio: float, motivo := "") -> void:
 	var m := moto
 	if m == null:
 		return
-	var asiento := m.asiento_cf().origin
+	var pose_asiento := global_transform
 	moto = null
 	_fin_moto(m)
-	global_position = asiento + Vector3(0, 0.6, 0)
+	global_transform = pose_asiento
+	global_position += Vector3.UP * 0.42
 	_soltado_t = reloj # sale despedido: no se agarra a ningún borde
 	shake = 1.0
 	# sale despedido con el ragdoll activo: vuela, se protege con los brazos y rueda por el suelo
 	var plano := Rbx.flat(imp)
 	var giro := Vector3.UP.cross(plano.normalized()) * clampf(plano.length() * 0.15, 1.0, 6.0) if plano.length() > 0.5 else Vector3.ZERO
-	ragdoll_iniciar(imp, {"comportamiento": "caer", "giro": giro, "duracion": 1.6})
+	ragdoll_iniciar(imp, {"comportamiento": "caida_libre", "giro": giro, "duracion": 1.8})
 	# (2026-10-28) sale volando por encima de su moto: no se engancha en ella (antes chocaba con el manillar y caía a
 	# un metro, fuera cual fuera la velocidad)
 	if ragdoll != null:
 		var fis = m.get("_fisica")
 		if fis != null:
-			ragdoll.ignorar(fis, 0.7)
+			ragdoll.ignorar(fis, 0.48)
+		ragdoll.ignorar(m, 0.48)
 	if motivo != "muerte":
 		notify("¡Te has caído de la moto!")
 	if danio > 0.0:
@@ -2185,8 +2540,10 @@ func _lanzar(vel: Vector3) -> void:
 
 ## de vuelta a pie: colisiones, cuerpo derecho y los pies vuelven a apoyarse
 func _fin_moto(m: Moto) -> void:
+	_vel_inercia = Vector3.ZERO
+	_moto_bajar_t = -1.0
 	collision_layer = 1
-	collision_mask = 1 | 4
+	collision_mask = 1 | 4 | Ragdoll.CAPA
 	L.moto = null
 	var giro := m.rumbo if m != null else rotation.y
 	global_transform = Transform3D(Basis(Vector3.UP, giro), global_position)
@@ -2205,11 +2562,43 @@ var levantando_moto = null # {moto, t0, dir, giro}
 const LEVANTAR_AGARRE := 0.35 # s agachándose y agarrándola antes de empezar a subirla
 
 
+func _al_alcance_levantar(m: Moto) -> bool:
+	if not m.se_puede_levantar() or not m.de_lado(global_position):
+		return false
+	var asiento := m.cuerpo_cf() * ModeloMoto.ASIENTO
+	return Rbx.flat(asiento - global_position).length() <= 3.5 and absf(asiento.y - global_position.y) < 3.4
+
+
+func _cancelar_levantar_moto() -> void:
+	if levantando_moto == null:
+		return
+	var m: Moto = levantando_moto.moto
+	if is_instance_valid(m):
+		m.cancelar_levantar()
+	levantando_moto = null
+	L.levanta = null
+
+
 func levantar_moto(m: Moto) -> void:
+	if not en_suelo or not _al_alcance_levantar(m):
+		return
+	if L.sprinting or ahora() < _carrera_hasta:
+		return
 	if health <= 0 or colgado != null or vaulting != null or L.knocked or arsenal.recogiendo != null:
 		return
 	if stance == 2 or prone_p > 0.01:
 		notify("Levántate primero")
+		return
+	var hacia_contacto := Rbx.flat(m.cuerpo_cf() * ModeloMoto.ASIENTO - global_position)
+	var giro := atan2(-hacia_contacto.x, -hacia_contacto.z)
+	var puno_alto := "R" if m.puno("R").origin.y > m.puno("L").origin.y else "L"
+	var asiento := m.cuerpo_cf() * (ModeloMoto.ASIENTO + Vector3(0, 0.1, 0.55))
+	var a_mano := m.puno(puno_alto).origin
+	if not raycast(global_position, (asiento + a_mano) * 0.5 - global_position, m.exclusion_levantar()).is_empty():
+		return
+	var derecha := Basis(Vector3.UP, giro).x
+	if not m.empezar_a_levantar():
+		notify("Hace falta espacio firme para levantar la moto")
 		return
 	if stance == 1:
 		set_stance(0)
@@ -2217,50 +2606,35 @@ func levantar_moto(m: Moto) -> void:
 	if arsenal.armado() or arsenal.switching != null:
 		arsenal.guardar_ya() # hacen falta las dos manos
 	arsenal.end_rest()
-	var dir := m.lado_arriba()
-	if dir.length() < 0.1:
-		dir = -m.derecha()
-	# (2026-10-28) desde el lado en que está el jugador (antes siempre por el mismo lado: el del asiento)
-	var hacia_mi := Rbx.flat(global_position - m.global_position)
-	if hacia_mi.length() > 0.3 and hacia_mi.dot(dir) < 0.0:
-		dir = -dir
-	m.empezar_a_levantar()
-	levantando_moto = {"moto": m, "t0": reloj, "dir": dir, "giro": atan2(dir.x, dir.z)}
+	_vel_inercia = Vector3.ZERO
+	levantando_moto = {"moto": m, "t0": reloj, "giro": giro, "desde": rotation.y,
+		"puno": puno_alto, "puno_derecha": (a_mano - asiento).dot(derecha) > 0.0}
 	notify("Levantando la moto…")
 
 
-func _paso_levantar(dt: float) -> void:
+func _paso_levantar() -> void:
 	var lm: Dictionary = levantando_moto
 	var m: Moto = lm.moto
 	move_direction = Vector3.ZERO
-	if not is_instance_valid(m) or health <= 0:
-		levantando_moto = null
-		L.levanta = null
+	if not is_instance_valid(m) or health <= 0 or not en_suelo:
+		_cancelar_levantar_moto()
 		return
 	var t := reloj - float(lm.t0)
 	var total := LEVANTAR_AGARRE + Moto.LEVANTAR_DUR
 	var k := clampf(t / total, 0.0, 1.0)
-	m.lev_k = clampf((t - LEVANTAR_AGARRE) / Moto.LEVANTAR_DUR, 0.0, 1.0)
-	# junto al asiento, por el lado hacia el que apunta la moto tumbada; se acerca mientras sube
-	var dir: Vector3 = lm.dir
-	var sitio := m.global_position + dir * lerpf(3.3, 2.4, Rbx.smooth(m.lev_k)) + m.adelante() * -0.2
-	var p := global_position
-	var obj := Vector3(sitio.x, p.y, sitio.z)
-	global_position = p.lerp(obj, 1.0 - exp(-8.0 * dt))
-	# manos: una en el puño de arriba del manillar, la otra en la parte de atrás del asiento
-	var puno_alto: Vector3 = m.puno("L").origin
-	if m.puno("R").origin.y > puno_alto.y:
-		puno_alto = m.puno("R").origin
+	m.actualizar_levantamiento(clampf((t - LEVANTAR_AGARRE) / Moto.LEVANTAR_DUR, 0.0, 1.0))
+	# Las manos conservan la asignación durante todo el levantamiento.
+	var puno_alto: Vector3 = m.puno(lm.puno).origin
 	var asiento: Vector3 = m.cuerpo_cf() * (ModeloMoto.ASIENTO + Vector3(0, 0.1, 0.55))
-	var der := Basis(Vector3.UP, float(lm.giro)).x
-	var mano_r := puno_alto if puno_alto.dot(der) > asiento.dot(der) else asiento
-	var mano_l := asiento if mano_r == puno_alto else puno_alto
+	var mano_r := puno_alto if lm.puno_derecha else asiento
+	var mano_l := asiento if lm.puno_derecha else puno_alto
 	L.levanta = {"k": k, "L": mano_l, "R": mano_r}
 	if k >= 1.0:
 		levantando_moto = null
 		L.levanta = null
 		if m.caida:
 			m.levantar()
+		Efectos.sonido(self, "BikeStand", m.global_position, 0.58)
 		notify("Moto levantada · [F] para subir")
 
 
@@ -2287,9 +2661,7 @@ func ragdoll_iniciar(vel: Vector3, op := {}) -> void:
 	if vaulting != null:
 		vaulting = null
 		L.vault = null
-	if levantando_moto != null:
-		levantando_moto = null
-		L.levanta = null
+	_cancelar_levantar_moto()
 	_subir_a = null
 	arsenal.ir_a_recoger = null
 	arsenal.recogiendo = null
@@ -2351,7 +2723,11 @@ func _ragdoll_impacto(vel: float) -> void:
 	var mult := 1.5 if arriba < -0.25 else (1.15 if arriba < 0.45 else 1.0)
 	var dmg := danio_caida(vel) * mult
 	if dmg > 0.5:
-		recibir_danio(dmg, ragdoll.pelvis() - Vector3(0, 2.5, 0))
+		var pieza := "Head" if arriba < -0.25 else ("LeftFoot" if arriba > 0.55 else "UpperTorso")
+		var punto: Vector3 = (rig.P[pieza] as Node3D).global_position
+		recibir_danio(dmg, punto - Vector3.UP, pieza, punto)
+		if health <= 0.0 and vel >= float(C.FALL.LethalSpeed) * 1.65 and is_instance_valid(ragdoll):
+			ragdoll.separar(pieza, Vector3.UP)
 	if health <= 0.0:
 		return
 	var sev := clampf(dmg / 70.0, 0.0, 1.0)
@@ -2383,7 +2759,7 @@ func _aterrizaje_fuerte(vel: float) -> void:
 	if vel <= float(F.SafeSpeed) or health <= 0.0:
 		return
 	var dmg := danio_caida(vel)
-	recibir_danio(dmg, global_position + Vector3(0, -3, 0))
+	recibir_danio(dmg, global_position + Vector3(0, -3, 0), "LeftFoot")
 	if health > 0.0 and vel >= float(F.KnockSpeed) and ragdoll == null:
 		var sev := clampf(dmg / 70.0, 0.0, 1.0)
 		ragdoll_iniciar(Rbx.flat(vel_real) * 0.3 + Vector3(0, -2, 0), {"comportamiento": "impacto", "gravedad": sev,
@@ -2466,7 +2842,7 @@ func _ragdoll_levantarse() -> void:
 	velocity = Vector3.ZERO
 	vel_real = Vector3.ZERO
 	collision_layer = 1
-	collision_mask = 1 | 4
+	collision_mask = 1 | 4 | Ragdoll.CAPA
 	L.knocked = false
 	stance = 0
 	prone_p = 0.0

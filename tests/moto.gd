@@ -6,6 +6,7 @@ extends Node
 var j: Jugador
 var t := 0.0
 var modo := "conducir"
+var montar_corriendo := OS.get_cmdline_user_args().has("--montar-corriendo")
 var cam: Camera3D
 var hecho := {}
 var M := 1.0 / 0.31
@@ -114,6 +115,9 @@ func _inicio() -> void:
 			moto = _moto("Moto_0")
 			j.teletransportar(_al_lado(-1.0), 0.0)
 			fin = {"conducir": 11.0, "derrape": 9.0, "bajar": 11.0, "golpear": 9.0, "disparar": 9.0, "lento": 8.0}[modo]
+			if modo == "bajar":
+				j.teletransportar(_al_lado(-1.0, 4.7 if montar_corriendo else 2.6),
+					moto.rumbo - PI / 2.0 if montar_corriendo else 0.0)
 			if modo in ["golpear", "disparar"]:
 				# un muñeco junto al camino (a la derecha), algo más adelante
 				# (en el espacio de la moto: x a la derecha, -z delante)
@@ -145,7 +149,7 @@ func _inicio() -> void:
 		"levantar":
 			moto = _moto("Moto_1")
 			moto.caer(1.0)
-			var lado_x := 5.0 if OS.get_cmdline_user_args().has("--otro_lado") else -5.0
+			var lado_x := 1.15 if OS.get_cmdline_user_args().has("--otro_lado") else -2.6
 			j.teletransportar(moto.global_position + Vector3(lado_x, 0, 0.5), 0.0)
 			fin = 5.0
 		"levantar_hueco":
@@ -165,7 +169,9 @@ func _inicio() -> void:
 			# atropellar a un zombi de verdad (el de Juan): se usa su contrato de objetivo
 			moto = _moto("Moto_1")
 			j.teletransportar(_al_lado(-1.0), 0.0)
-			zom = get_parent().get_node("Zombis").crear_zombi(moto.global_position + Vector3(0.5, 0, -40.0), 0.0)
+			zom = get_parent().get_node("Zombis").crear_zombi(moto.global_position + Vector3(0.5, 0, -40.0), 0.0, false)
+			# Fijar el blanco para probar contacto físico sin que el ruido lo saque de la trayectoria.
+			zom.set_physics_process(false)
 			fin = 6.0
 		"atropello":
 			moto = _moto("Moto_1")
@@ -431,7 +437,17 @@ func _process(dt: float) -> void:
 	if not moto.caida:
 		incl_max = maxf(incl_max, absf(rad_to_deg(moto.inclinacion)))
 	# subir a la moto
+	if modo == "bajar" and montar_corriendo:
+		if _una("f_lejos", t > 0.13):
+			_key(KEY_F, true)
+		if _una("f_lejos_soltar", t > 0.18):
+			_key(KEY_F, false)
+		if _una("comprobar_lejos", t > 0.29):
+			notas.fuera_alcance = j.moto == null and Rbx.flat(j.vel_real).length() < 0.1
+		_key(KEY_SHIFT, t > 0.33 and t < 0.85)
 	if not modo in ["vitrina", "levantar", "exportar_pie"] and _una("subir", t > 0.6):
+		if modo == "bajar" and montar_corriendo:
+			notas.corria = j.L.sprinting
 		_key(KEY_F, true)
 	if _una("soltarF", t > 0.7):
 		_key(KEY_F, false)
@@ -465,9 +481,9 @@ func _process(dt: float) -> void:
 				notas.v_contra = maxf(float(notas.get("v_contra", 0.0)), absf(moto.velocidad()))
 			notas.z_min = minf(float(notas.get("z_min", 1e9)), moto.global_position.z)
 		"levantar":
-			if _una("F_lev", t > 1.0):
+			if moto.se_puede_levantar() and _una("F_lev", t > 1.0):
 				_key(KEY_F, true)
-			if _una("F_lev2", t > 1.1):
+			if hecho.has("F_lev") and _una("F_lev2", t > 1.1):
 				_key(KEY_F, false)
 			if t > 1.6 and t < 2.0:
 				notas.anim = j.L.get("levanta") != null
@@ -623,25 +639,28 @@ func _process(dt: float) -> void:
 				_key(KEY_A, false)
 				_key(KEY_D, false)
 		"bajar":
-			_key(KEY_W, t > 1.2 and t < 3.0 or t > 6.0 and t < 7.6)
-			_key(KEY_S, t > 3.0 and t < 4.6)
-			if _una("bajar1", t > 4.8):
+			_key(KEY_W, (montar_corriendo and t > 0.33 and t < 0.85) or (t > 7.4 and t < 9.2))
+			if _una("montaje_inicial", t > 2.8):
+				notas.montado = j.moto == moto and (not montar_corriendo or j._moto_montaje_rapido)
+			if _una("bajar1", t > 3.4):
 				_key(KEY_F, true)
-			if _una("bajar1b", t > 4.9):
+			if _una("bajar1b", t > 3.5):
 				_key(KEY_F, false)
-				_log("bajado parado: piloto=%s pos_j=%s" % [str(j.moto != null), str(j.global_position)])
-				notas.bajado = j.moto == null
-			if _una("subir2", t > 5.5):
+				notas.bajando = j.moto != null and j._moto_bajar_t >= 0.0
+			if _una("bajar1fin", t > 4.3):
+				notas.bajado = notas.get("bajando", false) and j.moto == null
+			if _una("subir2", t > 4.7):
 				_key(KEY_F, true)
-			if _una("subir2b", t > 5.6):
+			if _una("subir2b", t > 4.8):
 				_key(KEY_F, false)
+			if _una("subir2fin", t > 7.3):
 				notas.resubido = j.moto != null
-			if _una("bajar2", t > 7.8):
+			if _una("bajar2", t > 9.0):
+				notas.vel_salto = absf(moto.velocidad()) > 0.8
 				_key(KEY_F, true)
-			if _una("bajar2b", t > 7.9):
+			if _una("bajar2b", t > 9.05):
 				_key(KEY_F, false)
-				_log("saltado en marcha: estado=%s vel=%s" % [j.estado, str(j.vel_real)])
-				notas.saltado = j.moto == null and (j.estado == "Freefall" or j.ragdoll != null)
+				notas.saltado = notas.get("vel_salto", false) and j.moto == null and (j.estado == "Freefall" or j.ragdoll != null)
 		"disparar":
 			if _una("pistola", t > 1.0):
 				j.arsenal.select_slot(0)
@@ -921,7 +940,7 @@ func _veredicto() -> void:
 		"derrape":
 			if moto.caida or moto.piloto == null: fallos.append("se cae al derrapar")
 		"bajar":
-			for k in ["bajado", "resubido", "saltado"]:
+			for k in ["montado", "bajado", "resubido", "saltado"] + (["corria", "fuera_alcance"] if montar_corriendo else []):
 				if not notas.get(k, false): fallos.append("falla: " + k)
 	if not modo in ["vitrina", "levantar", "levantar_hueco"] and not monta:
 		fallos.append("no se sube")

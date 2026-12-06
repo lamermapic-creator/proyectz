@@ -14,7 +14,8 @@ extends Node3D
 ##   impacto      golpe contra el suelo: un instante sin fuerza y luego aturdido se retuerce (más débil
 ##                cuanto peor fue el golpe).
 ##   retorcerse   en el suelo con dolor: se sujeta la herida, encoge las piernas, levanta la cabeza.
-##   morir        se agarra la herida, le fallan las rodillas, cae, se retuerce cada vez más débil y
+##   morir        por bala: pierde tono desde la pose actual y cae por gravedad/impacto. Otros golpes:
+##                se agarra la herida, le fallan las rodillas, cae, se retuerce cada vez más débil y
 ##                queda inerte (con algún espasmo).
 ##   inerte       sin fuerza.
 ##
@@ -106,6 +107,22 @@ var _vel0 := Vector3.ZERO
 var _giro0 := Vector3.ZERO
 var _impulso := Vector3.ZERO
 var _pieza_golpe := "UpperTorso"
+var _balistica := false
+var _muerte_bala := false
+var _punto_bala := Vector3.ZERO # local a la pieza: sigue siendo válido al arrancar la física
+var _balas_pendientes: Array[Dictionary] = []
+var _pose_muerte := {}
+var _reaccion_balas := ImpactoBalistico.new()
+var _angulos_bala := {}
+var _base_reaccion := {}
+var _azar_muerte := RandomNumberGenerator.new()
+var _perfil_muerte := {}
+var _nervios: Array[Dictionary] = []
+var _nervios_activos: Array[Dictionary] = []
+var _nervios_emitidos := 0
+var _fin_nervios := 0.0
+var _semilla_muerte := -1
+
 var _v_prev := Vector3.ZERO
 var _golpe_t := -9.0
 var _caida_max := 0.0
@@ -126,7 +143,8 @@ var _final_raiz := Transform3D.IDENTITY
 
 
 ## crea el ragdoll del rig "r" de "d". vel = velocidad del cuerpo. opciones: comportamiento, vivo, duracion,
-## impulso (cambio de velocidad en la pieza golpeada), pieza, giro (velocidad angular), gravedad
+## impulso (Δv para golpes; cantidad de movimiento con balistica=true), pieza, punto_local,
+## giro (velocidad angular), gravedad
 static func iniciar(d: Node3D, r: RigPersonaje, vel: Vector3, opciones := {}) -> Ragdoll:
 	var rd := Ragdoll.new()
 	rd.name = "Ragdoll"
@@ -140,9 +158,22 @@ static func iniciar(d: Node3D, r: RigPersonaje, vel: Vector3, opciones := {}) ->
 	rd._giro0 = opciones.get("giro", Vector3.ZERO)
 	rd._impulso = opciones.get("impulso", Vector3.ZERO)
 	rd._pieza_golpe = opciones.get("pieza", "UpperTorso")
+	rd._balistica = opciones.get("balistica", false)
+	rd._muerte_bala = rd._balistica and rd.comportamiento == "morir"
+	rd._punto_bala = opciones.get("punto_local", Vector3.ZERO)
+	if rd._balistica and opciones.has("reaccion_bala"):
+		rd._reaccion_balas = (opciones.reaccion_bala as ImpactoBalistico).copiar()
+		# La pose animada ya incluye este desplazamiento de golpes anteriores.
+		var iniciales := rd._reaccion_balas.avanzar(0.0)
+		for mn in iniciales:
+			var a: Vector3 = iniciales[mn]
+			rd._base_reaccion[mn] = Rbx.angb(a.x, a.y, a.z)
 	rd._semilla = randf() * 100.0
+	rd._semilla_muerte = int(opciones.get("semilla_muerte", -1))
 	d.add_child(rd)
 	rd._construir()
+	if rd.comportamiento == "morir":
+		rd._preparar_muerte()
 	activos.append(rd)
 	_limitar_activos()
 	return rd
@@ -187,6 +218,8 @@ func _construir() -> void:
 	for mn in guardado:
 		(rig.M[mn] as RigPersonaje.Motor).transform = guardado[mn]
 	rig.aplicar()
+	for mn in guardado:
+		_pose_muerte[mn] = (guardado[mn] as Transform3D).basis
 	# el rig va suelto mientras dure el ragdoll (lo coloca este nodo)
 	_rig_top0 = rig.top_level
 	_rig_local0 = rig.transform
@@ -299,7 +332,6 @@ func _crear_union_6dof(mn: String, def: Array, t_pa: Transform3D, centro: Dictio
 	_jl[mn] = t_pa.basis.orthonormalized().inverse() * base
 	_rc[mn] = t_pa.basis.orthonormalized().inverse() * (centro[m.part1] as Transform3D).basis.orthonormalized()
 	var g := Generic6DOFJoint3D.new()
-	var ejes := ["x", "y", "z"]
 	for i in 3:
 		var l: float = lim[i]
 		_set_eje(g, i, "lim", l)
@@ -335,7 +367,7 @@ func _musculo_6dof(mn: String, obj: Basis, k: float, c: float) -> void:
 	var e := delta.get_euler(CONV_ORDEN) * CONV_SIGNO
 	# (solo se tocan los parámetros si han cambiado algo: cambiarlos cuesta)
 	var prev: Array = _ultimo_musculo.get(mn, [])
-	if not prev.is_empty() and absf(prev[0] - k) < 0.04 * k and (prev[1] as Vector3).distance_to(e) < 0.012:
+	if not prev.is_empty() and absf(prev[0] - k) <= maxf(0.0001, 0.04 * k) and (prev[1] as Vector3).distance_to(e) < 0.012:
 		return
 	_ultimo_musculo[mn] = [k, e]
 	var K := Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS
@@ -387,11 +419,17 @@ func _arrancar() -> void:
 		var b: RigidBody3D = cuerpos[n]
 		b.global_transform = _pose_real[n]
 		b.collision_layer = CAPA
+		if dueno.is_in_group("objetivos"):
+			b.collision_layer |= 2 # las balas también alcanzan un cadáver extendido fuera de su caja de pie
+			b.set_meta("objetivo", dueno)
+			b.set_meta("pieza", n)
 		b.collision_mask = MASCARA
 		b.freeze = false
 		b.linear_velocity = _vel0 + _giro0.cross((_pose_real[n] as Transform3D).origin - c_torso)
 		b.angular_velocity = _giro0
-	if _impulso.length() > 0.01:
+	if _balistica:
+		_aplicar_bala(_pieza_golpe, _impulso, _punto_bala)
+	elif _impulso.length() > 0.01:
 		var bp: RigidBody3D = cuerpos.get(_pieza_golpe, cuerpos.UpperTorso)
 		bp.apply_central_impulse(_impulso * bp.mass)
 		var bt: RigidBody3D = cuerpos.UpperTorso
@@ -403,6 +441,9 @@ func _arrancar() -> void:
 			bt.apply_torque_impulse(eje * minf(plano.length(), 60.0) * _inercia.UpperTorso * 0.9)
 		var lp := bt.global_transform.affine_inverse() * bp.global_position
 		lado_herida = 1.0 if lp.x >= 0.0 else -1.0
+	for bala in _balas_pendientes:
+		_aplicar_bala(bala.pieza, bala.impulso, bala.punto)
+	_balas_pendientes.clear()
 	_v_prev = _vel_centro()
 	_fase = 1
 
@@ -460,6 +501,39 @@ func golpe(pieza: String, impulso: Vector3) -> void:
 	_quieto_t = 0.0
 
 
+## Impacto balístico: cantidad de movimiento localizada, sin patada global ni par prefijado.
+func disparo(pieza: String, impulso: Vector3, punto: Vector3) -> void:
+	if cuerpos.is_empty() or _mezcla >= 0.0:
+		return
+	if not cuerpos.has(pieza):
+		pieza = "UpperTorso"
+	if vivo:
+		_pieza_golpe = pieza
+	if vivo or (_muerte_bala and _t_comp < 0.45):
+		_reaccion_balas.registrar(rig, pieza, impulso, punto)
+	var b: RigidBody3D = cuerpos[pieza]
+	var t: Transform3D = _pose_real[pieza] if _fase == 0 else b.global_transform
+	var medio: Vector3 = (rig.P[pieza] as Node3D).get_meta("size") * 0.5
+	var local := (t.affine_inverse() * punto).clamp(-medio, medio)
+	if _fase == 0:
+		# Escopeta: todos los perdigones del mismo fotograma llegan antes del primer paso de física.
+		_balas_pendientes.append({"pieza": pieza, "impulso": impulso, "punto": local})
+		return
+	_aplicar_bala(pieza, impulso, local)
+
+
+func _aplicar_bala(pieza: String, impulso: Vector3, local: Vector3) -> void:
+	var b: RigidBody3D = cuerpos.get(pieza, cuerpos.UpperTorso)
+	if _congelado:
+		_descongelar()
+	b.sleeping = false
+	var medio: Vector3 = (rig.P.get(pieza, rig.P.UpperTorso) as Node3D).get_meta("size") * 0.5
+	var brazo := b.global_basis * local.clamp(-medio, medio)
+	# Se acota el cambio local por estabilidad, especialmente en manos y pies muy ligeros.
+	b.apply_impulse(impulso.limit_length(b.mass * 6.0), brazo)
+	_quieto_t = 0.0
+
+
 ## no chocar con "obj" durante "seg" segundos (el piloto que sale despedido no se engancha en su moto)
 func ignorar(obj: PhysicsBody3D, seg: float) -> void:
 	if obj == null or not is_instance_valid(obj):
@@ -469,11 +543,77 @@ func ignorar(obj: PhysicsBody3D, seg: float) -> void:
 	_ignorados.append([obj, seg])
 
 
-func morir() -> void:
+func morir(por_disparo := false) -> void:
+	_preparar_muerte()
+	if por_disparo:
+		_muerte_bala = true
+		if _fase > 0:
+			# Muerte en el suelo: conservar la pose actual, no reproducir una caída de pie.
+			for mn in ART:
+				var m: RigPersonaje.Motor = rig.M[mn]
+				_pose_muerte[mn] = (cuerpos[m.part0] as RigidBody3D).global_basis.inverse() * (cuerpos[m.part1] as RigidBody3D).global_basis
 	vivo = false
 	duracion = -1.0
 	if comportamiento != "morir":
 		cambiar("morir", 1.2 if comportamiento in ["retorcerse", "impacto"] else 0.0)
+
+
+var _separadas := {}
+
+
+## Suelta la rama completa del rig: los cuerpos y las uniones internas siguen simulándose.
+func separar(pieza: String, direccion: Vector3) -> void:
+	if vivo or _mezcla >= 0.0:
+		return
+	# La pelvis es la raíz del rig. Se separa del pecho por la cintura.
+	var rama := "UpperTorso" if pieza == "LowerTorso" else pieza
+	for mn in ART:
+		var motor: RigPersonaje.Motor = rig.M[mn]
+		if motor.part1 != rama or _separadas.has(mn):
+			continue
+		var union := get_node_or_null("J_" + mn) as Joint3D
+		if union == null:
+			return
+		_separadas[mn] = true
+		_desprender.call_deferred(union, motor, direccion.normalized())
+		return
+
+
+func _desprender(union: Joint3D, motor: RigPersonaje.Motor, direccion: Vector3) -> void:
+	if _mezcla >= 0.0 or cuerpos.is_empty():
+		return
+	_uniones.erase(union)
+	remove_child(union)
+	union.queue_free()
+	var padre: RigidBody3D = cuerpos[motor.part0]
+	var miembro: RigidBody3D = cuerpos[motor.part1]
+	miembro.remove_collision_exception_with(padre)
+	if _congelado:
+		_descongelar()
+	var parte: Node3D = rig.P[motor.part1]
+	var base: Node3D = rig.P[motor.part0]
+	var punto := (parte.global_transform * motor.c1).origin
+	var hacia_base := (base.global_position - parte.global_position).normalized()
+	var tam: Vector3 = parte.get_meta("size")
+	var ancho := minf(tam.x, tam.z) * 0.85
+	Efectos.sonido(self, "Sever", punto, 0.88)
+	Efectos.herida(parte, punto, hacia_base, ancho, false, true)
+	Efectos.herida(base, punto, -hacia_base, ancho, false, true)
+	Efectos.blood_at(self, punto, (direccion - hacia_base + Vector3.UP * 0.5).normalized(), 2.8, 2.0)
+	Efectos.blood_at(self, punto, hacia_base, 1.65, 1.5)
+	var impulso := (direccion * 2.8 - hacia_base * 1.7 + Vector3.UP * 0.65) * miembro.mass
+	# La primera fase coloca y suelta los cuerpos. Da el impulso una vez arrancada.
+	if _fase == 0:
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+	if is_instance_valid(miembro) and not miembro.is_queued_for_deletion():
+		miembro.apply_impulse(impulso, punto - miembro.global_position)
+		for i in 3:
+			await get_tree().create_timer(0.14 + i * 0.07, false, true).timeout
+			if not is_instance_valid(parte) or not is_instance_valid(base) or _mezcla >= 0.0:
+				return
+			var salida := (base.global_position - parte.global_position).normalized()
+			Efectos.blood_at(self, (base.global_transform * motor.c0).origin, -salida, 1.15 - i * 0.25, 1.4)
 
 
 ## ---------------------------------------------------------------- simulación
@@ -527,20 +667,26 @@ func _physics_process(dt: float) -> void:
 	if vivo and not _avisado and duracion >= 0.0 and _t > duracion and _dist_suelo < 2.5 and v.length() < 7.0 \
 			and comportamiento in ["caer", "impacto", "retorcerse"]:
 		cambiar("prepararse")
+	_actualizar_nervios()
+	_angulos_bala = _reaccion_balas.avanzar(dt)
 	var res: Array = _comportamiento(_t_comp)
 	var pose: Dictionary = res[0]
 	var fuerzas: Dictionary = res[1]
 	# vivo y consciente: los músculos nunca se sueltan del todo (salvo el instante del golpe contra el suelo)
-	var con_tono := vivo and comportamiento != "inerte" and not (comportamiento == "impacto" and _t_comp < 0.12)
+	var con_tono := vivo and comportamiento != "inerte" and not ((_muerte_bala or not _perfil_muerte.is_empty()) and comportamiento == "morir") and not (comportamiento == "impacto" and _t_comp < 0.12)
 	var err_suma := 0.0
 	var err_peso := 0.0
 	for mn in ART:
+		if _separadas.has(mn):
+			continue
 		var def: Array = ART[mn]
-		var f_g: float = float(fuerzas.get(def[4], 0.1))
+		var f_g: float = float(fuerzas.get(mn, fuerzas.get(def[4], 0.1)))
 		if con_tono:
 			f_g = maxf(f_g, float(TONO[def[4]]))
 		var s: float = maxf(f_g * float(def[3]) * fuerza_mult, 0.0)
-		if s <= 0.001 and not MUSCULOS_JOLT:
+		if s <= 0.001:
+			if MUSCULOS_JOLT:
+				_musculo_6dof(mn, Basis.IDENTITY, 0.0, 0.0)
 			continue
 		var m: RigPersonaje.Motor = rig.M[mn]
 		var pa: RigidBody3D = cuerpos[m.part0]
@@ -572,7 +718,7 @@ func _physics_process(dt: float) -> void:
 		pa.apply_torque(-tq)
 	error_medio = err_suma / maxf(err_peso, 1e-3)
 	# espasmos (muriendo)
-	if comportamiento in ["morir", "retorcerse"] and _t_comp > 0.8 and _t_comp < (6.0 if comportamiento == "morir" else 99.0) \
+	if _perfil_muerte.is_empty() and not _muerte_bala and comportamiento in ["morir", "retorcerse"] and _t_comp > 0.8 and _t_comp < (6.0 if comportamiento == "morir" else 99.0) \
 			and randf() < (0.07 if comportamiento == "morir" else 0.025) * dt * 60.0:
 		var piezas := ["UpperTorso", "Head", "LeftUpperLeg", "RightUpperLeg", "LeftUpperArm", "RightUpperArm"]
 		var bp: RigidBody3D = cuerpos[piezas[randi() % piezas.size()]]
@@ -589,7 +735,7 @@ func _physics_process(dt: float) -> void:
 		_avisado = true
 		recuperado.emit()
 	# cadáver quieto: se congela (no gasta física)
-	if not vivo and _t > 6.0 and _quieto_t > 2.0:
+	if not vivo and _t > 6.0 and _quieto_t > 2.0 and (_perfil_muerte.is_empty() or _t_comp > _fin_nervios):
 		_congelar()
 
 
@@ -875,8 +1021,154 @@ func _b_prepararse(t: float) -> Array:
 	}, {"core": 0.7 + 0.3 * k, "neck": 1.0, "arm": 0.9, "leg": 0.7}]
 
 
-## muerte: se agarra la herida, las rodillas ceden, cae protegiéndose, se retuerce y se apaga
+## Cinco zonas, ocho direcciones y tres secuencias de pérdida de apoyo.
+## Las curvas se evalúan por articulación y se mezclan con los impulsos físicos.
+const VARIANTES_MUERTE := 5 * 8 * 3
+const TIEMPOS_MUERTE := [
+	Vector3(0.08, 0.24, 0.49), # desplome rápido
+	Vector3(0.14, 0.39, 0.72), # paso fallido antes de caer
+	Vector3(0.20, 0.53, 0.90), # torsión y caída tardía
+]
+var _variante_muerte := 0
+
+
+static func variante_muerte(pieza: String, direccion_local: Vector3, secuencia: int) -> int:
+	var zona := 1
+	if pieza == "Head":
+		zona = 0
+	elif pieza == "LowerTorso":
+		zona = 2
+	elif "Arm" in pieza or "Hand" in pieza:
+		zona = 3
+	elif "Leg" in pieza or "Foot" in pieza:
+		zona = 4
+	var sector := posmod(roundi(atan2(direccion_local.x, -direccion_local.z) / (PI / 4.0)), 8)
+	return (zona * 8 + sector) * 3 + posmod(secuencia, 3)
+
+
+func _animar_perfil_muerte(pose: Dictionary, fuerzas: Dictionary, t: float) -> void:
+	var estilo := _variante_muerte % 3
+	var sector := floori(_variante_muerte / 3.0) % 8
+	var zona := floori(_variante_muerte / 24.0)
+	var timings: Vector3 = TIEMPOS_MUERTE[estilo]
+	var pulso := smoothstep(0.0, timings.x, t) * (1.0 - smoothstep(timings.y, timings.z, t))
+	var respuesta := smoothstep(timings.x, timings.y, t) * (1.0 - smoothstep(timings.y, timings.z, t))
+	var impulso := Vector2(sin(sector * PI * 0.25), cos(sector * PI * 0.25))
+	var lado := "Left" if impulso.x < -0.05 or (absf(impulso.x) < 0.05 and "Left" in _pieza_golpe) else "Right"
+	var otra := "Right" if lado == "Left" else "Left"
+	var ajustes := {
+		"Waist": Vector3(-impulso.y * (0.24 if zona == 1 else 0.13), impulso.x * 0.18, -impulso.x * 0.20) * pulso,
+		"Neck": Vector3(-impulso.y * (0.43 if zona == 0 else 0.11), impulso.x * 0.27, -impulso.x * 0.22) * pulso,
+		lado + "Shoulder": Vector3((0.36 if zona == 3 else 0.17) * respuesta, 0.0, impulso.x * pulso * 0.16),
+		otra + "Elbow": Vector3(0.23 * respuesta, 0.0, 0.0),
+		lado + "Hip": Vector3((0.26 if zona in [2, 4] else 0.14) * respuesta, 0.0, -impulso.x * 0.10 * pulso),
+		lado + "Knee": Vector3((-0.34 if zona in [2, 4] else -0.18) * respuesta, 0.0, 0.0),
+	}
+	for mn in ajustes:
+		var a: Vector3 = ajustes[mn]
+		pose[mn] = (pose.get(mn, Basis.IDENTITY) as Basis) * Rbx.angb(a.x, a.y, a.z)
+	if zona == 4 and t < timings.z:
+		fuerzas[lado + "Knee"] = float(fuerzas.get(lado + "Knee", 0.0)) * (1.0 - pulso * 0.6)
+
+
+## Perfil físico continuo: misma bala y postura pueden producir caídas diferentes.
+## Una semilla explícita permite reproducir errores/pruebas; en juego se toma una nueva por muerte.
+func _preparar_muerte(semilla := -1) -> void:
+	if not _perfil_muerte.is_empty() and semilla < 0:
+		return # otro disparo no reinicia la caída ni el reloj de los espasmos
+	_semilla_muerte = semilla if semilla >= 0 else (_semilla_muerte if _semilla_muerte >= 0 else int(randi()))
+	_azar_muerte.seed = _semilla_muerte
+	_variante_muerte = variante_muerte(_pieza_golpe, rig.global_basis.inverse() * _impulso, posmod(_semilla_muerte, 3))
+	var lado := -1.0 if _azar_muerte.randf() < 0.5 else 1.0
+	var antes := _azar_muerte.randf_range(0.24, 0.40)
+	var despues := antes + _azar_muerte.randf_range(0.18, 0.36)
+	_perfil_muerte = {
+		"torso": Vector3(_azar_muerte.randf_range(-0.90, 0.90), _azar_muerte.randf_range(-0.32, 0.32), lado * _azar_muerte.randf_range(0.35, 0.85)),
+		"LeftHip": Vector3(_azar_muerte.randf_range(-0.40, 0.50), 0, _azar_muerte.randf_range(-0.15, 0.15)),
+		"RightHip": Vector3(_azar_muerte.randf_range(-0.40, 0.50), 0, _azar_muerte.randf_range(-0.15, 0.15)),
+		"LeftShoulder": Vector3(_azar_muerte.randf_range(-0.22, 0.45), 0, _azar_muerte.randf_range(-0.4, 0.25)),
+		"RightShoulder": Vector3(_azar_muerte.randf_range(-0.22, 0.45), 0, _azar_muerte.randf_range(-0.25, 0.4)),
+		"LeftElbow": Vector3(_azar_muerte.randf_range(0, 0.45), 0, 0),
+		"RightElbow": Vector3(_azar_muerte.randf_range(0, 0.45), 0, 0),
+		"izquierda": antes if lado < 0.0 else despues,
+		"derecha": despues if lado < 0.0 else antes,
+	}
+	_nervios.clear()
+	_nervios_activos.clear()
+	_nervios_emitidos = 0
+	var tiempo := _azar_muerte.randf_range(0.85, 1.2)
+	var articulaciones := ["LeftKnee", "RightKnee", "LeftElbow", "RightElbow", "LeftAnkle", "RightAnkle", "Neck"]
+	for i in _azar_muerte.randi_range(4, 7):
+		var mn: String = articulaciones[_azar_muerte.randi_range(0, articulaciones.size() - 1)]
+		var amplitud := _azar_muerte.randf_range(0.18, 0.48) * (1.0 if _azar_muerte.randf() < 0.5 else -1.0)
+		if "Knee" in mn: amplitud = -absf(amplitud)
+		if "Elbow" in mn: amplitud = absf(amplitud)
+		_nervios.append({"t": tiempo, "dur": _azar_muerte.randf_range(0.14, 0.28), "mn": mn, "angulo": amplitud})
+		tiempo += _azar_muerte.randf_range(0.38, 0.70)
+	_fin_nervios = tiempo + 0.3
+
+
+func _actualizar_nervios() -> void:
+	if comportamiento != "morir" or _perfil_muerte.is_empty():
+		return
+	while not _nervios.is_empty() and float(_nervios[0].t) <= _t_comp:
+		var evento: Dictionary = _nervios.pop_front()
+		var m: RigPersonaje.Motor = rig.M[evento.mn]
+		# Contracción desde la postura que tiene el cuerpo en el suelo, no desde la postura de pie.
+		evento["base"] = (cuerpos[m.part0] as RigidBody3D).global_basis.inverse() * (cuerpos[m.part1] as RigidBody3D).global_basis
+		_nervios_activos.append(evento)
+		_nervios_emitidos += 1
+	_nervios_activos = _nervios_activos.filter(func(e): return _t_comp < float(e.t) + float(e.dur))
+
+
+func _b_muerte_variada(t: float) -> Array:
+	var pose := _pose_muerte.duplicate()
+	var fuerzas := {"core": 0.0, "neck": 0.0, "arm": 0.0, "leg": 0.0}
+	var cabeza := _pieza_golpe == "Head"
+	var k := 1.0 - smoothstep(0.10 if cabeza else 0.20, 0.48 if cabeza else 0.80, t)
+	fuerzas.core = 0.60 * k
+	fuerzas.neck = 0.35 * k
+	fuerzas.arm = 0.35 * k
+	# Cada cadena de pierna pierde tono en su propio momento: una rodilla puede ceder antes.
+	for lado in ["Left", "Right"]:
+		var fin: float = _perfil_muerte.izquierda if lado == "Left" else _perfil_muerte.derecha
+		var tono := 0.75 * (1.0 - smoothstep(fin - 0.10, fin + 0.20, t))
+		for articulacion in ["Hip", "Knee", "Ankle"]:
+			fuerzas[lado + articulacion] = tono
+	var variacion := smoothstep(0.18, 0.44, t)
+	for mn in ["Waist", "LeftHip", "RightHip", "LeftShoulder", "RightShoulder", "LeftElbow", "RightElbow"]:
+		var v: Vector3 = _perfil_muerte.torso if mn == "Waist" else _perfil_muerte[mn]
+		pose[mn] = (pose.get(mn, Basis.IDENTITY) as Basis) * Rbx.angb(v.x * variacion, v.y * variacion, v.z * variacion)
+	_animar_perfil_muerte(pose, fuerzas, t)
+	# Conservar el impacto dirigido; la variación no sustituye la respuesta a la bala.
+	for mn in _angulos_bala:
+		var a: Vector3 = _angulos_bala[mn]
+		var base: Basis = _base_reaccion.get(mn, Basis.IDENTITY)
+		pose[mn] = (pose.get(mn, Basis.IDENTITY) as Basis) * base.inverse() * Rbx.angb(a.x, a.y, a.z)
+	for evento in _nervios_activos:
+		var u := clampf((t - float(evento.t)) / float(evento.dur), 0, 1)
+		var pulso := sin(PI * u)
+		var decae := pow(maxf(0.0, 1.0 - t / _fin_nervios), 1.1)
+		pose[evento.mn] = (evento.base as Basis) * Rbx.angb(float(evento.angulo) * pulso * decae, 0, 0)
+		fuerzas[evento.mn] = 0.55 * pulso * decae
+	return [pose, fuerzas]
+
+
+## La secuencia procedural parte de la postura que tenía el cuerpo al recibir el impacto.
 func _b_morir(t: float) -> Array:
+	if not _perfil_muerte.is_empty():
+		return _b_muerte_variada(t)
+	if _muerte_bala:
+		# Primero se ve el impacto. Las piernas conservan brevemente el apoyo; soltarlas
+		# inmediatamente ocultaba el golpe bajo el desplome. No hay una pose fija de muerte.
+		var cabeza := _pieza_golpe == "Head"
+		var k := 1.0 - smoothstep(0.10 if cabeza else 0.20, 0.40 if cabeza else 0.65, t)
+		var pose := _pose_muerte.duplicate()
+		for mn in _angulos_bala:
+			var a: Vector3 = _angulos_bala[mn]
+			var base: Basis = _base_reaccion.get(mn, Basis.IDENTITY)
+			pose[mn] = (pose.get(mn, Basis.IDENTITY) as Basis) * base.inverse() * Rbx.angb(a.x, a.y, a.z)
+		return [pose, {"core": 0.60 * k, "neck": 0.35 * k, "arm": 0.35 * k, "leg": 0.75 * k}]
 	if t < 0.35:
 		var pose: Dictionary = _b_retorcerse(t)[0]
 		pose.LeftKnee = _ang(-1.1)

@@ -91,7 +91,7 @@ func _construir() -> void:
 	var alturas := [0.2, 0.4, 0.6, 0.9, 1.2, 1.5, 2.0]
 	for i in alturas.size():
 		var h: float = alturas[i]
-		_caja(g, "Bloque_%dcm" % int(h * 100), Vector3(-12 + i * 3.0, h * 0.5, -10), Vector3(2, h, 2), _mat(NARANJA))
+		_caja(g, "Bloque_%dcm" % int(h * 100), Vector3(-12 + i * 3.0, h * 0.5, -10), Vector3(2, h, 2), _mat(NARANJA), true, "Plastic")
 
 	# Rampas de 15, 30 y 50 grados
 	var angulos := [15.0, 30.0, 50.0]
@@ -117,7 +117,7 @@ func _construir() -> void:
 			_caja(g, "Poste_%d_%d" % [x, z], Vector3(x, 1.5, z), Vector3(0.2, 3, 0.2), _mat(AZUL), false)
 
 	# Mesa y muro bajo para apoyar el arma (80 cm y 1.1 m)
-	_caja(g, "Mesa_80cm", Vector3(-6, 0.4, 14), Vector3(2.5, 0.8, 1), _mat(VERDE))
+	_caja(g, "Mesa_80cm", Vector3(-6, 0.4, 14), Vector3(2.5, 0.8, 1), _mat(VERDE), true, "Wood")
 	_caja(g, "Muro_110cm", Vector3(-2, 0.55, 14), Vector3(2.5, 1.1, 0.3), _mat(VERDE))
 	# muro alto (1.3 m): para apoyar el arma de pie
 	_caja(g, "Muro_130cm", Vector3(2, 0.65, 14), Vector3(2.5, 1.3, 0.3), _mat(VERDE))
@@ -127,8 +127,14 @@ func _construir() -> void:
 	_caja(g, "Cornisa_B", Vector3(-39, 1.25, -20), Vector3(2, 2.5, 8), _mat(Color(0.6, 0.5, 0.42)))
 
 	# Zona de tiro: barrera para apoyar el arma (1 m) mirando a los muñecos
-	_caja(g, "Barrera_tiro", Vector3(26, 0.5, 0), Vector3(0.3, 1.0, 3.0), _mat(GRIS))
+	_caja(g, "Barrera_tiro", Vector3(26, 0.5, 0), Vector3(0.3, 1.0, 3.0), _mat(GRIS), true, "Metal")
 	_caja(g, "Linea_tiro", Vector3(25, 0.005, 0), Vector3(0.1, 0.01, 12), _mat(Color(0.85, 0.75, 0.2)), false)
+
+	# Panel de vidrio para comparar el impacto con la barrera de metal de la zona de tiro.
+	var vidrio := _mat(Color(0.58, 0.79, 0.86, 0.35))
+	vidrio.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	vidrio.roughness = 0.16
+	_caja(g, "PanelVidrio", Vector3(35.0, 1.1, 5.0), Vector3(0.08, 2.2, 2.0), vidrio, true, "Glass")
 
 	# Zona de motos (v0.4): dos rampas de salto (12° y 20°) y un muro para probar los choques
 	_rampa_salto(g, 12.0, 6.0, Vector3(5, 0, -48))
@@ -138,26 +144,42 @@ func _construir() -> void:
 	# Luz y ambiente
 	var sol := DirectionalLight3D.new()
 	sol.name = "Sol"
-	sol.rotation_degrees = Vector3(-50, -35, 0)
+	sol.rotation_degrees = Vector3(-43, -39, 0)
 	sol.shadow_enabled = true
-	sol.light_energy = 1.2
+	sol.light_energy = 1.08
+	sol.light_color = Color("ffe9d8")
+	sol.light_angular_distance = 0.8
+	sol.directional_shadow_blend_splits = true
 	g.add_child(sol)
 
 	var we := WorldEnvironment.new()
 	we.name = "Ambiente"
 	var env := Environment.new()
-	var cielo := Sky.new()
-	cielo.sky_material = ProceduralSkyMaterial.new()
 	env.background_mode = Environment.BG_SKY
-	env.sky = cielo
+	env.sky = preload("res://escenas/cielo_exterior.tres")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ambient_light_energy = 0.54
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.ssao_enabled = true
+	env.ssao_radius = 1.0
+	env.ssao_intensity = 1.2
+	env.ssao_detail = 0.6
+	env.glow_intensity = 0.3
+	env.glow_hdr_threshold = 1.3
+	env.fog_enabled = true
+	env.fog_light_color = Color("a5b2bf")
+	env.fog_density = 0.0015
+	env.fog_sky_affect = 0.25
+	# Gris suave en la imagen 3D: ambiente apagado sin teñir el HUD.
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.78
+	env.adjustment_brightness = 0.98
+	env.adjustment_contrast = 1.03
 	we.environment = env
 	g.add_child(we)
 
 
-func _caja(padre: Node, nombre: String, pos: Vector3, tam: Vector3, mat: Material, con_colision := true) -> StaticBody3D:
+func _caja(padre: Node, nombre: String, pos: Vector3, tam: Vector3, mat: Material, con_colision := true, superficie_audio := "") -> StaticBody3D:
 	var cuerpo := StaticBody3D.new()
 	cuerpo.name = nombre
 	cuerpo.position = pos * M
@@ -170,6 +192,8 @@ func _caja(padre: Node, nombre: String, pos: Vector3, tam: Vector3, mat: Materia
 	mi.material_override = mat
 	cuerpo.add_child(mi)
 	if con_colision:
+		if not superficie_audio.is_empty():
+			cuerpo.set_meta("superficie_audio", superficie_audio)
 		var cs := CollisionShape3D.new()
 		var sh := BoxShape3D.new()
 		sh.size = tam
@@ -224,20 +248,9 @@ func _mat(c: Color) -> StandardMaterial3D:
 	return m
 
 
-func _mat_cuadricula() -> StandardMaterial3D:
-	# Cuadricula de 1 m generada por codigo (proyeccion triplanar en mundo)
-	var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
-	img.fill(Color(0.42, 0.44, 0.42))
-	for i in 64:
-		for j in 2:
-			img.set_pixel(i, j, Color(0.3, 0.32, 0.3))
-			img.set_pixel(j, i, Color(0.3, 0.32, 0.3))
-	img.generate_mipmaps()
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3.ONE * 0.31 # cuadros de 1 m
-	m.roughness = 0.9
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	return m
+func _mat_cuadricula() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/nivel/superficie_barrio.gdshader")
+	mat.set_shader_parameter("color_base", Color("606660"))
+	mat.set_shader_parameter("acabado", 5)
+	return mat

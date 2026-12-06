@@ -93,8 +93,12 @@ var _muerte_t := 0.0
 ## cuerpo cae con física (scripts/fisica/ragdoll.gd); al levantarse se mezcla con la animación
 var _ragdoll: Ragdoll = null
 var _impulso_golpe := Vector3.ZERO
+var _bala := {} # contexto solo durante recibir_disparo; el contrato cuerpo a cuerpo no cambia
+var _reaccion_balas := ImpactoBalistico.new()
 var _pieza_golpe := "UpperTorso"
 var _sale_ragdoll_t := -1.0     # mezclando la postura del suelo con la de pie (hasta esta hora)
+const Variaciones := preload("res://scripts/jugador/variaciones_animacion.gd")
+var _ataque_animado := 0
 var _fase := 0.0                # fase de la zancada
 var _brazos := 0.0              # 0 colgando .. 1 al frente
 var _var := 0.0                 # variación individual (desfase de los movimientos)
@@ -116,7 +120,8 @@ var _desvio_t := 0.0
 var _rodeos := 0
 var _cono: MeshInstance3D = null # cono de visión (solo depuración, F6)
 var _forma: CollisionShape3D
-var _voz: AudioStreamPlayer3D
+const AudioEspacial := preload("res://scripts/armas/audio_espacial.gd")
+var _voz: AudioEspacial
 var _etiqueta: Label3D
 var S := {
 	"hitPitch": Rbx.Muelle.new(2.4, 0.3), "hitYaw": Rbx.Muelle.new(2.4, 0.3), "hitHead": Rbx.Muelle.new(3.2, 0.3),
@@ -152,7 +157,7 @@ func _ready() -> void:
 	add_child(rig)
 	_aspecto()
 	_cuerpo_de_impacto()
-	_voz = AudioStreamPlayer3D.new()
+	_voz = AudioEspacial.new()
 	_voz.unit_size = 12.0
 	_voz.max_distance = 400.0
 	_voz.position = Vector3(0, 2.0, 0)
@@ -183,30 +188,68 @@ func centro() -> Vector3:
 	return (rig.P.UpperTorso as Node3D).global_position
 
 
-func recibir_danio(cantidad: float, pieza: String, impulso: Vector3) -> bool:
+## Entrada opcional de las armas: conserva el punto exacto y separa balas de golpes/atropellos.
+func recibir_disparo(cantidad: float, pieza: String, impulso: Vector3, punto: Vector3) -> bool:
+	_bala = {"pieza": pieza, "punto_local": ImpactoBalistico.punto_local(rig, pieza, punto)}
 	if _ragdoll != null and is_instance_valid(_ragdoll):
+		_ragdoll.disparo(pieza, impulso, punto)
+	elif vivo():
+		_reaccion_balas.registrar(rig, pieza, impulso, punto)
+	var muerto := recibir_danio(cantidad, pieza, impulso)
+	_bala = {}
+	return muerto
+
+
+var _danio_pierna := 0.0
+var _danio_brazo := 0.0
+var _trauma_cortes := {}
+
+
+func trauma_cortante(pieza: String, energia: float, direccion: Vector3) -> void:
+	var acumulado := float(_trauma_cortes.get(pieza, 0.0)) + energia
+	_trauma_cortes[pieza] = acumulado
+	var umbral := 90.0 if pieza in ["UpperTorso", "LowerTorso"] else (75.0 if pieza == "Head" else 48.0)
+	if acumulado >= umbral:
+		separar_extremidad(pieza, direccion)
+
+
+func separar_extremidad(pieza: String, direccion: Vector3) -> void:
+	if not vivo() and is_instance_valid(_ragdoll):
+		_ragdoll.separar(pieza, direccion)
+
+
+func recibir_danio(cantidad: float, pieza: String, impulso: Vector3) -> bool:
+	if _bala.is_empty() and _ragdoll != null and is_instance_valid(_ragdoll):
 		# en el suelo (o muerto): el golpe sacude el cuerpo
 		_ragdoll.golpe(pieza, impulso * 0.15)
 	if not vivo():
 		return false
 	_impulso_golpe = impulso
 	_pieza_golpe = pieza
+	var pierna := "Leg" in pieza or "Foot" in pieza
+	if pierna:
+		_danio_pierna = minf(_danio_pierna + cantidad, 75.0)
+	elif "Arm" in pieza or "Hand" in pieza:
+		_danio_brazo = minf(_danio_brazo + cantidad, 70.0)
 	health = maxf(0.0, health - cantidad)
 	var dir := Rbx.flat(impulso)
 	dir = dir.normalized() if dir.length() > 0.01 else -global_transform.basis.z
-	var k := clampf(cantidad / 30.0, 0.3, 1.6)
-	var d_loc := Rbx.vec_to_obj(global_transform, dir)
-	S.hitPitch.impulse(d_loc.z * 3.5 * k)
-	S.hitYaw.impulse(-d_loc.x * 3.0 * k)
-	S.hitRoll.impulse(d_loc.x * 2.0 * k)
-	S.hitHead.impulse((d_loc.z * 4.5 if pieza != "Head" else 9.0) * k)
+	if _bala.is_empty():
+		var k := clampf(cantidad / 30.0, 0.3, 1.6)
+		var d_loc := Rbx.vec_to_obj(global_transform, dir)
+		S.hitPitch.impulse(d_loc.z * 3.5 * k)
+		S.hitYaw.impulse(-d_loc.x * 3.0 * k)
+		S.hitRoll.impulse(d_loc.x * 2.0 * k)
+		S.hitHead.impulse((d_loc.z * 4.5 if pieza != "Head" else 9.0) * k)
 	if health <= 0.0:
 		_morir(dir)
 		return true
+	if pierna and cantidad >= 32.0 and en_pie():
+		derribar(impulso, 2.0)
 	# nota de qué lado le han dado (y, si lo tiene cerca o ya lo había notado, quién ha sido)
 	_notar_golpe(impulso)
 	if en_pie():
-		_empuje += dir * minf(impulso.length() * 0.1, 6.0)
+		_empuje += dir * (minf(impulso.length() * 0.1, 6.0) if _bala.is_empty() else 0.0)
 		_tambaleo_hasta = reloj + 0.25
 	return false
 
@@ -337,6 +380,17 @@ func _sentir_contacto() -> void:
 		_percibir(j.global_position, 1.0, true)
 
 
+var _consulta_visibilidad := PhysicsRayQueryParameters3D.new()
+
+
+func _rayo_visibilidad(ojos: Vector3, excluir: Array[RID]) -> PhysicsRayQueryParameters3D:
+	var q := _consulta_visibilidad
+	q.from = ojos
+	q.collision_mask = 1
+	q.exclude = excluir
+	return q
+
+
 ## ¿hay camino libre para las manos (y la nariz) hasta el jugador? Los mismos rayos que la vista (cabeza, pecho y
 ## cadera, contra el escenario, capa 1): con una pared en medio ni lo nota por contacto ni le puede pegar; por
 ## encima de una barrera baja sí (basta con que una de las tres partes quede a tiro).
@@ -345,8 +399,8 @@ func _alcanzable(j: Node3D) -> bool:
 	var ojos := global_position + Vector3(0, 2.0, 0)
 	if j.get("rig") == null:
 		# blanco sin muñeco: un solo rayo a su centro
-		var q := PhysicsRayQueryParameters3D.create(ojos, j.global_position, 1)
-		q.exclude = _no_tapan(j)
+		var q := _rayo_visibilidad(ojos, _no_tapan(j))
+		q.to = j.global_position
 		return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 	return _fraccion_visible(j, ojos) > 0.0
 
@@ -412,14 +466,14 @@ func _cuanto_ve() -> float:
 	var en_cono := ang <= float(C.ZOMBI.VistaAngulo) and d <= alcance
 	if not en_cono and d > periferica:
 		return 0.0
-	var visible := _fraccion_visible(j, ojos)
-	if visible <= 0.0:
+	var fraccion_visible := _fraccion_visible(j, ojos)
+	if fraccion_visible <= 0.0:
 		return 0.0
 	var k_dist := 0.3 + 1.4 * clampf(1.0 - d / maxf(alcance, 0.1), 0.0, 1.0)
 	var k_ang := (0.6 + 0.4 * (1.0 - ang / float(C.ZOMBI.VistaAngulo))) if en_cono else 0.5
 	var rapidez_j := Rbx.flat(j.get("vel_real")).length()
 	var k_mov := 0.7 if rapidez_j < 0.5 else 1.0 + minf(rapidez_j / 14.0, 1.0) * 0.8 # quieto se ve menos
-	return float(C.ZOMBI.VistaRapidez) * visible * k_dist * k_ang * k_mov * (1.0 + 0.8 * alerta)
+	return float(C.ZOMBI.VistaRapidez) * fraccion_visible * k_dist * k_ang * k_mov * (1.0 + 0.8 * alerta)
 
 
 ## parte del jugador a la vista (0..1): rayos a su cabeza, pecho y cadera (las piezas reales del muñeco, así
@@ -430,15 +484,14 @@ func _fraccion_visible(j: Node3D, ojos: Vector3) -> float:
 	if r == null:
 		return 0.0
 	var piezas: Dictionary = r.P
-	var excluir := _no_tapan(j)
+	var q := _rayo_visibilidad(ojos, _no_tapan(j))
 	var espacio := get_world_3d().direct_space_state
 	var vistas := 0
 	for n in ["Head", "UpperTorso", "LowerTorso"]:
 		var nd: Node3D = piezas.get(n)
 		if nd == null:
 			continue
-		var q := PhysicsRayQueryParameters3D.create(ojos, nd.global_position, 1)
-		q.exclude = excluir
+		q.to = nd.global_position
 		if espacio.intersect_ray(q).is_empty():
 			vistas += 1
 	return vistas / 3.0
@@ -530,6 +583,8 @@ func _cambiar(nuevo: Estado) -> void:
 		return
 	var antes := estado
 	estado = nuevo
+	if nuevo == Estado.ATACAR:
+		_ataque_animado = (_ataque_animado + 1) % (2 * Variaciones.ESTILOS.size())
 	_estado_t = reloj
 	_atascos = 0
 	_rodeos = 0
@@ -682,7 +737,11 @@ func _paso_atacar() -> void:
 				and _alcanzable(j): # (si se ha metido tras una pared mientras levantaba los brazos, falla)
 			var al := Rbx.flat(j.global_position - global_position).normalized()
 			if al.dot(Rbx.look(global_transform)) > 0.2 and j.has_method("recibir_danio"):
-				j.call("recibir_danio", float(C.ZOMBI.Danio), global_position)
+				var mano_l: Node3D = rig.P.LeftHand
+				var mano_r: Node3D = rig.P.RightHand
+				var objetivo: Vector3 = j.global_position
+				var mano := mano_l if mano_l.global_position.distance_squared_to(objetivo) < mano_r.global_position.distance_squared_to(objetivo) else mano_r
+				j.call("recibir_impacto_local", float(C.ZOMBI.Danio) * (1.0 - _danio_brazo * 0.006), global_position, mano.global_position)
 	if t >= float(C.ZOMBI.Cadencia):
 		var vivo_j := j != null and float(j.get("health")) > 0.0
 		_cambiar(Estado.PERSEGUIR if (vivo_j and pista != null) else Estado.BUSCAR)
@@ -700,7 +759,7 @@ func _quiere_atacar() -> bool:
 func _mover(dt: float) -> void:
 	var v := velocity
 	var h := Vector3(v.x, 0, v.z)
-	var obj_h := _dir * _vel
+	var obj_h := _dir * _vel * (1.0 - _danio_pierna * 0.007)
 	if reloj < _tambaleo_hasta:
 		obj_h *= 0.2
 	obj_h += _empuje
@@ -848,12 +907,13 @@ func _caer(dir: Vector3, dur: float) -> void:
 	_forma.disabled = true
 	# ragdoll: el golpe (bate, atropello, bala) lanza el cuerpo en su dirección
 	if _ragdoll == null or not is_instance_valid(_ragdoll):
-		var imp := _impulso_golpe * 0.3
-		if imp.length() > 16.0:
-			imp = imp.normalized() * 16.0
-		if imp.length() < 2.0:
-			imp = _caida_dir * 4.0 + Vector3(0, 1.0, 0)
-		_ragdoll = Ragdoll.iniciar(self, rig, velocity, {"comportamiento": "caer", "impulso": imp, "pieza": _pieza_golpe,
+		var imp := _impulso_golpe if not _bala.is_empty() else _impulso_golpe * 0.3
+		if _bala.is_empty():
+			if imp.length() > 16.0:
+				imp = imp.normalized() * 16.0
+			if imp.length() < 2.0:
+				imp = _caida_dir * 4.0 + Vector3(0, 1.0, 0)
+		_ragdoll = Ragdoll.iniciar(self, rig, velocity, {"comportamiento": "caer", "impulso": imp, "pieza": _pieza_golpe, "balistica": not _bala.is_empty(), "reaccion_bala": _reaccion_balas, "punto_local": _bala.get("punto_local", Vector3.ZERO),
 			"duracion": minf(dur, 30.0)})
 		_ragdoll.recuperado.connect(_ragdoll_levantar)
 	velocity = Vector3.ZERO
@@ -862,7 +922,7 @@ func _caer(dir: Vector3, dur: float) -> void:
 func _morir(dir: Vector3) -> void:
 	_caer(dir, 1e9)
 	if _ragdoll != null and is_instance_valid(_ragdoll):
-		_ragdoll.morir()
+		_ragdoll.morir(not _bala.is_empty())
 	_muerte_t = reloj
 	_cambiar(Estado.MUERTO)
 	remove_from_group(Ruido.GRUPO)
@@ -913,6 +973,7 @@ func _process(dt: float) -> void:
 	var t := reloj + _var
 	var vh := Vector2(velocity.x, velocity.z).length() if en_pie() else 0.0
 	var a := clampf(0.22 + vh * 0.05, 0.22, 0.6)            # ángulo de la zancada
+	var apoyo_previo := floori(_fase / PI)
 	_fase += PI * vh / maxf(0.3, 2.0 * PIERNA * sin(a)) * dt
 	var amp := clampf(vh / 1.5, 0.0, 1.0)
 	var s := sin(_fase)
@@ -924,9 +985,15 @@ func _process(dt: float) -> void:
 	# ataque: levanta los brazos (preparación) y se lanza (golpe)
 	var atk := 0.0
 	var lanza := 0.0
+	var gesto := Vector3.ZERO
+	var lado_golpe := 0.0
 	if estado == Estado.ATACAR:
 		var ta := reloj - _estado_t
 		var pg := float(C.ZOMBI.PreparaGolpe)
+		var familia := _ataque_animado % 2
+		lado_golpe = -1.0 if familia == 0 else 1.0
+		var estilo := floori(_ataque_animado / 2.0) % Variaciones.ESTILOS.size()
+		gesto = Variaciones.muestra(Variaciones.ATAQUES_ZOMBI[familia], estilo, ta / float(C.ZOMBI.Cadencia))
 		atk = Rbx.smooth(ta / pg) * (1.0 - Rbx.smooth((ta - pg) / 0.25))
 		lanza = Rbx.smooth((ta - pg + 0.1) / 0.15) * (1.0 - Rbx.smooth((ta - pg - 0.2) / 0.4))
 	var brazos_obj := 1.0 if (estado == Estado.INVESTIGAR or estado == Estado.PERSEGUIR or estado == Estado.ATACAR) else 0.0
@@ -936,8 +1003,8 @@ func _process(dt: float) -> void:
 	var baja := PIERNA * (1.0 - cos(a * amp * absf(s))) + 0.08
 	(M.Root as RigPersonaje.Motor).transform = Rbx.cf(0, -baja, -lanza * 0.4) * Rbx.ang(-0.06 - lanza * 0.15, s * 0.1 * amp, s * 0.06 * amp + 0.04)
 	# tronco encorvado, balanceándose
-	(M.Waist as RigPersonaje.Motor).transform = Rbx.ang(0, -s * 0.14 * amp + hy * 0.16, 0) \
-		* Rbx.ang(-0.3 + hp * 0.16 + atk * 0.25 - lanza * 0.35 + sin(t * 0.9) * 0.03, 0, sin(t * 0.5) * 0.05 + hr * 0.12)
+	(M.Waist as RigPersonaje.Motor).transform = Rbx.ang(0, -s * 0.14 * amp + hy * 0.16 + gesto.y, 0) \
+		* Rbx.ang(-0.3 + hp * 0.16 + atk * 0.25 - lanza * 0.35 + gesto.x + sin(t * 0.9) * 0.03, 0, sin(t * 0.5) * 0.05 + hr * 0.12 + gesto.z)
 	# cabeza: cae hacia un lado y se bambolea; buscando, mira a todas partes
 	var mira := sin(t * 1.2) * 0.6 if estado == Estado.BUSCAR else sin(t * 0.6) * 0.25
 	(M.Neck as RigPersonaje.Motor).transform = Rbx.ang(0, mira, 0) * Rbx.ang(0.22 + hh * 0.14 + sin(t * 1.3) * 0.05, 0, 0.2 + sin(t * 0.7) * 0.12)
@@ -957,10 +1024,25 @@ func _process(dt: float) -> void:
 		var sh: RigPersonaje.Motor = M.LeftShoulder if lado == "L" else M.RightShoulder
 		var el: RigPersonaje.Motor = M.LeftElbow if lado == "L" else M.RightElbow
 		var wr: RigPersonaje.Motor = M.LeftWrist if lado == "L" else M.RightWrist
-		sh.transform = Rbx.ang(pitch_b + hp * 0.1, sg * 0.05 * _brazos, sg * (0.1 + caido * 1.1 - 0.04 * _brazos))
+		sh.transform = Rbx.ang(pitch_b + hp * 0.1 - gesto.x * (1.05 + sg * lado_golpe * 0.82), sg * 0.05 * _brazos + gesto.y * 0.4, sg * (0.1 + caido * 1.1 - 0.04 * _brazos))
 		el.transform = Rbx.ang(lerpf(0.2, 0.3, _brazos) + caido * 0.4 - lanza * 0.2, 0, 0)
 		wr.transform = Rbx.ang(-0.35 * _brazos, 0, 0)
+	_reaccion_balas.aplicar(rig, dt)
 	rig.aplicar()
+	var apoyo_actual := floori(_fase / PI)
+	if apoyo_previo != apoyo_actual and vh > 1.4 and DisplayServer.get_name() != "headless":
+		var oyente := _jugador()
+		if oyente != null and oyente.global_position.distance_squared_to(global_position) < 26.0 * 26.0:
+			var pie: Node3D = rig.P.LeftFoot if apoyo_actual % 2 == 0 else rig.P.RightFoot
+			var consulta := PhysicsRayQueryParameters3D.create(pie.global_position + Vector3.UP * 0.4, pie.global_position + Vector3.DOWN * 0.8, 1)
+			var piso := get_world_3d().direct_space_state.intersect_ray(consulta)
+			Efectos.paso(self, pie.global_position, piso.get("collider"), 0.22 + minf(vh * 0.02, 0.21), 0.79, int(piso.get("shape", -1)))
+	var dolor := clampf(absf(hh) * 0.20 + absf(hp) * 0.12, 0.0, 1.0)
+	var gruñido := maxf(maxf(atk, lanza), alerta * (0.22 + 0.16 * sin(t * 3.5)))
+	if vivo():
+		rig.rostro.actualizar(dt, maxf(atk * 0.8, alerta * 0.35), maxf(gruñido, dolor * 0.6), dolor * 0.5)
+	else:
+		rig.rostro.actualizar(dt, 0.0, 0.27, 0.68, false)
 	_etiqueta.visible = Ruido.ver
 	if Ruido.ver:
 		_etiqueta.text = "%s\nalerta %.2f · vista %.2f" % [NOMBRE_ESTADO[estado], alerta, sospecha]
@@ -1081,8 +1163,8 @@ func _grunir(fuerte: bool) -> void:
 		Ruido.emitir(self, global_position + Vector3(0, 1.9, 0), C.RUIDO.Grunido, Ruido.GRUNIDO, self)
 	_voz.stream = _voz_sintetica(_rng.randi() % 3)
 	_voz.pitch_scale = _rng.randf_range(0.85, 1.1)
-	_voz.volume_db = 4.0 if fuerte else -6.0
-	_voz.play()
+	_voz.nivel_fuente_db = 4.0 if fuerte else -6.0
+	_voz.reproducir()
 
 
 static var _voces: Array[AudioStreamWAV] = []
@@ -1143,26 +1225,20 @@ func _dibujar_cono() -> void:
 			_cono.visible = false
 		return
 	if _cono == null:
-		_cono = MeshInstance3D.new()
-		_cono.mesh = ImmediateMesh.new()
-		_cono.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.vertex_color_use_as_albedo = true
-		m.no_depth_test = true
-		_cono.material_override = m
-		_cono.position = Vector3(0, 2.0, 0)
-		add_child(_cono)
+		_crear_cono()
 	_cono.visible = true
-	var im := _cono.mesh as ImmediateMesh
-	im.clear_surfaces()
-	im.surface_begin(Mesh.PRIMITIVE_LINES)
-	im.surface_set_color(Color(1.0, 1.0 - sospecha, 0.2 * (1.0 - sospecha)))
 	var alcance := float(C.ZOMBI.VistaAlcance) * (1.0 + 0.3 * alerta)
+	_cono.scale = Vector3(alcance, 1.0, alcance)
+	(_cono.material_override as StandardMaterial3D).albedo_color = Color(1.0, 1.0 - sospecha, 0.2 * (1.0 - sospecha))
+
+
+func _crear_cono() -> void:
+	var im := ImmediateMesh.new()
+	im.surface_begin(Mesh.PRIMITIVE_LINES)
 	var a := deg_to_rad(float(C.ZOMBI.VistaAngulo))
 	var previo := Vector3.ZERO
 	for i in 13:
-		var p := Vector3(0, 0, -alcance).rotated(Vector3.UP, lerpf(-a, a, i / 12.0))
+		var p := Vector3.FORWARD.rotated(Vector3.UP, lerpf(-a, a, i / 12.0))
 		if i == 0 or i == 12:
 			im.surface_add_vertex(Vector3.ZERO)
 			im.surface_add_vertex(p)
@@ -1171,6 +1247,15 @@ func _dibujar_cono() -> void:
 			im.surface_add_vertex(p)
 		previo = p
 	im.surface_end()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.no_depth_test = true
+	_cono = MeshInstance3D.new()
+	_cono.mesh = im
+	_cono.material_override = material
+	_cono.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cono.position = Vector3(0, 2.0, 0)
+	add_child(_cono)
 
 
 ## ---------------------------------------------------------------- utilidades

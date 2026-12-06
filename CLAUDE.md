@@ -1,5 +1,274 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Al anunciar una versión nueva del prototipo, añadir su resumen para jugadores a `NOVEDADES` en `scripts/ui/menu_principal.gd`. El botón cuadrado junto a la versión muestra la entrada correspondiente a `application/config/version`.
+
+- El bodegón se construye en `scripts/ui/mesa_menu.gd`. La veta y el acabado húmedo están en `scripts/ui/tablero_menu.gdshader` y la cubierta ilustrada en `assets/menu/cuaderno.png`.
+
+- Menú: los casquillos quedan tumbados al ras del tablero y su sombra de contacto permanece bajo cada uno.
+
+- Pulido de la portada: veta filtrada en función de la distancia de pantalla, sangre limitada a la tapa, separación de caras superpuestas del rifle de exhibición y sombras más suaves.
+
+- La portada muestra el rifle del juego sobre una mesa de madera manchada de sangre, con casquillos, cuaderno y luz de trabajo. Godot renderiza el bodegón en tiempo real.
+
+- El fondo del menú se renderiza en Godot. Usa terreno alpino procedural, bosque instanciado, lago con oleaje animado, cielo atmosférico, iluminación solar y niebla.
+
+- La portada muestra un paisaje fotorrealista de un valle alpino al atardecer. La imagen WebP llena la ventana y se recorta proporcionalmente.
+
+- La portada estrena un corredor interior de descontaminación, con fluorescentes, luz de emergencia ámbar y un sanitario en primer plano.
+
+- Menú principal: puesto de cuarentena con luces frías y luces de trabajo cálidas, lluvia en movimiento, cámara con deriva sutil y más detalle en el escenario. La portada y los paneles entran y salen con fundido y desplazamiento.
+
+- Depuración: corregidas advertencias de GDScript en los scripts del juego y el aviso de audio de motor al terminar pruebas sin ventana.
+
+- Depuración: ambos perfiles de exportación incluyen la clave de ejecución que espera Godot 4.6. Los efectos de audio puntuales se omiten en pruebas sin ventana para evitar avisos de recursos de audio al cerrar.
+
+- Locomoción: al cambiar de ritmo, el pie atrasado adelanta el despegue y la pierna mantiene más flexión. La compensación de cadera usa un muelle estable con fotogramas largos.
+
+- Moto: barrido de la rueda delantera al caer de morro y transferencia a cuerpo rígido en impactos fuertes, con inercia y vuelco. F levanta desde cerca cuando la moto se estabiliza, con giro suave, pies en sitio y agarres fijos.
+
+- Salto con WASD: el impulso toma el rumbo del cuerpo al pulsar Espacio. Sin movimiento, el salto es vertical. Al bajar una rampa, la sonda de la moto solo busca bordillos en caras opuestas al avance.
+
+- Moto en rampas: la retención automática se limita al terreno casi plano, el motor mantiene la fuerza disponible al rodar hacia atrás y la sonda distingue la subida continua de un bordillo.
+
+- Choques de moto: el piloto conserva la velocidad del impacto y entra en ragdoll en el aire. La marcha atrás compensa la pendiente y la salida en parado comprueba el arco sobre la ladera. El audio 3D atenúa por distancia y altura, amortigua detrás de paredes y pisos y refuerza el roce de neumáticos al derrapar.
+
+- El freno de mano reduce la velocidad longitudinal también en derrape y tiene prioridad sobre el acelerador y la marcha atrás.
+
+- Moto: F monta desde la posición actual dentro del alcance lateral. El montaje en carrera es más corto y levanta antes la pierna. Más agarre lateral y derrape controlado al girar con el freno de mano. El neumático suena según el deslizamiento real.
+
+- Montaje de moto: F conserva una aproximación rápida si se pulsa en carrera. El último paso frena y enlaza con apoyo, giro, inclinación y cruce de la pierna, con tiempos propios para la cadera y la orientación.
+
+- Moto: F hace caminar al personaje hasta un costado de la moto disponible. El montaje y la salida en parado pasan la pierna sobre el asiento y usan apoyo en el suelo. Si la moto avanza o retrocede, el salto conserva su inercia.
+
+- Sangre: 20 gotas por impacto de intensidad base, con un máximo de 192 gotas activas y 140 manchas simultáneas.
+
+- Sangre simulada durante los pasos de física, con gravedad, arrastre y expansión de la mancha al tocar el escenario estático. Se descartan las colisiones del jugador y la moto para evitar manchas suspendidas.
+
+- Desmembramiento de zombis: un impacto letal de machete, hacha o francotirador en una extremidad suelta la articulación y deja las piezas bajo el ragdoll, con marcas en el corte.
+
+- Daño visual: heridas por bala y cortes adheridos a las piezas del zombi, hasta cuatro por pieza. Las gotas siguen trayectorias con gravedad y dejan manchas en la primera superficie.
+
+- Audio: retirado el bucle sintético del derrape de moto. Las armas cuerpo a cuerpo usan contactos cortos de grabaciones CC0 y se elimina el efecto de aire al iniciar esos ataques.
+
+- Audio de impactos con dos variantes por familia para puños, patadas, pisotones, armas blancas, bloqueos, balas y choques de moto. Créditos y mezclas en [Sonidos](docs/SONIDOS.md).
+
+Versión actual de Proyecto Z: **V0.7.2**.
+
+- Golpes rápidos: anticipación corta, retorno del puño junto al rostro y codo que sigue el arco del arma. El tiempo del clip de Blender gobierna la animación; el cooldown regula la siguiente entrada.
+
+- Animaciones de ataque: 16 acciones CC_ editables en `animaciones/blender/combate/golpes.blend` (Blender 4.3). Seleccionar Piloto en el editor de acciones. Las curvas del grupo Controles IK se exportan ejecutando `python3 animaciones/blender/combate/a_gd_cc.py scripts/jugador/combate_cc.gd` desde la raíz. El marcador Contacto identifica el fotograma de impacto.
+
+- Contacto cuerpo a cuerpo: Arsenal cruza el segmento del arma visible con las cajas orientadas del rig durante el golpe. El puñetazo usa la mano animada.
+
+- Combate a pie: nuevas trayectorias de puño, cuchillo, machete y bate. Clic contra un caído usa un golpe descendente compartido de brazo; G conserva el pisotón.
+
+## 2026-11-17 · Codex · Incorporarse y salir corriendo
+- Tumbado: nueva pulsación de Shift + dirección pide ponerse de pie y correr. Se espera
+  a terminar la transición anterior y se comprueba espacio sobre la cabeza.
+- Boca abajo se incorpora en ~0,6 s y comienza a avanzar al finalizar; boca arriba conserva
+  la transición existente. Mantener Shift al tumbarse NO provoca levantarse automáticamente.
+  Carrera agachada conservada. Ayuda H actualizada.
+- `tests/levantarse_corriendo.gd` (normal/--techo) y `tumbar_corriendo.gd`
+  (normal/--mantener-shift) pasan en Godot 4.6.3.
+
+## 2026-11-17 · Codex · Agarre y mejora de iluminación
+- Grip de armas de fuego calibrado por posición/inclinación; mano de apoyo con objetivo
+  completo de palma, no solo posición. Agarre corto a una mano y recarga conservados.
+- Nivel: cielo frío, sol cálido sutil, ACES, sombras suaves/cascadas mezcladas, SSAO ajustado,
+  glow moderado y niebla ligera; se conserva saturación gris y estilo cuadrado.
+- `tests/agarre_armas.gd`, precisión cercana/lejana y disparo/recarga ejecutados en 4.6.3.
+  Capturas reales y alcance de validación: `docs/AGARRE_Y_GRAFICOS.md`. No se midió rendimiento GPU.
+
+## 2026-11-17 · Codex · Tumbarse rápido desde carrera
+- Z corriendo de pie y en suelo: transición corporal de 0,4 s y deslizamiento frenado de
+  hasta 0,45 s en dirección/velocidad reales, con tope de velocidad de sprint.
+- Movimiento por move_and_slide; sin teletransporte ni impulso vertical. Transición normal
+  de 1,35 s conservada fuera de carrera. Cancelación al salir de postura/suelo/estado válido.
+- `tests/tumbar_corriendo.gd` y variante `--pared`: postura completa a 0,45 s, avance
+  ~3,03 studs libre y ~0,95 ante pared, sin atravesarla. Godot 4.6.3.
+
+## 2026-11-17 · Codex · Apuntado a blancos cercanos
+- Eliminado corte de convergencia a 3 studs. Cuerpo y rumbo del arma acompañan al punto
+  cercano de la mira (transición 6–10 studs), compensando cámara lateral. Arma se recoge
+  suavemente si la boca sobrepasa al blanco. No se modifica la trayectoria de la bala.
+- Convergencia analítica de empuñadura/cañón, evitando iteraciones inestables cerca; ajuste
+  fino acotado hasta 15° cerca y 3° lejos, con retorno al salir del margen.
+- `tests/precision_cerca.gd`: rifle/pistola/escopeta a 3/5/8 studs; alineación y rayo físico.
+  Nueve casos pasan (<0,14°); precisión lejana, salida de cañón 25/25 y balística 97/97
+  también comprobadas en Godot 4.6.3. Postura cercana inspeccionada en captura real.
+
+## 2026-11-17 · Codex · Mapa actualizado
+- Mapa compartido en `docs/MAPA_PROYECTO.md`, base de código 2f0e228.
+- Graphify coincide con esa base: 216 nodos/389 relaciones; cobertura parcial, no encuentra
+  jugador.gd. No tratar el grafo como inventario completo de GDScript.
+
+## 2026-11-16 · Codex · Alinear mira con cañón al terminar de apuntar
+- Tras quitar la asistencia de trayectoria quedó visible el error residual de postura/IK.
+  Servo angular pequeño (máximo 3°) sobre la postura de muñeca, solo apuntado estabilizado,
+  sin recarga/obstáculo ni giro grande. Corrige el arma visible; no cambia las balas.
+- `tests/precision_mira.gd`: mide cañón real contra punto de mira con rifle, pistola y escopeta.
+  Error máximo asentado <0,05° en pruebas a 30/60 FPS (rifle previo ~0,385°); salida física 25/25.
+  Conservadas dispersión, reacción y desalineación durante transiciones. Godot 4.6.3.
+
+## 2026-11-16 · Codex · Bala alineada con cañón real
+- Eliminada corrección de salida hacia punto de mira y salida desde pecho para blancos
+  pegados. Dirección siempre del Muzzle, más dispersión; colisiones de arma conservadas.
+- Sin modelo/Muzzle visible no se consume munición ni se dispara desde cámara.
+- `tests/salida_canon.gd`: 25 comprobaciones (arma desalineada/subiendo y sin modelo).
+  Balística 97/97; fixture usa Muzzle real en vez del antiguo fallback de cámara. Godot 4.6.3.
+- Disparar antes de subir/alinear el arma puede impactar fuera de la mira; comportamiento pedido.
+
+## 2026-11-16 · Codex · Corrección de brazos al anticipar arma larga
+- El giro relativo del arma podía crecer sin límite mientras seguía el torso, forzando IK.
+  Armas largas: objetivo y resultado acotados a ±8°, sin acumular velocidad contra el límite.
+  Margen del cuerpo reducido de 12° a 4°. Arma corta conserva libertad y agarre de una mano.
+- `tests/anticipacion_arma.gd`: 18/18; giro rápido con disparos y recarga de rifle sin errores
+  en Godot 4.6.3. Captura real del giro: `docs/fisica/giro-brazos.gif`. Fuentes generadas intactas.
+
+## 2026-11-16 · Codex · Fluidez de pasos y alcance de zancada
+- Petición aclarada: corregir pasos trabados/exagerados. Mezcla andar/correr amortiguada;
+  alcance acotado delante y detrás, menor elevación a baja velocidad, apoyo libera antes
+  de estirar la pierna. Corregidos sentido y primer avance del despegue al retroceder.
+- `tests/pasos_suaves.gd`: alcance simétrico y continuidad, sin fallos (salto de muestra
+  máximo 0,069 studs). Recorridos andar, correr con giro y escalera ejecutados en 4.6.3.
+- Captura real lateral: `docs/fisica/pasos-suaves.gif`. Persisten resbalones puntuales
+  medidos en giros (pico andar 10,39 studs/s frente a 11,09 previo); no afirmar deslizamiento cero.
+- Fuentes generadas de Blender intactas; ajustes en resolución procedural/IK.
+
+## 2026-11-16 · Codex · Giro anticipado del arma y transiciones suaves
+- Armas largas: margen de 12° antes de que siga el cuerpo; el arma sigue la mira con
+  muelle amortiguado y límites de velocidad/aceleración. Recarga y agarre a dos manos conservados.
+- Armas cortas: agarre de una mano también al apuntar o disparar parado; mano izquierda
+  libre salvo tareas como recarga. Giro corporal con aceleración/frenado en carrera y mira.
+- `tests/giros_fluidos.gd`: cambio de sentido a 30/60/120 FPS, límites 300°/s y 1200°/s²;
+  todos pasan. Nivel, pistola y rifle ejecutados en Godot 4.6.3; revisión visual pendiente.
+
+## 2026-11-16 · Codex · Disparo durante carrera y frenada de combate
+- Pistola: disparar sin apuntar mantiene sprint y orientación de carrera; brazo derecho
+  usa IK del arma y la izquierda queda libre. Torso/cuello acompañan el tiro gradualmente.
+- Armas largas conservan frenada al disparar. Giro hacia la mira limitado a 300 grados/s.
+- Puñetazo/golpe de arma pedido al correr espera hasta velocidad de paso; caduca a 0,7 s.
+  La guardia de clic derecho también espera la frenada. Sin cambios en fuentes generadas.
+- Godot 4.6.3: compilación/arranque limpios, cc_manos OK y banco de frenada + pistola OK.
+  Falta revisión visual interactiva de disparos en todas las direcciones.
+
+## 2026-11-16 · Codex · Apuntado más fluido
+- Entrada progresiva de 0,45 s al apuntar: interpolación inicial más lenta, recupera
+  rapidez al completar la postura. Codo con respiración leve conservando agarre IK.
+- Cabeza con respiración pequeña y acompañamiento breve del disparo, sin mover cámara.
+- Compilación y arranque del nivel sin errores en Godot 4.6.3; revisión visual pendiente.
+
+## 2026-11-16 · Codex · Carrera libre respecto a la mira
+- Al correr con Shift, incluso armado, el cuerpo gira suavemente hacia el movimiento.
+  Cabeza y torso reciben ese giro en vez del yaw de cámara; la cámara queda libre.
+  Al dejar de correr vuelve la orientación habitual al apuntar/llevar arma.
+- Godot 4.6.3: compilación y arranque sin errores; banco temporal con arma: seis
+  comprobaciones de giro lateral/posterior, cámara libre y retorno, todas correctas.
+
+## 2026-11-16 · Codex · Marcha lateral y hacia atrás
+- Corregida mezcla de carrera frontal al desplazarse de lado/atrás: depende de dirección
+  real respecto al cuerpo. Velocidad lateral y posterior limitada a pasos rápidos, con
+  transición progresiva hacia carrera frontal al girar. Fuentes generadas intactas.
+- Compilación de ambos scripts y arranque del nivel sin errores en Godot 4.6.3.
+  Falta revisión visual interactiva de las tres direcciones.
+
+## 2026-11-16 · Codex · Transición breve tras correr
+- Pausa de 0,16 s tras sprint antes de apuntar, subir o levantar moto. Mantener clic derecho
+  completa el apuntado al terminar la pausa y detiene sprint. Al caminar apuntando se elimina
+  la flexión adicional de tensión de forma progresiva; se mantienen postura agachada y fatiga.
+- Compilación y arranque del nivel verificados en Godot 4.6.3.
+
+## 2026-11-16 · Codex · Ambiente ligeramente gris
+- Petición del usuario: filtro gris suave para un ambiente triste. Ajuste del Environment
+  del nivel y fondo 3D del menú: saturación 0,78, brillo 0,98 y contraste 0,98.
+- Solo imagen 3D; HUD y textos conservan sus colores. Persiste al cambiar calidad gráfica.
+- Compilación y arranque de menú/nivel comprobados sin errores en Godot 4.6.3.
+
+## 2026-11-16 · Codex · Restricciones de salto y patada
+- Petición del usuario: impedir saltos hacia atrás/laterales (incluidas diagonales laterales)
+  y patadas al correr. Se permite salto vertical y frontal respecto a la cámara.
+- Dirección comprobada al pedir, tras preparación y al despegar. Salto vertical sin deriva.
+- G se rechaza al correr, incluso si Shift entra antes de actualizar la animación; durante
+  patada/pisotón no se activa sprint. Sin cambios en fuentes generadas.
+- Compilación de ambos scripts y arranque del nivel comprobados en Godot 4.6.3;
+  banco temporal: 17 comprobaciones de direcciones y bloqueo de patada, todas correctas.
+
+## 2026-11-16 · Codex · Caídas variadas y contracciones nerviosas
+- Nueva petición expresa: variar las caídas y añadir movimiento nervioso. Sustituye la regla
+  anterior de no añadir espasmos para NPC/zombis del grupo `objetivos`.
+- Cada muerte sortea un perfil continuo: inclinación/giro del torso, brazos y caderas, pierna
+  que cede primero y tiempos de pérdida de apoyo. Jolt resuelve la caída desde la pose actual.
+  Se conserva el reflejo dirigido del disparo; no se aumenta su impulso ni se lanza el cuerpo.
+- Entre 4 y 7 contracciones articulares breves, irregulares y decrecientes, desde la pose física
+  del momento. Terminan a los pocos segundos; después el cadáver descansa y se congela.
+  Los disparos posteriores no reinician la secuencia. El jugador conserva su comportamiento.
+- `tests/variedad_ragdoll.gd`: ocho tiros/posturas iguales con semillas reproducibles; exige
+  diversidad, movimiento articular en el suelo, uniones estables y reposo final. Capturas con
+  `-- --capturas=/ruta`; evidencia en `docs/FISICA_Y_MANEJO.md`. Arte cuadrado y moto conservados.
+- Godot 4.6.3: variedad 37/37, balística 97/97 y manejo 11/11; compilación y arranque de menú/nivel
+  sin errores. En batería, `moto_zombi` falló y pasó aislada (intermitencia conocida). El resumen
+  del shell se interrumpió por editar el ejecutor en marcha; sintaxis comprobada y arranques
+  repetidos aparte. Pendiente verificar Godot 4.7.2.
+
+## 2026-11-16 · Codex · Corrección: impacto visible antes de caer
+- El usuario señala que con f6d9956 los zombis solo se desploman. Causa comprobada: el reflejo
+  registrado en el fotograma mortal no se transfería al ragdoll, y el tono de piernas/core se
+  soltaba demasiado pronto. Las pruebas anteriores no exigían reacción visible del torso.
+- Se copia el estado de los muelles al ragdoll con reloj propio, sin duplicar el desplazamiento
+  que la pose viva ya incluía. Reflejo local más legible. Las piernas conservan apoyo brevemente
+  antes de soltar tono (0,10–0,20 s iniciales; libre a 0,40–0,65 s según zona). Sin pose fija de muerte.
+- El impulso físico de la bala NO aumenta: no añadir lanzamientos globales para fingir reacción.
+  Se mantienen el arte v7 y la conducción de la moto de la entrega anterior.
+- Prueba nueva dentro de balistica.gd: comparar tiro frontal/posterior con muerte sin impulso,
+  exigir >6° dirigidos en cabeza/torso antes de perder 0,35 studs de altura de pelvis. Sobre
+  f6d9956 falla el torso (0–0,12°); en la corrección alcanza 7,85–11,10° antes de la caída.
+- 97/97 balística y batería general 104/104. Godot 4.6.3; falta comprobar 4.7.2.
+  Primer plano no mortal/mortal: `tests/revision_balistica.gd -- --detalle --capturas=...`.
+  Capturas y evidencia: `docs/FISICA_Y_MANEJO.md`.
+
+## 2026-11-16 · Codex · Balística localizada y manejo de moto
+- Petición del usuario: mejorar física de reacciones/muertes por disparos y **conducción de la moto**
+  (aclarado expresamente). Se conserva el arte cuadrado limpio v7.
+- Entrada opcional `recibir_disparo(daño,pieza,impulso,punto)` en Zombi/Maniqui. Arsenal conserva
+  el punto real y usa impulsos acotados por arma; los perdigones se acumulan antes de arrancar Jolt.
+- Ragdoll: por bala pierde tono desde su postura actual, impulso aplicado en la pieza/punto, sin
+  patada global, par prefijado ni ciclo de agonía/espasmos repetidos. Se pueden disparar cadáveres
+  sin otra baja. En vivo, muelles locales por articulación. NPC actual comprobado: Maniqui de pruebas.
+- Moto: dirección progresiva, menos margen de curva al frenar/acelerar, velocidad conservada con
+  agarre, derrape progresivo y pausa de 0,35 s entre frenar y marcha atrás. El freno sujeta la pausa
+  en pendiente (si no, la deriva del apoyo reiniciaba el temporizador y atascaba la moto entre bloques).
+- Archivo compartido `zombi.gd`: solo entrada balística, reacción visual y paso al ragdoll; no se
+  cambian vista, oído, navegación, ataques ni velocidades de IA. El contrato de daño existente sigue.
+- Pruebas nuevas `tests/balistica.gd`, `tests/manejo_moto.gd`, incluidas en la batería general.
+  Revisión visual reproducible: `tests/revision_balistica.gd`. Validado en Godot 4.6.3: 89/89
+  balística, 11/11 manejo, batería general 104/104 en dos tramos por reinicio del entorno.
+  Capturas, límites y resultados: `docs/FISICA_Y_MANEJO.md`.
+
+## 2026-11-16 · Codex · v7: referencias de bloques limpios
+- El usuario aporta tres imágenes: granjero con peto amarillo/azul, repartidor rojo y civil marrón.
+  Dirección vigente: **formas cuadradas sencillas, pocos detalles, nada de repliegues superpuestos**.
+- Reconstruido el arte de las doce variantes: un bloque limpio por segmento, cara mínima, piel
+  uniforme, sangre pequeña por píxeles. Solo elementos de oficio discretos: sombrero, peto,
+  gorra, bolsillo, placa o mochila. Fuera pliegues, tendones, coágulos, parches y capas faciales.
+- Cráneos cerrados en todas las variantes según la referencia limpia; esta decisión sustituye
+  las tres aberturas de v4–v6. Sin mapas normales de poros/tejido ni realismo de piel.
+- Se mantienen quince piezas, pivotes R15, impacto, seis clips y contratos de combate.
+  Godot 4.6.3: 624/624 modelos, 56/56 menú renderizado, batería general 101/102; único fallo
+  `moto_zombi` intermitente, repetición aislada OK. 398–458 triángulos por variante.
+  Vistas y comprobaciones actuales: `docs/MODELOS_LIMPIOS_V7.md`.
+
+## 2026-11-16 · Codex · Corrección v6: TODO cuadrado
+- El usuario aclara que **todas las partes** deben ser cuadradas; la revisión v5 aún tenía
+  elementos ovalados. Ahora ojos, iris, palmas, dedos, pulgares, barba, pliegues, coágulos,
+  cerebro y accesorios son bloques. Torso y miembros tienen sección rectangular constante.
+- Se eliminan esferas, cilindros, tubos, caras suavizadas y biseles redondeados del catálogo.
+  Los rasgos del rostro quedan sobre un plano; cerebro con pliegues ortogonales por bloques.
+- No basta una cabeza cuadrada: **ningún detalle geométrico circular** en futuras revisiones.
+  La caja estricta del generador afecta solo a zombis, no cambia las fuentes del protagonista.
+- Validado en Godot 4.6.3: 624/624 modelos, 56/56 menú renderizado, 102/102 batería general.
+  Normales planas verificadas en GLB; 1.986–2.438 triángulos/variante.
+  Validación y vistas vigentes: `docs/CORRECCION_CUADRADA_V6.md`.
+
 ## 2026-11-16 · Codex · Revisión visual v5 cuadrada
 - Corrección expresa del usuario: **mantener el estilo cuadrado usando al protagonista de ejemplo**.
   Se conserva la geometría cuadrada de v4; el ensayo de cráneos y miembros redondeados se descartó.
@@ -105,7 +374,7 @@ Responder SIEMPRE en español. Presupuesto 0 $: solo recursos gratuitos.
 5. No borrar ni reescribir código del otro sin hablarlo. Si algo suyo falla, anotarlo en "Problemas conocidos".
 6. Todo el juego usa **studs** (1 stud ≈ 0.31 m) y gravedad 35, como el original de Roblox.
 7. Probar antes de subir: abrir el juego desde el editor (F5) y comprobar que no hay errores en la Salida.
-   Además, si se puede ejecutar Godot por consola: `tests/ejecutar_pruebas.sh <ruta a Godot>` (102 comprobaciones
+   Además, si se puede ejecutar Godot por consola: `tests/ejecutar_pruebas.sh <ruta a Godot>` (105 comprobaciones
    automáticas, ~6-7 min; en Windows con Git Bash). Si añades algo importante, añade su prueba.
 
 8. Lee también **`AUDITORIA.md`** (2026-10-23): revisión técnica con fallos comprobados, deuda técnica,
@@ -369,7 +638,7 @@ Freesound (sonidos), Poly Haven y ambientCG (texturas/HDRI), Quaternius y Kenney
   MenuTrucos, lo crea el Jugador solo en desarrollo): interruptores, acciones y teletransporte (`Jugador.teletransportar`,
   zonas en `MenuTrucos.ZONAS`, en metros). Si se añade una zona o mecánica nueva al nivel, añadirla ahí.
 - **Pantalla de carga:** `PantallaCarga.ir_a(get_tree(), ruta)` (`scripts/ui/pantalla_carga.gd`); la usan Jugar y "Volver al menú".
-- Ejecutable: Proyecto → Exportar → Windows Desktop, PCK embebido, sin depuración → `C:\Users\ferna\Documents\godotproyectz\versiones\v0.5\V0.5.exe` (versión actual: V0.5, desde el 2026-11-08; se cambia en un solo sitio, `application/config/version` de project.godot, y la ruta en export_presets.cfg) (un solo .exe, ~110 MB). Las plantillas de exportación 4.7.2 ya están instaladas.
+- Ejecutable: Proyecto → Exportar → Windows Desktop, PCK embebido, sin depuración → `C:\Users\ferna\Documents\godotproyectz\versiones\V0.7.2\V0.7.2.exe` (versión actual: V0.7.2; se cambia en un solo sitio, `application/config/version` de project.godot, y la ruta en export_presets.cfg) (un solo .exe, ~110 MB). Las plantillas de exportación 4.7.2 ya están instaladas.
 
 ## Arreglos de jugabilidad (2026-10-24, KangooG)
 - Disparo: la bala sale del `Muzzle` en la dirección del cañón (`Arsenal.salida_bala`); al apuntar/disparar el

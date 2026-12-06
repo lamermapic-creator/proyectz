@@ -1,0 +1,118 @@
+Corrección de impacto visible. Godot 4.6.3. Base: f6d9956.
+
+
+BALISTICA impacto_visible pieza=Head sentido=-1 giro=15.08 grados antes_de_caer=0.300 s
+BALISTICA impacto_visible pieza=Head sentido=1 giro=12.35 grados antes_de_caer=0.300 s
+BALISTICA impacto_visible pieza=UpperTorso sentido=-1 giro=11.10 grados antes_de_caer=0.283 s
+BALISTICA impacto_visible pieza=UpperTorso sentido=1 giro=7.85 grados antes_de_caer=0.233 s
+BALISTICA caída estiramiento=0.104 velocidad_max=9.801 quieto=true
+BALISTICA comprobaciones=97 fallos=0
+
+Batería general final, 104 grupos:
+
+OK    compilar todos los scripts
+OK    unidad
+OK    pasos
+OK    disparo
+OK    oye_disparo
+OK    sigilo
+OK    oclusion
+OK    jauria
+OK    navegacion
+OK    ataque_y_muerte
+OK    regeneracion
+OK    danio_zombi
+OK    maniqui
+OK    andar
+OK    cadencia
+OK    completo
+OK    rendimiento
+OK    vista_frente
+OK    vista_espalda
+OK    vista_pared
+OK    vista_lejos
+OK    vista_postura
+OK    vista_sigue
+OK    anticipar
+OK    busqueda
+OK    reaccion
+OK    indicador
+OK    ataque_pared
+OK    herida_lejos
+OK    fondo_mundo
+OK    balistica
+OK    manejo_moto
+OK    moto_conducir
+OK    moto_salto
+OK    moto_morro
+OK    moto_cuesta
+OK    moto_bloque
+OK    moto_lento
+OK    moto_levantar
+OK    moto_atropello
+OK    moto_zombi
+OK    moto_choque
+OK    moto_disparar
+OK    moto_golpear
+OK    moto_derrape
+OK    moto_bajar
+OK    moto_suspension
+OK    moto_empinada_15
+OK    moto_empinada_30
+OK    moto_empinada_50
+OK    moto_bajada
+OK    moto_morro_30fps
+OK    moto_empinada_50_30fps
+OK    moto_eyecta_bloque20_50
+OK    moto_eyecta_bloque40_50
+OK    moto_eyecta_muro_35
+OK    moto_fila_--vel=6
+OK    moto_fila_--vel=12_--lado=0.6
+OK    moto_levantar_hueco_--x=-33.9_--ang=45
+OK    moto_levantar_hueco_--x=-35.68_--ang=0
+OK    moto_apuntar360
+OK    moto_apuntar360_--mover
+OK    moto_giros
+OK    moto_atasco_0_3_0
+OK    moto_atasco_0_3_25
+OK    moto_atasco_0_16_25
+OK    moto_atasco_0_8_50
+OK    derribo_llano
+OK    dintel
+OK    dintel_bajo
+OK    cc_todo_manos
+OK    cc_todo_Cuchillo
+OK    cc_todo_Bate
+OK    cc_todo_Pistola
+OK    cc_todo_Rifle
+OK    cc_golpes_manos
+OK    cc_golpes_Cuchillo
+OK    cc_golpes_Machete
+OK    cc_golpes_Bate
+OK    fisica_empujon
+OK    fisica_patada
+OK    suelo_pisoton
+OK    suelo_puno
+OK    suelo_cuchillo
+OK    suelo_bate
+OK    suelo_pisoton --muerto
+OK    suelo_cuchillo --muerto --distancia=4.0
+OK    suelo_puno --distancia=4.2
+OK    suelo_puno --grupo
+OK    suelo_pisoton --grupo
+OK    suelo_cuchillo --grupo
+OK    suelo_puno --grupo --mira_abajo
+OK    suelo_pisoton --grupo --mira_abajo
+OK    ragdoll_empuje
+OK    ragdoll_alto
+OK    ragdoll_morir
+OK    ragdoll_limites
+OK    ragdoll_j_derribo
+OK    ragdoll_j_caida
+OK    ragdoll_j_aterriza
+OK    ragdoll_j_morir
+OK    ragdoll_j_moto
+OK    arrancar menú principal 10 s sin errores
+OK    arrancar res://escenas/pruebas_movimiento.tscn 10 s sin errores
+=========================================
+TODO BIEN

@@ -1,0 +1,91 @@
+extends SceneTree
+
+func _initialize() -> void:
+	probar.call_deferred()
+
+func tecla(codigo: Key, activa: bool) -> void:
+	var entrada := InputEventKey.new()
+	entrada.keycode = codigo
+	entrada.physical_keycode = codigo
+	entrada.pressed = activa
+	Input.parse_input_event(entrada)
+
+func probar() -> void:
+	change_scene_to_file("res://escenas/pruebas_movimiento.tscn")
+	await scene_changed
+	var j: Jugador = current_scene.get_node("Jugador")
+	j.teletransportar(Vector3(-100, 0, 100), 0.0)
+	j.arsenal.dar_arma("Rifle", true)
+	j.arsenal._equipar("Rifle")
+	j.arsenal.switching = null
+	var fallos := 0
+	for apuntando in [false, true]:
+		j.teletransportar(Vector3(-100, 0, 100), 0.0)
+		fallos += await comprobar_marcha(j, apuntando)
+	print("MARCHA_ARMADA modos=2 fallos=", fallos)
+	quit(fallos)
+
+
+func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
+	var a := j.arsenal.anim
+	for i in 65:
+		j.aiming = apuntando
+		await process_frame
+	var margen := INF
+	var altura := 0.0
+	var amplitud := 0.0
+	var maximo_lateral := 0.0
+	var velocidad := 0.0
+	var sin_apoyo := 0
+	var clips_vistos := {}
+	var flexion_minima := INF
+	var cruces := 0
+	var distancia_en_cruce := INF
+	var giro_torso := 0.0
+	var inclinacion_torso := 0.0
+	var salto_del_pie := 0.0
+	var pies_previos := {}
+	for codigo in [KEY_A, KEY_D, KEY_A, KEY_D]:
+		tecla(codigo, true)
+		for i in 68:
+			j.aiming = apuntando
+			await process_frame
+			maximo_lateral = maxf(maximo_lateral, a.lat_k)
+			for nombre in ["LeftFoot", "RightFoot"]:
+				var bota: Node3D = j.rig.P[nombre]
+				var pos := bota.global_position
+				if pies_previos.has(nombre):
+					salto_del_pie = maxf(salto_del_pie, pos.distance_to(pies_previos[nombre]))
+				pies_previos[nombre] = pos
+			if a.lat_k > 0.65:
+				velocidad = maxf(velocidad, j.vel_real.length())
+				var pecho: Node3D = j.rig.P.UpperTorso
+				var frente := Rbx.flat(-pecho.global_basis.z).normalized()
+				giro_torso = maxf(giro_torso, rad_to_deg(frente.angle_to(-j.global_basis.z)))
+				inclinacion_torso = maxf(inclinacion_torso, rad_to_deg(pecho.global_basis.y.angle_to(Vector3.UP)))
+				for pie in [a.feet.L, a.feet.R]:
+					if pie.has("paso_lateral"):
+						clips_vistos[bool(pie.paso_lateral.guia)] = true
+				if bool(a.feet.L.get("anim_paso", false)) and bool(a.feet.R.get("anim_paso", false)):
+					sin_apoyo += 1
+				for nombre in ["LeftKnee", "RightKnee"]:
+					var rodilla: RigPersonaje.Motor = j.rig.M[nombre]
+					var angulo := rad_to_deg(rodilla.transform.basis.get_rotation_quaternion().get_angle())
+					flexion_minima = minf(flexion_minima, angulo)
+				var izq: Vector3 = j.rig.P.LeftFoot.global_position
+				var der: Vector3 = j.rig.P.RightFoot.global_position
+				var separacion := (der - izq).dot(j.global_basis.x)
+				if separacion < -0.025:
+					cruces += 1
+					distancia_en_cruce = minf(distancia_en_cruce, absf((der - izq).dot(j.global_basis.z)))
+				margen = minf(margen, separacion)
+				amplitud = maxf(amplitud, separacion)
+				altura = maxf(altura, absf(der.y - izq.y))
+		tecla(codigo, false)
+	var velocidad_esperada := 2.45 if apuntando else 3.10
+	print("MARCHA_AD apuntando=", apuntando, " velocidad=", velocidad, " ancho=", amplitud, " sin apoyo=", sin_apoyo, " clips=", clips_vistos.size(), " flexión mínima=", flexion_minima, " cruces=", cruces, " separación delante=", distancia_en_cruce)
+	print("MARCHA_TORSO apuntando=", apuntando, " giro=", giro_torso, " inclinación=", inclinacion_torso, " distancia máxima por cuadro=", salto_del_pie)
+	var paso_correcto := margen > 0.32 if apuntando else cruces > 0 and margen > -0.24 and distancia_en_cruce > 0.68
+	var estable := maximo_lateral > 0.9 and paso_correcto and amplitud < 1.9 and altura < 0.55 and sin_apoyo == 0 and clips_vistos.size() == 2 and flexion_minima > 15.0
+	var torso_erguido := giro_torso < 7.0 and inclinacion_torso < 5.0
+	return 0 if estable and torso_erguido and salto_del_pie < 0.42 and absf(velocidad - velocidad_esperada) < 0.05 else 1

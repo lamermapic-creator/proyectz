@@ -29,11 +29,11 @@ const OBST_BAJO := 1.4          # (studs, ~43 cm) más bajo que esto, el piloto 
 const ESCALON_RAPIDO := 0.78    # deprisa, algo más (~24 cm). (2026-10-29) Antes despacio solo subía 14 cm y deprisa 19: tras
 								# chocar con un bloque de 20 cm a medias (una rueda arriba y otra abajo) ya no podía subirlo nunca
 const ATRAS := 5.0             # marcha atrás (empujando con los pies)
-const AGARRE_RUEDA := 0.95     # coeficiente de agarre del neumático (acelerando, la rueda de atrás lleva ~80 % del peso)
+const AGARRE_RUEDA := 1.09     # coeficiente de agarre del neumático (acelerando, la rueda de atrás lleva ~80 % del peso)
 const BATALLA := 4.6           # distancia entre ejes
 const GRAV := 35.0
-const AGARRE := 160.0          # cuánto se frena el deslizamiento lateral (studs/s²)
-const AGARRE_DERRAPE := 9.0   # con el freno de mano
+const FRENO_MANO := 22.0       # desaceleración longitudinal de la rueda trasera en el suelo
+const AGARRE_DERRAPE := 19.0   # con el freno de mano
 const MARCHAS := [0.0, 11.0, 19.0, 28.0, 38.0, 54.0] # velocidad máxima de cada marcha
 const RUIDO_RALENTI := 26.0    # radio del ruido del motor al ralentí (studs)
 const RUIDO_MAX := 95.0        # a tope de vueltas
@@ -56,6 +56,8 @@ var yaw_rate := 0.0
 var rpm := 0.0                 # 0..1
 var marcha := 1
 var gas := 0.0
+const PAUSA_ATRAS := 0.35 # S frena primero; al parar hay una pausa antes de empujar hacia atrás
+var _espera_atras := 0.0
 var frenando := 0.0
 var derrapando := 0.0          # 0..1
 var aparcada := true           # sobre la pata de cabra
@@ -82,7 +84,7 @@ const SUSP_SAG := 0.12         # compresión con el peso de la moto (con piloto,
 const SUSP_SAG_PILOTO := 0.2
 const SUSP_RECORRIDO := 0.6    # compresión máxima (hace tope)
 const SUSP_K := 170.0          # rigidez (frecuencia ~2 Hz)
-const SUSP_C := 10.0           # amortiguación (rebota un poco)
+const SUSP_C := 22.0           # amortiguación cercana a la crítica
 var cab_suelo := 0.0           # inclinación del suelo bajo las ruedas (suavizada)
 var suelo_del := {}            # último apoyo de cada rueda {pos, normal} (para aplastar el neumático)
 var suelo_tras := {}
@@ -108,8 +110,10 @@ var _giro_ruedas := 0.0
 var _ruido_t := 0.0
 var _golpeados := {}           # id del objetivo -> hora del último golpe
 var _reloj := 0.0
-var _audio_motor: AudioStreamPlayer3D
-var _audio_derrape: AudioStreamPlayer3D
+const AudioEspacial := preload("res://scripts/armas/audio_espacial.gd")
+var _audio_motor: AudioEspacial
+var _audio_neumatico: AudioEspacial
+var _nivel_neumatico := 0.0
 var _chispa_t := 0.0
 var ultimo_choque := 0.0       # (para las pruebas y el HUD)
 var atropellos := 0
@@ -119,7 +123,8 @@ func _ready() -> void:
 	add_to_group(GRUPO)
 	motion_mode = MOTION_MODE_FLOATING
 	collision_layer = 1
-	collision_mask = 1
+	set_meta("superficie_audio", "Metal")
+	collision_mask = 1 | 4 | Ragdoll.CAPA
 	rumbo = rotation.y
 	rotation = Vector3(0, rumbo, 0)
 	n = ModeloMoto.construir(self)
@@ -137,20 +142,20 @@ func _ready() -> void:
 		var esf := SphereShape3D.new()
 		esf.radius = 0.55
 		cr.shape = esf
+		cr.set_meta("superficie_audio", "Rubber")
 		cr.position = Vector3(0, ModeloMoto.R_RUEDA, z)
 		add_child(cr)
 		_formas.append([cr, cr.transform])
-	_audio_motor = AudioStreamPlayer3D.new()
+	_audio_motor = AudioEspacial.new()
 	_audio_motor.stream = _sonido_motor()
 	_audio_motor.unit_size = 14.0
 	_audio_motor.max_distance = 700.0
-	_audio_motor.volume_db = -4.0
+	_audio_motor.nivel_fuente_db = -4.0
 	add_child(_audio_motor)
-	_audio_derrape = AudioStreamPlayer3D.new()
-	_audio_derrape.stream = _sonido_derrape()
-	_audio_derrape.unit_size = 10.0
-	_audio_derrape.volume_db = -80.0
-	add_child(_audio_derrape)
+	_audio_neumatico = AudioEspacial.new()
+	_audio_neumatico.stream = _sonido_neumatico()
+	_audio_neumatico.unit_size = 7.0
+	add_child(_audio_neumatico)
 	_poner_en_el_suelo()
 	_visual(0.0)
 
@@ -218,16 +223,18 @@ func se_puede_subir() -> bool:
 
 ## ---------------------------------------------------------------- subir / bajar / caer
 func subir(j: Node) -> void:
+	_espera_atras = 0.0
 	piloto = j
 	aparcada = false
 	motor_on = true
 	if not _audio_motor.playing:
-		_audio_motor.play()
-	Efectos.sonido(self, "Draw", global_position, 0.6, 0.5)
+		_audio_motor.reproducir()
+	Efectos.sonido(self, "BikeMount", global_position + Vector3.UP, 0.66)
 
 
 ## el piloto se baja (o sale despedido). Parada o casi: se queda en la pata de cabra
 func bajar() -> void:
+	Efectos.sonido(self, "BikeStand", global_position, 0.48)
 	piloto = null
 	motor_on = false
 	gas = 0.0
@@ -257,7 +264,7 @@ func caer(lado := 0.0) -> void:
 func levantar() -> void:
 	if not caida:
 		return
-	var de_pie := _pose_de_pie()
+	var de_pie := [_lev_hasta.origin, atan2(-_lev_hasta.basis.z.x, -_lev_hasta.basis.z.z)] if levantando else _pose_de_pie()
 	_quitar_fisica()
 	# la moto queda donde se paró, en la pata, mirando hacia donde apuntaba
 	global_transform = Transform3D(Basis(Vector3.UP, de_pie[1]), de_pie[0])
@@ -279,24 +286,46 @@ func levantar() -> void:
 	inclinacion = 0.2
 
 
-func empezar_a_levantar() -> void:
-	if caida and not levantando:
+func exclusion_levantar() -> Array[RID]:
+	var rids: Array[RID] = [get_rid()]
+	if is_instance_valid(_fisica):
+		rids.append(_fisica.get_rid())
+	return rids
+
+
+func se_puede_levantar() -> bool:
+	return caida and not levantando and (_fisica == null or (_fisica.linear_velocity.length() < 1.2 and _fisica.angular_velocity.length() < 0.85))
+
+
+func cancelar_levantar() -> void:
+	if not levantando:
+		return
+	levantando = false
+	lev_k = 0.0
+	if _fisica != null:
+		_fisica.global_transform = cuerpo_cf()
+		_fisica.collision_layer = 1
+		_fisica.collision_mask = 1 | 4 | 16
+		_fisica.freeze = false
+
+
+func empezar_a_levantar() -> bool:
+	if se_puede_levantar():
+		var de_pie := _pose_de_pie(false)
+		if de_pie.is_empty():
+			return false
 		levantando = true
 		lev_k = 0.0
 		vel_h = Vector3.ZERO
 		# desde donde quedó tumbada hasta de pie en la pata (la física se para mientras la levantan)
 		_lev_desde = cuerpo_cf()
-		var de_pie := _pose_de_pie()
 		_lev_hasta = Transform3D(Basis(Vector3.UP, de_pie[1]) * Basis(Vector3.BACK, 0.2), de_pie[0])
 		if _fisica != null:
 			_fisica.freeze = true
 			_fisica.collision_layer = 0 # (no empuja al que la está levantando)
 			_fisica.collision_mask = 0
-
-
-## lado hacia el que apunta la parte de arriba de la moto tumbada (donde queda el asiento)
-func lado_arriba() -> Vector3:
-	return Rbx.flat(cuerpo_cf().basis.y).normalized()
+		return true
+	return false
 
 
 ## el piloto sale despedido (choque fuerte, aterrizaje imposible). Cómo sale y cómo cae la moto dependen del golpe
@@ -319,11 +348,8 @@ func _tirar_piloto(motivo: String, impacto: float, normal := Vector3.ZERO) -> vo
 			# por encima del manillar y del obstáculo: casi toda la velocidad que llevaba, y hacia arriba
 			imp = vh * 0.9 + Vector3(0, 6.0 + vh.length() * 0.16, 0)
 		"choque":
-			# contra una pared alta: lo que iba hacia ella se frena (se estrella y cae al pie); lo de lado sigue
-			imp = vh * 0.85 + Vector3(0, 4.0 + impacto * 0.08, 0)
-			if normal != Vector3.ZERO:
-				var hacia := minf(0.0, imp.dot(normal))
-				imp -= normal * hacia * 0.85
+			# El piloto mantiene su trayectoria inicial. La pared lo frena al tocar el ragdoll.
+			imp = vh * 0.88 + Vector3.UP * clampf(3.8 + impacto * 0.16, 4.0, 12.0)
 		_:
 			# aterrizaje imposible: sigue hacia donde iba
 			imp = v * 0.8 + Vector3(0, 5.0 + impacto * 0.1, 0)
@@ -349,10 +375,14 @@ func _caida_segun_golpe(b: RigidBody3D) -> void:
 			b.linear_velocity = vh * azar.call(0.35, 0.55) + Vector3(0, azar.call(3.0, 6.0), 0)
 			b.angular_velocity = -der * (vh.length() / BATALLA * azar.call(0.7, 1.15)) \
 				+ adel * azar.call(-1.6, 1.6) + Vector3(0, azar.call(-1.2, 1.2), 0)
+		"aterrizaje_morro":
+			# La rueda delantera recibe el golpe, la cola sigue por inercia y pasa por encima.
+			b.linear_velocity = vh * 0.58 + Vector3.UP * clampf(float(g.impacto) * 0.10, 2.0, 6.0)
+			b.angular_velocity = -der * clampf(vh.length() / BATALLA + float(g.impacto) * 0.075, 2.2, 9.0) + adel * (-caida_lado * 1.3)
 		"choque":
 			# rebota contra la pared y cae de lado, girando
-			var n: Vector3 = g.normal if (g.normal as Vector3) != Vector3.ZERO else -adel
-			var rebote: Vector3 = vh - n * vh.dot(n) * float(azar.call(1.15, 1.35))
+			var normal_pared: Vector3 = g.normal if (g.normal as Vector3) != Vector3.ZERO else -adel
+			var rebote: Vector3 = vh - normal_pared * vh.dot(normal_pared) * float(azar.call(1.15, 1.35))
 			b.linear_velocity = rebote * azar.call(0.25, 0.45) + Vector3(0, azar.call(1.0, 3.0), 0)
 			b.angular_velocity = adel * (-caida_lado * azar.call(1.5, 3.5)) + der * azar.call(-2.0, 2.0) \
 				+ Vector3(0, azar.call(-2.5, 2.5) * clampf(vh.length() / 30.0, 0.3, 1.0), 0)
@@ -363,33 +393,31 @@ func _caida_segun_golpe(b: RigidBody3D) -> void:
 				+ Vector3(0, azar.call(-2.0, 2.0), 0)
 
 
-## ---------------------------------------------------------------- cada fotograma
-func _process(dt: float) -> void:
-	dt = minf(dt, 0.1)
-	# con piloto, el Jugador la mueve (paso) en su propio _process: así cuerpo y moto van a la vez
-	if piloto != null and is_instance_valid(piloto):
-		return
-	piloto = null
-	paso(dt, {})
+var _ultimo_paso_fisico := -1
 
 
 ## mandos: gas, freno (0..1), giro (-1 izquierda .. 1 derecha), freno_mano (bool), inclinar (-1..1, en el aire)
 func paso(dt: float, mandos: Dictionary) -> void:
+	if Engine.is_in_physics_frame():
+		_ultimo_paso_fisico = Engine.get_physics_frames()
 	_reloj += dt
 	if caida and (_fisica != null or levantando):
 		_paso_fisica(dt)
 		return
-	var g_in := float(mandos.get("gas", 0.0))
-	var f_in := float(mandos.get("freno", 0.0))
-	var giro_in := float(mandos.get("giro", 0.0))
+	var g_in := clampf(float(mandos.get("gas", 0.0)), 0.0, 1.0)
+	var f_in := clampf(float(mandos.get("freno", 0.0)), 0.0, 1.0)
+	var giro_in := clampf(float(mandos.get("giro", 0.0)), -1.0, 1.0)
 	var mano: bool = mandos.get("freno_mano", false)
-	gas = Rbx.damp(gas, g_in if motor_on else 0.0, 8.0, dt)
+	gas = Rbx.damp(gas, g_in if motor_on and not mano else 0.0, 8.0, dt)
 	frenando = f_in
 	var f := adelante()
 	var r := derecha()
 	var v_f := vel_h.dot(f)
 	var v_l := vel_h.dot(r)
-	var va := absf(v_f)
+	var vf_inicial := v_f
+	var frenaba_avance := f_in > 0.05 and v_f > 0.5
+	if mano or f_in <= 0.05 or g_in > 0.05 or frenaba_avance:
+		_espera_atras = 0.0
 
 	if caida:
 		# tumbada: se arrastra hasta pararse (chispas si va deprisa)
@@ -409,26 +437,28 @@ func paso(dt: float, mandos: Dictionary) -> void:
 		caida_k = maxf(0.0, caida_k - dt / 0.8)
 		if not en_aire:
 			# --- motor y frenos
-			if g_in > 0.05 and motor_on:
-				if v_f < -0.5:
-					v_f = minf(0.0, v_f + FRENO * g_in * dt)
-				else:
-					# curva de par: mucho empuje abajo (arranca y sube cuestas con fuerza) que se acaba en la punta
-					var k_v := clampf(v_f / VMAX, 0.0, 1.0)
-					var empuje := ACEL * gas * (1.6 - 0.9 * k_v) * (1.0 - pow(k_v, 4.0))
-					# (2026-10-29) la rueda no puede empujar más de lo que agarra: en una cuesta muy empinada patina
-					# (cuesta arriba a más de ~40° ya no gana velocidad: si no, trepaba paredes de 50° como un cohete)
-					if apoyo == 2:
-						empuje = minf(empuje, AGARRE_RUEDA * GRAV * cos(cab_suelo) * 0.8)
-					v_f += empuje * dt
+			if g_in > 0.05 and motor_on and not mano:
+				# El motor empuja hacia delante con el par disponible incluso al rodar cuesta abajo.
+				# No clavar la velocidad en cero antes de aplicar gravedad.
+				var k_v := clampf(v_f / VMAX, 0.0, 1.0)
+				var empuje := ACEL * gas * (1.0 - f_in) * (1.6 - 0.9 * k_v) * (1.0 - pow(k_v, 4.0))
+				if apoyo == 2:
+					empuje = minf(empuje, AGARRE_RUEDA * GRAV * cos(cab_suelo) * 0.8)
+				v_f += empuje * dt
 			if f_in > 0.05:
 				if v_f > 0.5:
 					v_f = maxf(0.0, v_f - FRENO * f_in * dt)
-				elif g_in < 0.05:
-					# parada: marcha atrás, empujando con los pies
-					v_f = move_toward(v_f, -ATRAS * f_in, 11.0 * dt)
-			if mano:
-				v_f = move_toward(v_f, 0.0, 9.0 * dt)
+				elif g_in < 0.05 and not mano:
+					# S no cambia de sentido en el instante de detenerse.
+					if v_f > 0.1:
+						v_f = maxf(0.0, v_f - FRENO * f_in * dt)
+						_espera_atras = 0.0
+					else:
+						v_f = minf(v_f, 0.0) # absorber el pequeño avance numérico del apoyo
+						var anterior := _espera_atras
+						_espera_atras += dt
+						var paso_atras := maxf(0.0, _espera_atras - maxf(anterior, PAUSA_ATRAS))
+						v_f = move_toward(v_f, -ATRAS * f_in, 11.0 * paso_atras)
 			# rozamiento, aire y freno motor
 			var roce := 1.0 + 0.0025 * v_f * v_f + (2.5 if (g_in < 0.05 and motor_on) else 0.0) + (4.0 if not motor_on and piloto == null else 0.0)
 			v_f = move_toward(v_f, 0.0, roce * dt)
@@ -438,31 +468,21 @@ func paso(dt: float, mandos: Dictionary) -> void:
 				if apoyo == 2:
 					# (empujando hacia atrás con los pies, el piloto aguanta casi todo el peso: si no, con la rueda de
 					# delante metida en un hueco no había forma de sacarla marcha atrás)
-					var k_g := 0.25 if (piloto != null and f_in > 0.05 and g_in < 0.05 and v_f < 0.6) else 1.0
+					var empujando_atras := piloto != null and f_in > 0.05 and g_in < 0.05 and v_f <= 0.1
+					var k_g := 0.08 if empujando_atras else 1.0
 					v_f -= GRAV * sin(cab_suelo) * dt * k_g
+					if empujando_atras:
+						v_f = clampf(v_f, -ATRAS, 0.0)
+					if f_in > 0.05 and g_in < 0.05 and _espera_atras > 0.0 and _espera_atras <= PAUSA_ATRAS:
+						# Durante la pausa el freno sujeta la pendiente; no reinicia el temporizador por deriva.
+						v_f = 0.0
 				# parada sin tocar nada con alguien encima: el piloto la sujeta con el freno
-				if piloto != null and g_in < 0.05 and f_in < 0.05 and absf(v_f) < 1.2:
+				if piloto != null and g_in < 0.05 and f_in < 0.05 and absf(v_f) < 1.2 and absf(cab_suelo) < deg_to_rad(6.0):
 					v_f = move_toward(v_f, 0.0, 30.0 * dt)
-			# --- dirección: el manillar gira mucho parado y muy poco deprisa
-			var lim := lerpf(0.62, 0.075, Rbx.smooth(clampf(va / 55.0, 0.0, 1.0)))
-			# y nunca más de lo que permite la inclinación máxima (aceleración lateral = g·tan(48°))
-			if va > 1.0:
-				lim = minf(lim, atan(BATALLA * GRAV * tan(INCL_MAX) * 0.92 / (va * va)))
-			if piloto == null:
-				giro_in = 0.0
-			direccion = Rbx.damp(direccion, -giro_in * lim, 7.0, dt)
-			yaw_rate = v_f * tan(direccion) / BATALLA
-			# freno de mano deprisa: la rueda de atrás se va (sobreviraje) y la moto derrapa
-			derrapando = Rbx.damp(derrapando, 1.0 if (mano and va > 10.0) else 0.0, 6.0, dt)
-			yaw_rate *= 1.0 + 0.9 * derrapando
-			rumbo = Rbx.wrap_a(rumbo + yaw_rate * dt)
-			# la velocidad sigue al nuevo rumbo (agarre); derrapando, se queda atrás
-			var f2 := adelante()
-			var r2 := derecha()
-			var vel := f * v_f + r * v_l
-			v_f = vel.dot(f2)
-			v_l = move_toward(vel.dot(r2), 0.0, lerpf(AGARRE, AGARRE_DERRAPE, derrapando) * dt)
-			vel_h = f2 * v_f + r2 * v_l
+			if mano:
+				var fuerza_freno := FRENO_MANO * (1.0 if apoyo == 2 else 0.55)
+				v_f = move_toward(v_f, 0.0, fuerza_freno * dt)
+			_paso_direccion(dt, giro_in, mano, v_f, v_l, (v_f - vf_inicial) / maxf(dt, 0.0001))
 		else:
 			yaw_rate = Rbx.damp(yaw_rate, 0.0, 1.5, dt)
 			rumbo = Rbx.wrap_a(rumbo + yaw_rate * dt)
@@ -496,10 +516,39 @@ func paso(dt: float, mandos: Dictionary) -> void:
 
 	# --- motor: marchas, revoluciones, sonido y ruido para los zombis
 	_paso_motor(dt, v_now, g_in)
-	# --- atropellos
-	if piloto != null or absf(v_now) > ATROPELLO_MIN:
-		_atropellar()
 	_visual(dt)
+
+
+## Dirección progresiva y presupuesto de agarre compartido entre frenada/aceleración y curva.
+## Con agarre se conserva el módulo de velocidad: proyectarla cada fotograma perdía energía según FPS.
+func _paso_direccion(dt: float, giro_in: float, mano: bool, v_f: float, v_l: float, acel: float) -> void:
+	var va := absf(v_f)
+	var lim := lerpf(0.62, 0.075, Rbx.smooth(clampf(va / 55.0, 0.0, 1.0)))
+	if va > 1.0:
+		lim = minf(lim, atan(BATALLA * GRAV * tan(INCL_MAX) * 0.92 / (va * va)))
+	if piloto == null:
+		giro_in = 0.0
+	var antes := direccion
+	direccion = Rbx.damp(direccion, -giro_in * lim, lerpf(9.0, 5.0, smoothstep(6.0, 45.0, va)), dt)
+	# El ángulo medio integra el giro de este paso, en vez de usar solo el valor final.
+	var media := (antes + direccion) * 0.5
+	derrapando = Rbx.damp(derrapando, smoothstep(8.0, 22.0, va) if mano and absf(giro_in) > 0.15 else 0.0, 10.0, dt)
+	var agarre := AGARRE_RUEDA * GRAV * maxf(0.2, cos(cab_suelo)) * (1.0 if apoyo == 2 else 0.65)
+	var uso_long := minf(absf(acel), agarre * 0.92)
+	var lateral := sqrt(maxf(0.0, agarre * agarre - uso_long * uso_long))
+	var objetivo := v_f * tan(media) / BATALLA * (1.0 + 0.24 * derrapando)
+	var max_giro := lateral / maxf(va, 1.0) * (1.0 + 0.10 * derrapando)
+	objetivo = clampf(objetivo, -max_giro, max_giro)
+	var giro_antes := yaw_rate
+	yaw_rate = move_toward(yaw_rate, objetivo, 2.8 * dt)
+	# El límite de neumático también se cumple tras un cambio de velocidad o de frenada.
+	yaw_rate = clampf(yaw_rate, -max_giro, max_giro)
+	var delta := (giro_antes + yaw_rate) * 0.5 * dt
+	var vel := adelante() * v_f + derecha() * v_l
+	rumbo = Rbx.wrap_a(rumbo + delta)
+	vel = vel.rotated(Vector3.UP, delta * lerpf(1.0, 0.65, derrapando))
+	var lat := move_toward(vel.dot(derecha()), 0.0, lerpf(lateral, minf(lateral, AGARRE_DERRAPE), derrapando) * dt)
+	vel_h = adelante() * vel.dot(adelante()) + derecha() * lat
 
 
 ## ---------------------------------------------------------------- suelo, cuestas, saltos y aterrizajes
@@ -560,6 +609,24 @@ func _mover(dt: float) -> void:
 	# --- las ruedas tantean el suelo donde van a estar
 	var h_del := _apoyo_rueda(true, e_d0, fin_d)
 	var h_tras := _apoyo_rueda(false, e_t0, fin_t)
+	# El eje delantero puede cruzar una losa entre pasos aunque el centro siga en el aire.
+	if apoyo0 == 0 and c_libre < -0.35 and fin_d.y < e_d0.y:
+		var contacto := _barrer_morro(e_d0, fin_d) if not h_del.has("y") else {}
+		if h_del.has("y") and fin_d.y <= float(h_del.y):
+			var normal: Vector3 = h_del.normal
+			var golpe_morro := (e_d0 - fin_d).dot(normal) / maxf(dt, 0.001)
+			if c_libre < _pendiente(normal) - 0.95 and golpe_morro > 12.0:
+				var fraccion := (e_d0.y - float(h_del.y)) / (e_d0.y - fin_d.y)
+				contacto = {"fraccion": clampf(fraccion, 0.0, 1.0), "normal": normal}
+		if not contacto.is_empty():
+			var fraccion: float = contacto.fraccion
+			var c_contacto := lerpf(c0, c_libre, fraccion)
+			var eje_contacto := e_d0.lerp(fin_d, fraccion)
+			cabeceo = c_contacto
+			global_position += eje_contacto - _eje_en(p0, c_contacto, true) + Vector3.UP * 0.06
+			var impacto_morro := (e_d0 - fin_d).dot(contacto.normal) / maxf(dt, 0.001)
+			_tirar_piloto("aterrizaje_morro", maxf(CHOQUE, impacto_morro), contacto.normal)
+			return
 	# una rueda contra algo que no puede subir (bordillo alto, pared, cuesta de más de ~60°): no avanza más
 	var frac := 1.0
 	if h_del.has("bloq"):
@@ -568,10 +635,13 @@ func _mover(dt: float) -> void:
 		frac = minf(frac, float(h_tras.bloq))
 	var impacto_rueda := 0.0
 	var n_rueda := Vector3.ZERO
+	var bloqueo_tras := h_tras.has("bloq") and float(h_tras.bloq) <= frac
 	if frac < 1.0:
 		var dl := d.length()
 		if dl > 1e-5:
-			n_rueda = -d / dl
+			var contacto_bloqueado := h_tras if bloqueo_tras else h_del
+			var normal := Rbx.flat(contacto_bloqueado.get("normal", Vector3.ZERO))
+			n_rueda = normal.normalized() if normal.dot(d) < -0.001 else -d / dl
 			impacto_rueda = maxf(0.0, -Rbx.flat(_vel_antes).dot(n_rueda))
 		# lo que iba contra el obstáculo se para (no se acumula velocidad empujando)
 		var plano := f * vh_f + r * vl
@@ -598,6 +668,11 @@ func _mover(dt: float) -> void:
 	# --- ¿qué ruedas tocan? (en el suelo: si el suelo se aparta más deprisa de lo que la gravedad la baja, despega)
 	var tol_d := 0.004 + g2 * 0.3 if _toca_del else 0.0
 	var tol_t := 0.004 + g2 * 0.3 if _toca_tras else 0.0
+	# La rueda se extiende al bajar un bordillo. La carrocería sigue el descenso con
+	# recorrido de suspensión, sin convertir el canto en un despegue de rampa.
+	if apoyo0 == 2 and absf(_pend_del) < 0.18 and absf(_pend_tras) < 0.18 and absf(vf) < 45.0:
+		tol_d = maxf(tol_d, _extender_rueda_bordillo(h_del, fin_d.y, dt))
+		tol_t = maxf(tol_t, _extender_rueda_bordillo(h_tras, fin_t.y, dt))
 	var cd := h_del.has("y") and float(h_del.y) >= fin_d.y - tol_d
 	var ct := h_tras.has("y") and float(h_tras.y) >= fin_t.y - tol_t
 	var m := m_libre
@@ -679,7 +754,7 @@ func _mover(dt: float) -> void:
 				# un escalón alto subido de golpe: frena y sacude
 				vf *= 1.0 - minf(0.3, (subida - 0.3) * 0.6)
 				if piloto != null and "shake" in piloto:
-					piloto.shake = minf(1.0, piloto.shake + subida * 0.5)
+					piloto.shake = minf(1.0, piloto.shake + minf(subida * 0.18, 0.14))
 		_pend_del = sdn
 		_pend_tras = stn
 		# velocidad vertical de cada rueda: la de su cuesta. Si el suelo la empuja hacia arriba de golpe (el canto
@@ -741,7 +816,18 @@ func _mover(dt: float) -> void:
 	vel_h = f * vf + r * vl
 	var p1 := _raiz(m, c)
 	var y := p1.y
+	# El ajuste de altura de las ruedas no debe colocar el chasis al otro lado de un techo.
+	if y > p0.y:
+		var techo := KinematicCollision3D.new()
+		if test_move(global_transform, Vector3.UP * (y - p0.y), techo) and techo.get_normal().y < -0.4:
+			y = p0.y + maxf(techo.get_travel().y, 0.0)
+			vel_v = minf(vel_v, 0.0)
 	var mov := Vector3(p1.x - p0.x, 0, p1.z - p0.z)
+	# Un golpe atrás puede levantar el chasis, pero no adelantar su centro al reconstruir los ejes.
+	var limitar_avance := bloqueo_tras or (ct and apoyo0 > 0 and absf(_pend_tras) < 0.15 \
+		and float(h_tras.y) - fin_t.y > 0.12)
+	if limitar_avance:
+		mov += f * (clampf(mov.dot(f), minf(0.0, d.dot(f)), maxf(0.0, d.dot(f))) - mov.dot(f))
 
 	# --- desplazamiento horizontal (con choques contra paredes)
 	global_position = Vector3(p0.x, y, p0.z)
@@ -757,8 +843,13 @@ func _mover(dt: float) -> void:
 	for i in get_slide_collision_count():
 		var col := get_slide_collision(i)
 		var cn := col.get_normal()
+		var objeto := col.get_collider() as CollisionObject3D
+		if objeto != null and (objeto.collision_layer & (4 | Ragdoll.CAPA)) != 0:
+			pared = true
+			_atropellar_contacto(objeto, col.get_position(), cn)
+			continue
 		# una cuesta que se puede subir no es un choque (de la altura se encargan las ruedas)
-		if cn.y >= 0.5:
+		if cn.y >= 0.5 or _es_contacto_bordillo(col, h_del, h_tras):
 			continue
 		pared = true
 		var nf := Vector3(cn.x, 0, cn.z).normalized()
@@ -767,33 +858,30 @@ func _mover(dt: float) -> void:
 			impacto = contra
 			n_choque = nf
 	if not pared:
-		global_position = Vector3(p1.x, y, p1.z)
+		global_position = Vector3(p0.x, y, p0.z) + mov
 	else:
 		global_position.y = y
 		# la velocidad es la que de verdad ha llevado (contra una pared no se acumula velocidad "fantasma")
 		if dt > 0.0:
 			var real := Rbx.flat(get_real_velocity())
 			var vh_ahora := f * (vf * (cos(cab_suelo) if apoyo == 2 else 1.0)) + r * vl
+			# La corrección de penetración separa las formas, pero no es velocidad de conducción.
+			var avance := vh_ahora.dot(f)
+			real += f * (clampf(real.dot(f), minf(0.0, avance), maxf(0.0, avance)) - real.dot(f))
 			if real.length() < vh_ahora.length():
 				var k_c := cos(cab_suelo) if apoyo == 2 else 1.0
 				vel_h = f * (real.dot(f) / maxf(0.2, k_c)) + r * real.dot(r)
-	if n_choque != Vector3.ZERO and not en_aire and not caida:
-		# rozando una pared: la moto se endereza a lo largo de ella en vez de quedarse clavada
-		var vh2 := vel_h.length()
-		if vh2 > 2.0:
-			var a_mov := atan2(-vel_h.x, -vel_h.z)
-			if absf(Rbx.wrap_a(a_mov - rumbo)) < PI * 0.5:
-				rumbo = Rbx.wrap_a(rumbo + Rbx.wrap_a(a_mov - rumbo) * minf(1.0, 5.0 * dt))
-	var golpe_nuevo := impacto > 3.0 and _reloj - _contacto_t > 0.35
+	var golpe_nuevo := impacto > 3.0 and (_reloj - _contacto_t > 0.35 or (piloto != null and impacto >= CHOQUE))
 	if impacto > 3.0:
 		_contacto_t = _reloj
 	if golpe_nuevo:
+		var sonido := "Crash" if impacto >= CHOQUE else "BikeClunk"
+		Efectos.sonido(self, sonido, global_position + adelante() * 2.5 + Vector3(0, 1.5, 0), clampf(impacto / 25.0, 0.3, 1.4), 0.7)
 		var bajo := impacto >= CHOQUE and _altura_obstaculo(-n_choque if n_choque != Vector3.ZERO else adelante()) < OBST_BAJO
 		if impacto >= (CHOQUE_BAJO if bajo else CHOQUE) and piloto != null:
 			_tirar_piloto("choque_bajo" if bajo else "choque", impacto, n_choque)
 		else:
 			vel_h *= clampf(1.0 - impacto / 70.0, 0.4, 0.95)
-			Efectos.sonido(self, "Blunt", global_position + adelante() * 2.5 + Vector3(0, 1.5, 0), clampf(impacto / 25.0, 0.3, 1.4), 0.7)
 			Ruido.emitir(self, global_position, 10.0 + impacto, Ruido.GOLPE, self)
 			if piloto != null and "shake" in piloto:
 				piloto.shake = minf(1.0, piloto.shake + impacto / 30.0)
@@ -855,9 +943,9 @@ func _paso_suspension(dt: float, vf: float) -> void:
 	else:
 		# frenar hunde la horquilla; acelerar agacha la parte de atrás
 		_acel_long = lerpf(_acel_long, (vf - _vf_prev) / dt, 1.0 - exp(-10.0 * dt))
-		var tr := clampf(_acel_long * 0.011, -0.32, 0.32)
-		obj_d -= tr
-		obj_t += tr * 0.6
+		var transferencia := clampf(_acel_long * 0.011, -0.32, 0.32)
+		obj_d -= transferencia
+		obj_t += transferencia * 0.6
 		# tumbada en una curva, la fuerza aprieta las dos
 		var g_lat := 1.0 / maxf(0.5, cos(inclinacion)) - 1.0
 		obj_d += g_lat * 0.18
@@ -867,12 +955,14 @@ func _paso_suspension(dt: float, vf: float) -> void:
 	for del in [true, false]:
 		var y_e := _eje_mundo(del).y
 		var vy := (y_e - float(_eje_y.get(del, y_e))) / dt
-		var dvy := vy - float(_eje_vy.get(del, vy))
+		var previa := float(_eje_vy.get(del, vy))
+		var filtrada := Rbx.damp(previa, vy, 21.0, dt)
+		var dvy := filtrada - previa
 		_eje_y[del] = y_e
-		_eje_vy[del] = vy
+		_eje_vy[del] = filtrada
 		if apoyo == 0:
 			continue
-		var imp := clampf(dvy, -8.0, 45.0) * (0.55 if dvy > 0.0 else 0.25)
+		var imp := clampf(dvy, -7.0, 16.0) * (0.52 if dvy > 0.0 else 0.18)
 		if del:
 			sus_dv += imp
 		else:
@@ -926,7 +1016,7 @@ func _aterrizar(golpe: float, desal: float, y: float) -> void:
 		Efectos.sonido(self, "Blunt", Vector3(global_position.x, y + 0.5, global_position.z), clampf(golpe / 30.0, 0.3, 1.5), 0.6)
 		Ruido.emitir(self, global_position, Ruido.radio_aterrizaje(golpe), Ruido.ATERRIZAJE, self)
 	if piloto != null and (golpe > 58.0 or (_malo and golpe > 14.0) or (absf(desal) > 1.25 and golpe > 4.0)):
-		_tirar_piloto("aterrizaje", maxf(golpe, CHOQUE))
+		_tirar_piloto("aterrizaje_morro" if desal < -0.48 else "aterrizaje", maxf(golpe, CHOQUE), Vector3.UP)
 
 
 ## la moto como una barra entre los ejes: punto medio de los ejes (m) <-> raíz del nodo (en el suelo, entre las ruedas)
@@ -1015,7 +1105,7 @@ func _apoyo_rueda(delantera: bool, eje0: Vector3, eje1: Vector3) -> Dictionary:
 			# demasiado empinado: si da la cara (pared, bordillo alto) la para; si mira hacia donde va (el borde
 			# de una rampa o de un escalón por el que se cae) la rueda se queda sin suelo
 			if (h.normal as Vector3).dot(dir) < 0.0:
-				return {"bloq": float(i - 1) / float(n_p)}
+				return {"bloq": float(i - 1) / float(n_p), "normal": h.normal}
 			return {}
 		if h.is_empty():
 			return {}
@@ -1023,21 +1113,51 @@ func _apoyo_rueda(delantera: bool, eje0: Vector3, eje1: Vector3) -> Dictionary:
 		# mucho más bajo: entonces solo se sube si el escalón no pasa de _escalon() (antes, deprisa, la rueda "subía"
 		# por el canto bloques de 40 cm)
 		var pc: Vector3 = h.pos
-		if pc.y > y - ModeloMoto.R_RUEDA + 0.2:
+		# Solo un obstáculo que se opone al avance puede ser un escalón.
+		# En bajada el rayo puede pasar bajo la rampa y leer el suelo del nivel.
+		if (h.normal as Vector3).dot(dir) < -0.01 and pc.y > y - ModeloMoto.R_RUEDA + 0.2:
 			var atras := pc - dir * 0.15
 			var q := PhysicsRayQueryParameters3D.create(atras + Vector3(0, 0.05, 0), atras - Vector3(0, 3.0, 0), 1)
 			q.exclude = _q_rueda.exclude
 			var r := get_world_3d().direct_space_state.intersect_ray(q)
 			if not r.is_empty():
-				var escalon := pc.y - (r.position as Vector3).y
+				# Descuenta la subida continua de la rampa antes de medir el salto.
+				var normal_anterior: Vector3 = r.normal
+				var recorrido := Rbx.flat(pc - (r.position as Vector3))
+				var subida_rampa := -normal_anterior.dot(recorrido) / maxf(normal_anterior.y, 0.45)
+				var escalon := pc.y - (r.position as Vector3).y - subida_rampa
 				if escalon > 0.15 * 1.8 + 0.25 and escalon > _escalon() + 0.05:
-					return {"bloq": float(i - 1) / float(n_p)}
+					return {"bloq": float(i - 1) / float(n_p), "normal": h.normal}
 		y = float(h.y)
 		ult = h
 	return ult
 
 
 ## escalón que la rueda puede subir: despacio un bordillo bajo; deprisa algo más alto (de un golpe)
+func _es_contacto_bordillo(col: KinematicCollision3D, del: Dictionary, tras: Dictionary) -> bool:
+	var punto := col.get_position()
+	for contacto in [del, tras]:
+		if not contacto.has("pos") or contacto.has("bloq"):
+			continue
+		var apoyo_rueda: Vector3 = contacto.pos
+		if (contacto.normal as Vector3).y < 0.25:
+			continue
+		if absf(punto.y - apoyo_rueda.y) < 0.16 and Rbx.flat(punto - apoyo_rueda).length() < 0.45:
+			return true
+	return false
+
+
+func _extender_rueda_bordillo(h: Dictionary, eje_y: float, dt: float) -> float:
+	if not h.has("y") or (h.normal as Vector3).y < 0.98:
+		return 0.0
+	var hueco := eje_y - float(h.y)
+	if hueco <= 0.0 or hueco > SUSP_RECORRIDO * 0.75:
+		return 0.0
+	var recorrido := minf(hueco, 6.5 * dt)
+	h.y = eje_y - recorrido
+	return recorrido + 0.001
+
+
 func _escalon() -> float:
 	return lerpf(ESCALON_MAX, ESCALON_RAPIDO, clampf((absf(velocidad()) - 8.0) / 17.0, 0.0, 1.0))
 
@@ -1057,6 +1177,24 @@ func _altura_obstaculo(dir: Vector3) -> float:
 	return mejor
 
 
+func _barrer_morro(inicio: Vector3, fin: Vector3) -> Dictionary:
+	var espacio := get_world_3d().direct_space_state
+	var t := _q_rueda.transform
+	t.origin = inicio
+	_q_rueda.transform = t
+	_q_rueda.motion = fin - inicio
+	var fracciones := espacio.cast_motion(_q_rueda)
+	_q_rueda.motion = Vector3.ZERO
+	if fracciones.size() < 2 or fracciones[1] >= 1.0:
+		return {}
+	t.origin = inicio.lerp(fin, fracciones[1]) + (fin - inicio).normalized() * 0.025
+	_q_rueda.transform = t
+	var hit := espacio.get_rest_info(_q_rueda)
+	if hit.is_empty() or (hit.normal as Vector3).y < 0.42:
+		return {}
+	return {"fraccion": fracciones[0], "normal": hit.normal}
+
+
 var _cil_rueda: CylinderShape3D
 var _q_rueda: PhysicsShapeQueryParameters3D
 
@@ -1073,6 +1211,8 @@ func _tantear(xz: Vector3, y_ini: float, y_fin: float) -> Dictionary:
 		_q_rueda.collision_mask = 1
 	# las ruedas pisan el escenario: ni personas ni otras motos (con esas chocan las formas de la moto)
 	var ex: Array[RID] = []
+	if is_instance_valid(_fisica):
+		ex.append(_fisica.get_rid())
 	for g in [GRUPO, "jugador"]:
 		for o in get_tree().get_nodes_in_group(g):
 			if o is CollisionObject3D:
@@ -1142,9 +1282,9 @@ func _paso_motor(dt: float, v_f: float, g_in: float) -> void:
 	rpm = Rbx.damp(rpm, rpm_obj, 5.0 if rpm_obj > rpm else 3.0, dt)
 	if motor_on:
 		if not _audio_motor.playing:
-			_audio_motor.play()
+			_audio_motor.reproducir()
 		_audio_motor.pitch_scale = 0.6 + rpm * 1.05
-		_audio_motor.volume_db = -10.0 + gas * 5.0 + rpm * 2.0
+		_audio_motor.nivel_fuente_db = -10.0 + gas * 5.0 + rpm * 2.0
 		_ruido_t -= dt
 		if _ruido_t <= 0.0:
 			_ruido_t = 0.35
@@ -1152,73 +1292,50 @@ func _paso_motor(dt: float, v_f: float, g_in: float) -> void:
 			Ruido.emitir(self, global_position + Vector3(0, 1.5, 0), radio, "motor", piloto if piloto != null else self)
 	elif _audio_motor.playing:
 		_audio_motor.stop()
-	# derrape (y frenazo fuerte)
-	var chirrido := 0.0
-	if not en_aire and not caida:
-		chirrido = maxf(derrapando, clampf((frenando - 0.5) * 2.0, 0.0, 1.0) * clampf(va / 30.0, 0.0, 1.0))
-	if chirrido > 0.05:
-		if not _audio_derrape.playing:
-			_audio_derrape.play()
-		_audio_derrape.volume_db = linear_to_db(chirrido) - 4.0
-		_audio_derrape.pitch_scale = 0.8 + va / 120.0
-	elif _audio_derrape.playing:
-		_audio_derrape.stop()
+
+	var rozamiento := 0.0
+	if piloto != null and not en_aire and not caida:
+		rozamiento = maxf(smoothstep(0.35, 4.0, absf(vel_h.dot(derecha()))), derrapando * 0.65) * smoothstep(4.0, 18.0, va)
+	_nivel_neumatico = Rbx.damp(_nivel_neumatico, rozamiento, 14.0, dt)
+	if _nivel_neumatico > 0.015:
+		_audio_neumatico.nivel_fuente_db = linear_to_db(_nivel_neumatico) - 9.0
+		if not _audio_neumatico.playing:
+			_audio_neumatico.reproducir()
+	elif _audio_neumatico.playing:
+		_audio_neumatico.stop()
 
 
 ## ---------------------------------------------------------------- atropellos
-func _atropellar() -> void:
-	var va := vel_h.length()
-	if va < 2.0 or caida:
+func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vector3) -> void:
+	var objetivo: Node = cuerpo.get_meta("objetivo", cuerpo)
+	if not objetivo.has_method("recibir_danio"):
+		objetivo = cuerpo.get_parent()
+	if not is_instance_valid(objetivo) or not objetivo.is_in_group("objetivos"):
 		return
-	var dir_mov := vel_h / va
-	var p := global_position
-	for o in get_tree().get_nodes_in_group("objetivos"):
-		if not o.vivo():
-			continue
-		var c: Vector3 = o.centro()
-		var rel := c - p
-		if rel.y < -1.0 or rel.y > 6.5:
-			continue
-		var long := rel.dot(dir_mov)
-		var lat := absf(rel.dot(Vector3(-dir_mov.z, 0, dir_mov.x)))
-		var id := o.get_instance_id()
-		if _reloj - float(_golpeados.get(id, -9.0)) < 0.7:
-			continue
-		if o.en_pie():
-			# de pie, delante de la rueda delantera
-			if long > 1.5 and long < 4.2 and lat < 1.5:
-				_golpeados[id] = _reloj
-				if va < ATROPELLO_MIN:
-					o.empujar(dir_mov * va * 1.2, 0.5)
-					vel_h *= 0.7
-					continue
-				var danio := (va - 6.0) * 1.7
-				var imp := dir_mov * va * 0.9 + Vector3(0, va * 0.35, 0)
-				var murio: bool = o.recibir_danio(danio, "UpperTorso", imp)
-				if not murio and o.en_pie():
-					o.derribar(imp, 2.5)
-				atropellos += 1
-				vel_h *= clampf(1.0 - 9.0 / maxf(va, 1.0), 0.6, 0.92)
-				_golpe_susp(3.0, 2.0)
-				Efectos.blood_at(self, c, -dir_mov)
-				Efectos.sonido(self, "Blunt", c, 1.4, 0.75)
-				Efectos.sonido(self, "Flesh", c, 1.0, 0.8)
-				Ruido.emitir(self, c, C.RUIDO.GolpeContundente, Ruido.GOLPE, piloto if piloto != null else self)
-				if piloto != null:
-					piloto.shake = minf(1.0, piloto.shake + 0.35)
-					if piloto.get("arsenal") != null:
-						piloto.arsenal._confirmar(murio, false)
-				# a mucha velocidad, el golpe desestabiliza (un bache fuerte)
-				inclinacion += (randf() - 0.5) * 0.2
-		else:
-			# caído en el suelo: las ruedas le pasan por encima (bache y algo de daño)
-			if long > -2.6 and long < 2.6 and lat < 1.0 and va > 4.0:
-				_golpeados[id] = _reloj
-				o.recibir_danio(va * 0.6, "UpperTorso", dir_mov * 4.0)
-				_golpe_susp(4.0 + va * 0.08, 4.0 + va * 0.08)
-				Efectos.sonido(self, "Flesh", c, 0.8, 0.7)
-				if piloto != null:
-					piloto.shake = minf(1.0, piloto.shake + 0.2)
+	var velocidad_impacto := maxf(0.0, -_vel_antes.dot(normal))
+	var id := objetivo.get_instance_id()
+	if velocidad_impacto < 2.0 or _reloj - float(_golpeados.get(id, -9.0)) < 0.7:
+		return
+	_golpeados[id] = _reloj
+	var direccion := -normal
+	if not objetivo.en_pie():
+		var pieza_caida: String = cuerpo.get_meta("pieza", Jugador.pieza_cercana(objetivo.rig, punto))
+		objetivo.recibir_danio(velocidad_impacto * 0.45, pieza_caida, direccion * velocidad_impacto)
+		_golpe_susp(2.5, 2.0)
+		return
+	if velocidad_impacto < ATROPELLO_MIN:
+		objetivo.empujar(direccion * velocidad_impacto, 0.3)
+		return
+	var pieza := Jugador.pieza_cercana(objetivo.rig, punto)
+	var impulso := direccion * velocidad_impacto * 0.9 + Vector3.UP * velocidad_impacto * 0.18
+	var murio: bool = objetivo.recibir_danio((velocidad_impacto - 6.0) * 1.7, pieza, impulso)
+	if not murio and objetivo.en_pie():
+		objetivo.derribar(impulso, 2.5)
+	atropellos += 1
+	_golpe_susp(3.0, 2.0)
+	Efectos.blood_at(self, punto, direccion, 0.85)
+	Efectos.sonido(self, "Blunt", punto, 1.4, 0.75)
+	Ruido.emitir(self, punto, C.RUIDO.GolpeContundente, Ruido.GOLPE, piloto if piloto != null else self)
 
 
 ## ---------------------------------------------------------------- aspecto
@@ -1249,8 +1366,8 @@ func _visual(dt: float) -> void:
 	var cartel: Label3D = n.cartel
 	var mostrar := false
 	if piloto == null and not levantando and is_inside_tree():
-		var j := get_tree().get_first_node_in_group("jugador") as Node3D
-		if j and j.get("moto") == null and (j.global_position - global_position).length() < ALCANCE_SUBIR and de_lado(j.global_position):
+		var j := get_tree().get_first_node_in_group("jugador") as Jugador
+		if j and j.moto == null and j.moto_cercana() == self:
 			mostrar = true
 			cartel.text = "[F] Levantar la moto" if caida else "[F] Subir a la moto"
 	cartel.visible = mostrar
@@ -1306,6 +1423,26 @@ func _neumatico(neu, sup: Dictionary) -> void:
 const RATE := 22050
 
 
+static var _bucle_neumatico: AudioStreamWAV
+
+
+static func _sonido_neumatico() -> AudioStreamWAV:
+	if _bucle_neumatico != null:
+		return _bucle_neumatico
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 71
+	var datos := PackedFloat32Array()
+	var grave := 0.0
+	var medio := 0.0
+	for i in RATE:
+		var ruido := rng.randf_range(-1.0, 1.0)
+		grave = lerpf(grave, ruido, 0.038)
+		medio = lerpf(medio, ruido, 0.28)
+		datos.append((medio - grave) * 1.8)
+	_bucle_neumatico = _wav_bucle(datos)
+	return _bucle_neumatico
+
+
 static func _wav_bucle(datos: PackedFloat32Array) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(datos.size() * 2)
@@ -1347,32 +1484,13 @@ static func _sonido_motor() -> AudioStreamWAV:
 	return _wav_bucle(out)
 
 
-static func _sonido_derrape() -> AudioStreamWAV:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	var n_d := int(0.5 * RATE)
-	var out := PackedFloat32Array()
-	out.resize(n_d)
-	var lp := 0.0
-	var hp := 0.0
-	for i in n_d:
-		var t := float(i) / RATE
-		var r := rng.randf_range(-1.0, 1.0)
-		lp += (r - lp) * 0.35
-		hp = lp - hp * 0.2
-		out[i] = (hp * 0.55 + sin(TAU * 900.0 * t + sin(TAU * 7.0 * t) * 3.0) * 0.18)
-	return _wav_bucle(out)
-
-
 ## ---------------------------------------------------------------- caída con física
 var _fisica: RigidBody3D = null
 var _fisica_quieta := 0.0
 var _lev_desde := Transform3D.IDENTITY
 var _lev_hasta := Transform3D.IDENTITY
 var _giro_fisica := 0.0
-var _fis_v_prev := Vector3.ZERO
 var _golpe_caida := {}          # el golpe que la tira (para caer según él): {tipo, v, normal, impacto}
-var _fis_w_prev := Vector3.ZERO
 
 
 func _crear_fisica() -> void:
@@ -1387,12 +1505,13 @@ func _crear_fisica() -> void:
 	b.center_of_mass = Vector3(0, 1.7, 0.1)
 	var mat := PhysicsMaterial.new()
 	mat.friction = 0.55
-	mat.bounce = 0.12
+	mat.bounce = 0.08
 	b.physics_material_override = mat
 	b.linear_damp = 0.05
-	b.angular_damp = 0.4
+	b.angular_damp = 0.22
 	b.continuous_cd = true
 	b.collision_layer = 1
+	b.set_meta("superficie_audio", "Metal")
 	b.collision_mask = 1 | 4 | 16
 	# forma: chasis, las dos ruedas, el manillar y los estribos (de eso se apoya una moto tumbada)
 	_forma_caja(b, Vector3(0.95, 1.6, 3.2), Vector3(0, 2.1, 0.2))
@@ -1402,6 +1521,7 @@ func _crear_fisica() -> void:
 		cil.radius = ModeloMoto.R_RUEDA
 		cil.height = 0.42
 		cs.shape = cil
+		cs.set_meta("superficie_audio", "Rubber")
 		cs.transform = Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, ModeloMoto.R_RUEDA, z))
 		b.add_child(cs)
 	_forma_caja(b, Vector3(1.95, 0.16, 0.3), Vector3(0, 3.42, -1.5))
@@ -1415,11 +1535,10 @@ func _crear_fisica() -> void:
 	# la velocidad que llevaba, y un giro hacia el lado al que cae (y el de la curva)
 	var adel := adelante()
 	b.linear_velocity = vel_mundo()
-	_fis_v_prev = b.linear_velocity
 	b.angular_velocity = adel * (-caida_lado * clampf(1.2 + vel_h.length() * 0.04, 1.2, 3.0) * lerpf(0.8, 1.25, randf())) \
 		+ derecha() * lerpf(-0.6, 0.6, randf()) + Vector3(0, yaw_rate + lerpf(-0.5, 0.5, randf()), 0)
 	_caida_segun_golpe(b)
-	_fis_v_prev = b.linear_velocity
+	_v_fisica_prev = b.linear_velocity
 	_fisica_quieta = 0.0
 	_fisica_t = 0.0
 	_giro_fisica = velocidad() / ModeloMoto.R_RUEDA
@@ -1446,7 +1565,7 @@ func _quitar_fisica() -> void:
 
 
 ## dónde y hacia dónde queda de pie (en la pata) si la levantan: [posición en el suelo, rumbo]
-func _pose_de_pie() -> Array:
+func _pose_de_pie(permitir_reubicar := true) -> Array:
 	var cpo := cuerpo_cf()
 	var p := cpo * Vector3(0, 0, 0.1)
 	var adel := Rbx.flat(-cpo.basis.z)
@@ -1459,11 +1578,11 @@ func _pose_de_pie() -> Array:
 	# hueco entre dos bloques, se ponía de pie con una rueda dentro del bloque, daba vueltas y atravesaba el suelo
 	var rumbo0 := rumbo
 	var mejor := []
-	for dg in [0.0, 0.35, -0.35, 0.7, -0.7, PI * 0.5, -PI * 0.5, PI]:
+	for dg in ([0.0, 0.35, -0.35, 0.7, -0.7, PI * 0.5, -PI * 0.5, PI] if permitir_reubicar else [0.0]):
 		var g2: float = giro + dg
 		rumbo = g2
 		var f2 := Vector3(-sin(g2), 0, -cos(g2))
-		for dd in [0.0, 0.8, -0.8, 1.6, -1.6, 2.6, -2.6]:
+		for dd in ([0.0, 0.8, -0.8, 1.6, -1.6, 2.6, -2.6] if permitir_reubicar else [0.0, 0.35, -0.35]):
 			var c := p + f2 * float(dd)
 			var hd := _tantear(c + f2 * (BATALLA * 0.5), p.y + 3.0, p.y - 4.0)
 			var ht := _tantear(c - f2 * (BATALLA * 0.5), p.y + 3.0, p.y - 4.0)
@@ -1473,12 +1592,22 @@ func _pose_de_pie() -> Array:
 				continue
 			if absf(float(hd.y) - float(ht.y)) > 0.5:
 				continue
-			mejor = [Vector3(c.x, minf(float(hd.y), float(ht.y)) - ModeloMoto.R_RUEDA, c.z), g2]
+			var destino := Vector3(c.x, maxf(float(hd.y), float(ht.y)) - ModeloMoto.R_RUEDA, c.z)
+			if not permitir_reubicar:
+				var q := PhysicsShapeQueryParameters3D.new()
+				var chasis: CollisionShape3D = _formas[0][0]
+				q.shape = chasis.shape
+				q.transform = Transform3D(Basis(Vector3.UP, g2) * Basis(Vector3.BACK, 0.2), destino) * (_formas[0][1] as Transform3D)
+				q.collision_mask = 1
+				q.exclude = exclusion_levantar()
+				if not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+					continue
+			mejor = [destino, g2]
 			break
 		if not mejor.is_empty():
 			break
 	rumbo = rumbo0
-	if not mejor.is_empty():
+	if not mejor.is_empty() or not permitir_reubicar:
 		return mejor
 	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, p.y + 4.0, p.z), Vector3(p.x, p.y - 8.0, p.z), 1)
 	var ex: Array[RID] = [get_rid()]
@@ -1491,6 +1620,12 @@ func _pose_de_pie() -> Array:
 
 
 ## tumbada (con física) o mientras la levantan
+func actualizar_levantamiento(progreso: float) -> void:
+	if levantando:
+		lev_k = progreso
+		_paso_fisica(0.0)
+
+
 func _paso_fisica(dt: float) -> void:
 	var cuerpo: Node3D = n.cuerpo
 	if levantando:
@@ -1498,51 +1633,32 @@ func _paso_fisica(dt: float) -> void:
 		caida_k = 1.0 - Rbx.smooth(lev_k)
 		var k := Rbx.smooth(lev_k)
 		var t := _lev_desde.interpolate_with(_lev_hasta, k)
-		var raiz := Transform3D(Basis(Vector3.UP, atan2(-_lev_hasta.basis.z.x, -_lev_hasta.basis.z.z)), _lev_hasta.origin)
+		var raiz := Transform3D(Basis(Vector3.UP, rumbo), t.origin)
 		global_transform = raiz
 		cuerpo.global_transform = t
-		if lev_k >= 1.0:
-			levantar()
 		_visual_ruedas(dt)
 		return
 	var b := _fisica
 	var bt := b.global_transform
-	# la moto "lógica" (para el cartel, el jugador y las pruebas) va donde está el cuerpo
-	var pie := _pose_de_pie()
-	global_transform = Transform3D(Basis(Vector3.UP, pie[1]), pie[0])
-	rumbo = pie[1]
+	# La raíz lógica sigue al rígido. La búsqueda de un sitio para enderezarla se reserva para F.
+	var direccion_plana := Rbx.flat(-bt.basis.z)
+	if direccion_plana.length_squared() > 0.04:
+		rumbo = atan2(-direccion_plana.x, -direccion_plana.z)
+	global_transform = Transform3D(Basis(Vector3.UP, rumbo), bt.origin)
 	cuerpo.global_transform = bt
-	# (+ = arriba hacia la izquierda, como al conducir)
 	inclinacion = asin(clampf(-(Basis(Vector3.UP, rumbo).inverse() * bt.basis.y).x, -1.0, 1.0))
 	caida_k = 1.0
-	# chispas al arrastrarse deprisa por el suelo
 	var v := b.linear_velocity
-	# (2026-10-28) el jugador es un cuerpo cinemático (masa infinita): si se solapa con la moto caída (al levantarse
-	# a su lado) la lanzaba por los aires a 30-80 studs/s. Un cambio de velocidad así de brusco con el jugador al lado
-	# no es un golpe de verdad: se recorta
-	if (v - _fis_v_prev).length() > 10.0:
-		for jg in get_tree().get_nodes_in_group("jugador"):
-			if ((jg as Node3D).global_position - bt.origin).length() < 8.0:
-				v = _fis_v_prev + (v - _fis_v_prev).limit_length(2.5)
-				b.linear_velocity = v
-				b.angular_velocity = b.angular_velocity.limit_length(maxf(_fis_w_prev.length(), 2.0))
-				break
-	_fis_v_prev = v
-	_fis_w_prev = b.angular_velocity
 	if v.length() > 7.0 and _cerca_del_suelo(bt):
 		_chispa_t -= dt
 		if _chispa_t <= 0.0:
 			_chispa_t = 0.05
 			var pos := bt * Vector3(0, 0.6, 0)
-			Efectos.burst(self, Vector3(pos.x, pie[0].y + 0.2, pos.z), Vector3.UP - v.normalized() * 0.6, Color(1.0, 0.75, 0.3), 6, 16.0, 0.25, 0.35, 35.0)
-		if not _audio_derrape.playing:
-			_audio_derrape.play()
-		_audio_derrape.volume_db = linear_to_db(clampf(v.length() / 25.0, 0.2, 1.0)) - 2.0
-		_audio_derrape.pitch_scale = 0.55
-	elif _audio_derrape.playing:
-		_audio_derrape.stop()
+			Efectos.burst(self, pos, Vector3.UP - v.normalized() * 0.6, Color(1.0, 0.75, 0.3), 6, 16.0, 0.25, 0.35, 35.0)
 	if _audio_motor.playing:
 		_audio_motor.stop()
+	if _audio_neumatico.playing:
+		_audio_neumatico.stop()
 	# golpes contra el suelo (ruido de chapa)
 	var dv := (v - _v_fisica_prev).length()
 	if dv > 6.0 and _reloj - _contacto_t > 0.2:
@@ -1571,7 +1687,12 @@ var _v_fisica_prev := Vector3.ZERO
 
 
 ## (en el paso de física: sin nadie que la sujete, de pie no se aguanta y el peso la vence hacia un lado)
-func _physics_process(_dt: float) -> void:
+func _physics_process(dt: float) -> void:
+	# El piloto y la moto comparten el mismo paso para conservar el acople al asiento.
+	if not is_instance_valid(piloto):
+		piloto = null
+		if _ultimo_paso_fisico != Engine.get_physics_frames():
+			paso(dt, {})
 	if _fisica == null or _fisica.freeze:
 		return
 	var bt := _fisica.global_transform

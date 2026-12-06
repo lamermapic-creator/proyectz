@@ -1,7 +1,7 @@
 class_name Arsenal
 extends Node
 ## Armas del jugador (port de la parte de armas de ZClient + WeaponServer + InventoryServer):
-## · 4 huecos (1-4): arma corta, arma larga, blanca corta, blanca larga. Cargamento inicial:
+## · Huecos de transporte: arma corta, arma larga, blanca corta, blanca larga. Cargamento inicial:
 ##   pistola, rifle, cuchillo y bate. Las que no están en la mano se ven en el cuerpo.
 ## · Cambiar de arma: se guarda la de la mano (0.42 s) y se saca la otra (tiempo de desenfundar).
 ## · Disparar (clic izq.), apuntar (clic der.), recargar (R), apoyar el arma (X), golpear con armas
@@ -39,6 +39,13 @@ var golpes_pendientes := []     # [hora, arma]
 var suelo := []                 # armas en el suelo: {name, mag, reserve, nodo, etiqueta}
 
 var _hud := {}
+var interfaz: CanvasLayer
+var mochila_puesta := true
+var mochila: Node3D
+var cambio_mochila := {}
+const TIEMPO_MOCHILA := 1.75
+const POS_FUNDA_IZQUIERDA := Vector3(-0.45, 0.45, 0.16)
+const CENTRO_MOCHILA := Vector3(0, 0, 0.65)
 var impacto := ImpactoCC.new(self)   # sensación de impacto y ajuste del cuerpo al blanco (scripts/jugador/impacto_cc.gd)
 
 
@@ -50,9 +57,14 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	J = get_parent() as Jugador
 	anim = J.get_node("Animador") as Animador
+	_separar_mochila()
+	_crear_funda_izquierda()
 	for nombre in Armas.LOADOUT:
 		dar_arma(nombre, false)
 	_crear_hud()
+	interfaz = preload("res://scripts/ui/inventario_armas.gd").new()
+	interfaz.arsenal = self
+	add_child(interfaz)
 	# un machete en el suelo cerca del punto de partida (arma blanca larga: si lo coges, sueltas el bate)
 	call_deferred("_soltar_inicial")
 
@@ -82,7 +94,10 @@ func es_arma_fuego() -> bool:
 
 
 func _hueco_de(nombre: String) -> String:
-	return Armas.WEAPONS[nombre].Slot
+	for hueco in inventario:
+		if inventario[hueco].name == nombre:
+			return hueco
+	return ""
 
 
 func arma_en_hueco(id: String) -> String:
@@ -97,7 +112,7 @@ func datos_equipado() -> Dictionary:
 ## ---------------------------------------------------------------- inventario
 func dar_arma(nombre: String, soltar_vieja: bool, mag := -1, reserve := -1) -> void:
 	var w: Dictionary = Armas.WEAPONS[nombre]
-	var hueco: String = w.Slot
+	var hueco := _hueco_destino(nombre)
 	var vieja = inventario.get(hueco)
 	if vieja != null:
 		if equipado == vieja.name:
@@ -113,6 +128,229 @@ func dar_arma(nombre: String, soltar_vieja: bool, mag := -1, reserve := -1) -> v
 	_refrescar_enfundadas()
 
 
+func _separar_mochila() -> void:
+	var torso: Node3D = J.rig.P.UpperTorso
+	mochila = Node3D.new()
+	mochila.name = "Mochila"
+	torso.add_child(mochila)
+	mochila.position = CENTRO_MOCHILA
+	for pieza in torso.get_children():
+		var nombre := String(pieza.name)
+		if nombre.begins_with("M_Mochila_") or nombre.begins_with("M_CorreaMochila_") or nombre in ["M_Backpack", "M_BackpackPocket", "M_Bedroll", "M_StrapL", "M_StrapR"]:
+			pieza.reparent(mochila)
+
+
+func mochila_al_alcance() -> bool:
+	return not mochila_puesta and is_instance_valid(mochila) and J.global_position.distance_to(mochila.global_position) < 4.3
+
+
+func solicitar_mochila() -> bool:
+	if not cambio_mochila.is_empty() or J.health <= 0 or J.ragdoll != null or J.L.knocked or J.L.gettingUp or J.stance != 0 or not J.en_suelo or J.moto != null or J.colgado != null or J.vaulting != null or J.levantando_moto != null or recogiendo != null or switching != null or recargando > 0.0 or cc.accion != null:
+		J.notify("Ponte de pie y libera las manos para mover la mochila")
+		return false
+	if not mochila_puesta and not mochila_al_alcance():
+		J.notify("Acércate a la mochila")
+		return false
+	var raiz := J.root_cf()
+	var hacia_piso := Rbx.right(raiz) * 1.18 + Rbx.look(raiz) * 0.40
+	var piso := J.global_position + hacia_piso
+	var contacto := J.raycast(piso + Vector3.UP * 0.5, Vector3.DOWN * 7.0)
+	if mochila_puesta and (contacto.is_empty() or not J.raycast(J.global_position, hacia_piso).is_empty()):
+		J.notify("Busca suelo firme para dejar la mochila")
+		return false
+	var suelo_cf := mochila.global_transform
+	if mochila_puesta:
+		suelo_cf = Transform3D(raiz.basis, contacto.position + Vector3.UP * 0.77)
+	guardar_ya()
+	ir_a_recoger = null
+	cambio_mochila = {"t0": ahora(), "poner": not mochila_puesta, "suelo": suelo_cf}
+	Efectos.sonido(J, "Cloth", mochila.global_position, 0.42)
+	return true
+
+
+func _correas_mochila(visibles: bool) -> void:
+	for pieza in mochila.get_children():
+		var nombre := String(pieza.name)
+		if nombre.begins_with("M_CorreaMochila_") or nombre in ["M_StrapL", "M_StrapR"]:
+			pieza.visible = visibles
+
+
+func _bajar_capacidad() -> void:
+	var sobrantes: Array[String] = ["Corta3"]
+	if inventario.has("Larga") and inventario.has("BlancaLarga"):
+		sobrantes.append("BlancaLarga")
+	var piso: Transform3D = cambio_mochila.suelo
+	for hueco in sobrantes:
+		if inventario.has(hueco):
+			var lado := -0.72 if hueco == "Corta3" else 0.72
+			var p := piso * Vector3(lado, -0.77, 0.42)
+			var g := J.raycast(p + Vector3.UP, Vector3.DOWN * 3.0)
+			soltar_en_suelo(inventario[hueco], g.position if not g.is_empty() else p, J.rotation.y)
+			inventario.erase(hueco)
+
+	if inventario.has("BlancaLarga") and not inventario.has("Larga"):
+		inventario.Larga = inventario.BlancaLarga
+		inventario.erase("BlancaLarga")
+
+
+func progreso_mochila() -> float:
+	return clampf((ahora() - float(cambio_mochila.t0)) / TIEMPO_MOCHILA, 0.0, 1.0)
+
+
+func _paso_mochila() -> void:
+	if cambio_mochila.is_empty():
+		return
+	var torso: Node3D = J.rig.P.UpperTorso
+	var p := progreso_mochila()
+	var poner: bool = cambio_mochila.poner
+	var k := 1.0 - p if poner else p
+	var espalda := torso.global_transform.translated_local(CENTRO_MOCHILA)
+	var lado := torso.global_transform.translated_local(Vector3(1.45, 0.34, 0.44))
+	lado.basis = lado.basis * Basis.from_euler(Vector3(-0.16, 0.85, -0.20))
+	var frente := torso.global_transform.translated_local(Vector3(1.20, -0.57, -0.52))
+	frente.basis = frente.basis * Basis.from_euler(Vector3(0.18, 0.38, -0.12))
+	var destino: Transform3D = cambio_mochila.suelo
+	if p >= 1.0:
+		Efectos.sonido(J, "PackBuckle" if poner else "PackDrop", mochila.global_position, 0.58)
+		mochila_puesta = poner
+		if poner:
+			mochila.reparent(torso, false)
+			mochila.transform = Transform3D(Basis.IDENTITY, CENTRO_MOCHILA)
+		else:
+			mochila.global_transform = destino
+			_bajar_capacidad()
+		_actualizar_equipo_mochila()
+		cambio_mochila.clear()
+		return
+	if mochila.get_parent() == torso:
+		mochila.reparent(J.get_parent())
+	_correas_mochila(k < 0.17)
+	if k < 0.27:
+		mochila.global_transform = espalda.interpolate_with(lado, smoothstep(0.12, 0.27, k))
+	elif k < 0.63:
+		var t := smoothstep(0.27, 0.63, k)
+		var arco := lado.origin + torso.global_basis * Vector3(0.17, -0.12, -0.93)
+		var pose := lado.interpolate_with(frente, t)
+		pose.origin = lado.origin.lerp(arco, t).lerp(arco.lerp(frente.origin, t), t)
+		mochila.global_transform = pose
+	else:
+		mochila.global_transform = frente.interpolate_with(destino, smoothstep(0.63, 0.90, k))
+	for hueco in ["Larga", "BlancaLarga"]:
+		var nombre := arma_en_hueco(hueco)
+		var modelo := enfundadas.get(nombre) as Node3D
+		if not is_instance_valid(modelo):
+			continue
+		var puesto := _anclaje_larga(nombre, hueco, true)
+		if hueco == "BlancaLarga" and inventario.has("Larga"):
+			var local := puesto.translated(-CENTRO_MOCHILA)
+			var movimiento := mochila.global_transform * local
+			# El arma sobrante acompaña a la mochila durante todo el recorrido.
+			modelo.global_transform = movimiento
+		else:
+			var libre := _anclaje_larga(nombre, "Larga", false)
+			modelo.transform = puesto.interpolate_with(libre, smoothstep(0.12, 0.58, k))
+
+
+func _actualizar_equipo_mochila() -> void:
+	_correas_mochila(mochila_puesta)
+	_refrescar_enfundadas()
+
+
+func cancelar_mochila() -> void:
+	if cambio_mochila.is_empty():
+		return
+	if mochila_puesta:
+		if mochila.get_parent() != J.rig.P.UpperTorso:
+			mochila.reparent(J.rig.P.UpperTorso, false)
+		mochila.transform = Transform3D(Basis.IDENTITY, CENTRO_MOCHILA)
+	else:
+		mochila.global_transform = cambio_mochila.suelo
+	_actualizar_equipo_mochila()
+	cambio_mochila.clear()
+
+
+func capacidad() -> int:
+	return 5 if mochila_puesta else 3
+
+
+func _hueco_destino(nombre: String) -> String:
+	var existente := _hueco_de(nombre)
+	if not existente.is_empty():
+		return existente
+	var categoria: String = Armas.WEAPONS[nombre].Slot
+	var corta := categoria in ["Corta", "BlancaCorta"]
+	var huecos := ["Corta", "Corta2"] if corta else ["Larga"]
+	if mochila_puesta:
+		huecos.append("Corta3" if corta else "BlancaLarga")
+	for hueco in huecos:
+		if not inventario.has(hueco):
+			return hueco
+	return huecos[0]
+
+
+func _anclaje_funda_izquierda() -> Transform3D:
+	return Armas.at(POS_FUNDA_IZQUIERDA, Vector3.DOWN, Vector3.FORWARD)
+
+
+func _crear_funda_izquierda() -> void:
+	var funda := Node3D.new()
+	funda.name = "FundaIzquierda"
+	(J.rig.P.LeftUpperLeg as Node3D).add_child(funda)
+	funda.transform = _anclaje_funda_izquierda()
+	var cuero := Armas.material(Color8(52, 42, 34), "Leather")
+	var correa := Armas.material(Color8(91, 77, 60), "Fabric")
+	for pieza in [
+		# La funda va por fuera del pantalón. Una placa estrecha la une a la correa.
+		[Vector3(-0.187, 0.29, -0.43), Vector3(0.06, 0.43, 0.68), cuero],
+		[Vector3(0.153, 0.29, -0.43), Vector3(0.06, 0.42, 0.64), cuero],
+		[Vector3(-0.017, 0.501, -0.43), Vector3(0.29, 0.043, 0.63), cuero],
+		[Vector3(-0.017, 0.087, -0.47), Vector3(0.29, 0.043, 0.57), cuero],
+		[Vector3(0.174, 0.16, -0.47), Vector3(0.08, 0.27, 0.57), correa],
+		[Vector3(0.44, -0.145, -0.56), Vector3(0.57, 0.045, 0.09), correa],
+		[Vector3(0.44, 0.462, -0.56), Vector3(0.57, 0.045, 0.09), correa],
+		[Vector3(0.734, 0.159, -0.56), Vector3(0.042, 0.59, 0.09), correa],
+		[Vector3(0.145, 0.159, -0.56), Vector3(0.042, 0.59, 0.09), correa],
+	]:
+		var malla := BoxMesh.new()
+		malla.size = pieza[1]
+		malla.material = pieza[2]
+		var nodo := MeshInstance3D.new()
+		nodo.mesh = malla
+		nodo.position = pieza[0]
+		funda.add_child(nodo)
+
+
+func anclaje_arma(nombre: String) -> Dictionary:
+	var spot := Armas.holster(nombre)
+	var hueco := _hueco_de(nombre)
+	if hueco.is_empty():
+		hueco = _hueco_destino(nombre)
+	if nombre == "Cuchillo":
+		return spot
+	if hueco == "Corta3":
+		return {"Part": "UpperTorso", "CF": Armas.at(Vector3(0.47, -0.23, -0.67), Vector3(0.16, -1, 0), Vector3.FORWARD)}
+	if hueco == "Corta2":
+		if nombre == "Subfusil":
+			spot.CF = Armas.at(Vector3(-0.51, -0.43, -0.70), Vector3(0.37, -1, 0), Vector3.FORWARD)
+		else:
+			return {"Part": "LeftUpperLeg", "CF": _anclaje_funda_izquierda()}
+	elif hueco in ["Larga", "BlancaLarga"]:
+		spot.CF = _anclaje_larga(nombre, hueco, mochila_puesta)
+	return spot
+
+
+func _anclaje_larga(nombre: String, hueco: String, con_mochila: bool) -> Transform3D:
+	if not con_mochila:
+		if Armas.es_larga_blanca(nombre):
+			return Armas.at(Vector3(0.38, 0.75, 0.55), Vector3(-0.16, -1, 0), Vector3.BACK)
+		return Armas.at(Vector3(0.46, -0.45, 0.56), Vector3(-0.58, 0.82, 0), Vector3(0.82, 0.58, 0))
+	# Dos carriles laterales. Se orienta la hoja hacia abajo y el cañón hacia arriba.
+	var lado := -1.0 if hueco == "BlancaLarga" else 1.0
+	if Armas.es_larga_blanca(nombre):
+		return Armas.at(Vector3(lado * 0.52, 0.77, 0.84), Vector3(-lado * 0.09, -1, 0), Vector3.BACK)
+	return Armas.at(Vector3(lado * 0.48, -0.18, 0.98), Vector3(lado * 0.09, 1, 0), Vector3.BACK)
+
+
 func _refrescar_enfundadas() -> void:
 	var tiene := {}
 	for h in inventario:
@@ -122,8 +360,10 @@ func _refrescar_enfundadas() -> void:
 			(enfundadas[n] as Node3D).queue_free()
 			enfundadas.erase(n)
 	for n in tiene:
-		if not enfundadas.has(n):
-			var spot := Armas.holster(n)
+		var spot := anclaje_arma(n)
+		if enfundadas.has(n):
+			(enfundadas[n] as Node3D).transform = spot.CF
+		else:
 			var parte: Node3D = J.rig.P.get(spot.Part)
 			if parte == null:
 				continue
@@ -214,7 +454,7 @@ func sacar_tras_trepar() -> void:
 			return
 
 
-## teclas 1-4: guardar la de la mano y sacar la otra (o guardar si es la misma)
+## Rueda de armas: guardar la de la mano y sacar la otra (o guardar si es la misma)
 ## guardar el arma de golpe (colgarse de una cornisa: hacen falta las dos manos)
 func guardar_ya() -> void:
 	if armado() or switching != null:
@@ -225,7 +465,7 @@ func guardar_ya() -> void:
 
 
 func select_slot(i: int) -> void:
-	if recogiendo != null:
+	if recogiendo != null or not cambio_mochila.is_empty():
 		return
 	if i < 0 or i >= Armas.SLOTS.size() or switching != null or J.health <= 0 or J.colgado != null:
 		return
@@ -359,7 +599,7 @@ func _paso_recoger() -> void:
 		nodo.global_transform = gt
 		suelo.erase(item)
 		(item.etiqueta as Node3D).queue_free()
-		Efectos.sonido(J, "Draw", J.global_position, 0.5, 0.8)
+		Efectos.sonido(J, "PickupGear", J.global_position, 0.58)
 	# al final se guarda (o sustituye a la del mismo hueco, que se suelta al suelo)
 	if p >= 1.0:
 		recogiendo = null
@@ -371,6 +611,8 @@ func _paso_recoger() -> void:
 
 ## ---------------------------------------------------------------- entrada
 func _unhandled_input(e: InputEvent) -> void:
+	if interfaz.abierto() or not cambio_mochila.is_empty():
+		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
@@ -391,17 +633,16 @@ func _unhandled_input(e: InputEvent) -> void:
 			J.firing = false
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
-			KEY_1: select_slot(0)
-			KEY_2: select_slot(1)
-			KEY_3: select_slot(2)
-			KEY_4: select_slot(3)
 			KEY_R: reload()
 			KEY_X: set_rest(rest == null)
 			KEY_G: patada()
 			KEY_F:
 				# junto a una moto (o en ella) F es subir/bajar (lo lleva el Jugador)
 				if J.moto == null and J.moto_cercana() == null:
-					_recoger()
+					if mochila_al_alcance():
+						solicitar_mochila()
+					else:
+						_recoger()
 			KEY_F5:
 				if not OS.is_debug_build():
 					return
@@ -536,28 +777,15 @@ func punto_mira() -> Vector3:
 func salida_bala() -> Array:
 	var mz_t := (modelo_mano.get_node("Muzzle") as Node3D).global_transform
 	var dir := (-mz_t.basis.z).normalized()
-	var pecho: Vector3 = (J.rig.P.UpperTorso as Node3D).global_position
 	# ¿la boca del cañón está metida en una pared? Se mira A LO LARGO DEL ARMA (de la empuñadura a la boca),
 	# no desde el pecho: con el arma apoyada sobre un muro, la línea pecho-boca rozaba el propio muro y
 	# la bala "salía del torso" contra él
 	var empu: Vector3 = modelo_mano.global_position
 	var dentro := J.raycast(empu, mz_t.origin - empu)
-	# el arma aún está subiendo hacia la mira (primer disparo desde la pose baja): la bala va al punto
-	# de la mira desde el cañón, en vez de al suelo. Pegado a una pared (arma levantada), donde apunte
-	if anim == null or anim.arma_alzada < 0.1:
-		var pm := punto_mira()
-		var al := pm - mz_t.origin
-		if al.length() < 3.0 or al.dot(pm - pecho) < 0.0:
-			# blanco PEGADO (un zombi encima): el cañón puede quedar a su lado o dentro de él; la bala va
-			# desde el pecho hacia lo que marca la mira
-			if (pm - pecho).length() > 0.3:
-				return [mz_t.origin, (pm - pecho).normalized(), {}, pecho]
-		elif dir.angle_to(al) > deg_to_rad(8):
-			dir = al.normalized()
 	# el rayo de la bala empieza en la línea del cañón a la altura de la empuñadura, no en la boca: con
 	# un zombi pegado, la boca del cañón queda DENTRO de él (el rayo cuenta los blancos desde dentro)
 	var atras := maxf(0.0, (mz_t.origin - empu).dot(dir))
-	return [mz_t.origin, dir, dentro, mz_t.origin - dir * atras]
+	return [mz_t.origin, dir, dentro, mz_t.origin - dir * atras, mz_t]
 
 
 ## ---------------------------------------------------------------- apoyar el arma (X)
@@ -714,6 +942,9 @@ func shoot() -> void:
 		return
 	if cc.bloqueo or cc.accion != null:
 		return
+	# No disparar desde la cámara si el arma visual todavía no está disponible.
+	if modelo_mano == null or not modelo_mano.visible or not modelo_mano.has_node("Muzzle"):
+		return
 	var now := ahora()
 	# humanamente imposible disparar ahí: se bloquea (y se reintenta un instante mientras el arma se alinea)
 	if not aim_check()[0]:
@@ -761,28 +992,20 @@ func shoot() -> void:
 	# la bala sale del CAÑÓN y en la dirección del CAÑÓN (el animador orienta el arma hacia la mira al
 	# apuntar o disparar). Si entre el arma y lo que se ve en la mira hay algo (esquina, muro bajo,
 	# la pared contra la que está pegado), la bala da ahí; el círculo rojo del HUD lo avisa.
-	var cam := J.camara.global_transform
-	var look := Rbx.look(cam)
-	var origin := cam.origin
-	var eje := look
-	var forzado := {}
-	var desde := origin
-	if modelo_mano and modelo_mano.has_node("Muzzle"):
-		var sb := salida_bala()
-		origin = sb[0]
-		eje = sb[1]
-		forzado = sb[2]
-		desde = sb[3]
+	var sb := salida_bala()
+	var origin: Vector3 = sb[0]
+	var eje: Vector3 = sb[1]
+	var forzado: Dictionary = sb[2]
+	var desde: Vector3 = sb[3]
 	# perdigones (escopeta): varios rayos con su propia dispersión; un solo marcador de impacto
 	var n_balas := int(w.get("Pellets", 1))
 	var pell := float(w.get("PelletSpread", 0.0))
-	var mz_t := Transform3D(Basis.IDENTITY, origin)
-	if modelo_mano and modelo_mano.has_node("Muzzle"):
-		mz_t = (modelo_mano.get_node("Muzzle") as Node3D).global_transform
+	var mz_t: Transform3D = sb[4]
 	var mato := false
 	var cabeza := false
 	var acerto := false
 	var impacto_superficie := Vector3.INF
+	var impactos_audibles := 0
 	var r0 := deg_to_rad(spread) * sqrt(randf())
 	var a0 := randf() * TAU
 	var eje0 := Rbx.look(Rbx.look_at(Vector3.ZERO, eje) * Rbx.ang(cos(a0) * r0, sin(a0) * r0, 0))
@@ -793,37 +1016,54 @@ func shoot() -> void:
 			var ap := randf() * TAU
 			dir = Rbx.look(Rbx.look_at(Vector3.ZERO, eje0) * Rbx.ang(cos(ap) * rp, sin(ap) * rp, 0))
 		var res := forzado if not forzado.is_empty() else _rayo_bala(desde, dir, float(w.Range) + desde.distance_to(origin))
-		var hit_pos := origin + dir * float(w.Range)
-		var tipo := "none"
+		var punto_bala := origin + dir * float(w.Range)
+		var tipo_superficie := "none"
+		var intensidad := clampf(sqrt(float(w.Damage) / 28.0) * (0.67 if n_balas > 1 else 1.0), 0.35, 1.55)
 		var normal := Vector3.UP
 		if not res.is_empty():
-			hit_pos = res.position
+			punto_bala = res.position
+			intensidad *= lerpf(1.0, 0.72, clampf(origin.distance_to(punto_bala) / float(w.Range), 0.0, 1.0))
 			normal = res.normal
 			if normal.length() < 0.1: # el rayo empezó dentro (blanco pegado al arma)
 				normal = -dir
-			tipo = "surface"
+			tipo_superficie = "surface"
 			var col: Object = res.collider
 			# zonas de impacto de un blanco (maniquí o zombi): ver "contrato de objetivo" en docs/RUIDO_Y_ZOMBIS.md
 			if col and col.has_meta("objetivo"):
-				tipo = "flesh"
+				tipo_superficie = "flesh"
 				var obj = col.get_meta("objetivo")
 				var pieza: String = res.pieza if res.has("pieza") else col.get_meta("pieza")
 				var dmg: float = w.Damage * Maniqui.mult_pieza(pieza, w)
 				# caída de daño con la distancia
-				if hit_pos.distance_to(origin) > float(w.Range) * 0.5:
+				if punto_bala.distance_to(origin) > float(w.Range) * 0.5:
 					dmg *= 0.75
-				if obj.vivo():
-					var killed: bool = obj.recibir_danio(dmg, pieza, dir * (45.0 if n_balas == 1 else 12.0))
+				intensidad = clampf(sqrt(dmg / 30.0), 0.45, 1.65)
+				if obj is Zombi and obj.rig.P.has(pieza):
+					Efectos.herida(obj.rig.P[pieza], punto_bala, normal, 0.20 * intensidad, false)
+				var estaba_vivo: bool = obj.vivo()
+				var killed := false
+				if obj.has_method("recibir_disparo"):
+					var factor := 0.75 if punto_bala.distance_to(origin) > float(w.Range) * 0.5 else 1.0
+					killed = obj.recibir_disparo(dmg, pieza, dir * ImpactoBalistico.impulso(equipado) * factor, punto_bala)
+				elif estaba_vivo:
+					killed = obj.recibir_danio(dmg, pieza, dir * (45.0 if n_balas == 1 else 12.0))
+				if obj is Zombi and equipado == "Francotirador":
+					obj.trauma_cortante(pieza, dmg, dir)
+				if estaba_vivo:
 					acerto = true
 					mato = mato or killed
 					cabeza = cabeza or pieza == "Head"
 			elif impacto_superficie == Vector3.INF:
-				impacto_superficie = hit_pos
+				impacto_superficie = punto_bala
 		# trazadoras: todas las balas; de los perdigones, solo algunas
-		if n_balas == 1 or nb % 3 == 0:
-			Efectos.tracer(J, mz_t.origin, hit_pos)
-		if tipo != "none":
-			Efectos.impacto(J, hit_pos, normal, tipo)
+		if (n_balas == 1 or nb % 3 == 0) and (punto_bala - origin).dot(dir) > 0.0:
+			Efectos.tracer(J, origin, punto_bala)
+		if tipo_superficie != "none":
+			var audible := impactos_audibles < 3
+			Efectos.impacto(J, punto_bala, normal, tipo_superficie, intensidad, res.get("collider"),
+				dir, int(res.get("shape", -1)), audible)
+			if audible:
+				impactos_audibles += 1
 		if not forzado.is_empty():
 			break
 	if acerto:
@@ -886,7 +1126,23 @@ func _confirmar(killed: bool, headshot: bool) -> void:
 
 
 ## ---------------------------------------------------------------- cuerpo a cuerpo
+var _golpe_tras_frenar := ""
+var _golpe_caduca := -9.0
+
+func _esperar_frenada(tipo: String) -> bool:
+	if J.moto != null:
+		return false
+	if J.L.sprinting or (Rbx.flat(J.vel_real).length() > C.PLAYER.WalkSpeed * 1.1):
+		_golpe_tras_frenar = tipo
+		_golpe_caduca = ahora() + 0.7
+		J._frenar_combate_hasta = ahora() + 0.25
+		return true
+	return false
+
+
 func melee() -> void:
+	if _esperar_frenada("arma"):
+		return
 	if recogiendo != null:
 		return
 	var w := cfg()
@@ -902,31 +1158,17 @@ func melee() -> void:
 		return
 	last_melee = now
 	J.stamina = maxf(0.0, J.stamina - w.Stamina)
-	Efectos.sonido(J, "Swing", J.global_position, 0.8, 0.9 + randf() * 0.2)
 	Ruido.emitir(J, J.global_position, C.RUIDO.GolpeAire, Ruido.GOLPE, J)
-	# VARIEDAD (2026-11-08, 2): el golpe de siempre o uno de los nuevos de Blender (CombateCC.GOLPES), al azar sin
-	# repetir. En la moto, tumbado o en el aire, siempre el de siempre
 	var base_g := Armas.base(equipado)
 	var nuevos: Array = CombateCC.GOLPES.get(base_g, [])
-	var vg := 0
-	# (2026-11-08, 11) al que está en el suelo, SIEMPRE la misma: la de suelo de su clase (CombateCC.SUELO)
-	if J.moto == null and cc_puede():
-		var bl := cc_blanco(float(w.Range) + 1.5)
-		var clase_s := cc_clase()
-		if not bl.is_empty() and not bl[1].en_pie() and CombateCC.SUELO.has(clase_s):
-			var asu: Dictionary = CombateCC.SUELO[clase_s]
-			var dur_s: float = maxf(float(w.Cooldown), float(asu.dur))
-			cc.accion = {"tipo": "golpe", "clase": clase_s, "suelo": clase_s, "var": 0, "t0": now, "dur": dur_s,
-				"avance_prev": 0.0, "extra": _cc_extra(float(w.Range) * 0.55) * 0.5}
-			cc_golpes.append([now + dur_s * float(asu.golpe), "golpe", {"arma": equipado}])
-			impacto.preparar(cc.accion, asu)
-			return
 	if J.moto == null and not nuevos.is_empty() and cc_puede():
-		vg = _cc_variante("golpe_" + equipado, nuevos.size() + 1)
-	if vg > 0:
-		var ag: Dictionary = nuevos[vg - 1]
-		var dur_g: float = maxf(float(w.Cooldown), float(ag.dur) * 0.9)
-		cc.accion = {"tipo": "golpe", "clase": cc_clase(), "base": base_g, "var": vg - 1, "t0": now, "dur": dur_g,
+		var vg := _cc_variante("golpe_" + equipado, nuevos.size())
+		var ag: Dictionary = nuevos[vg]
+		var bajo := _blanco_caido()
+		if bajo:
+			ag = CombateCC.SUELO
+		var dur_g: float = float(ag.dur)
+		cc.accion = {"tipo": "golpe", "clase": cc_clase(), "base": base_g, "bajo": bajo, "var": vg, "t0": now, "dur": dur_g,
 			"avance_prev": 0.0, "extra": _cc_extra(float(w.Range) * 0.55) * 0.5}
 		cc_golpes.append([now + dur_g * float(ag.golpe), "golpe", {"arma": equipado}])
 		J.shake = minf(1.0, J.shake + 0.15)
@@ -939,67 +1181,71 @@ func melee() -> void:
 	J.shake = minf(1.0, J.shake + 0.15)
 
 
-func _resolver_golpe(arma: String) -> void:
+# Segmentos locales del filo o cuerpo contundente, medidos sobre ModelosArmas (studs).
+const CONTACTO_ARMA := {
+	"Cuchillo": [Vector3(0, 0, -0.25), Vector3(0, 0, -0.93), 0.08],
+	"Machete": [Vector3(0, 0, -0.30), Vector3(0, 0, -1.67), 0.13],
+	"Bate": [Vector3(0, 0, -0.39), Vector3(0, 0, -2.28), 0.17],
+	"Hacha": [Vector3(0, 0.42, -1.68), Vector3(0, -0.52, -1.68), 0.13],
+	"Palanca": [Vector3(0, 0, -0.18), Vector3(0, 0, -1.65), 0.06],
+}
+
+
+func _resolver_golpe(arma: String) -> bool:
+	if modelo_mano == null or not modelo_mano.visible or not CONTACTO_ARMA.has(arma):
+		return false
+	var perfil: Array = CONTACTO_ARMA[arma]
+	var inicio := modelo_mano.to_global(perfil[0])
+	var fin := modelo_mano.to_global(perfil[1])
 	var w: Dictionary = Armas.WEAPONS[arma]
-	var root := J.root_cf()
-	var look := Rbx.look(root)
-	var hits := []
-	var pecho := root.origin + Vector3(0, 1.2, 0)
-	var alcance := float(w.Range)
+	for blanco in _cc_blancos(float(w.Range) + 1.5):
+		var man = blanco[1]
+		for pn in man.rig.P:
+			if pn == "HumanoidRootPart":
+				continue
+			var parte: Node3D = man.rig.P[pn]
+			var tam: Vector3 = parte.get_meta("size")
+			var caja := AABB(-tam * 0.5, tam).grow(perfil[2])
+			var local := parte.to_local(inicio)
+			var contacto = local if caja.has_point(local) else caja.intersects_segment(local, parte.to_local(fin))
+			if contacto == null:
+				continue
+			var punto := parte.to_global(contacto)
+			if not J.raycast(J.root_cf().origin, punto - J.root_cf().origin).is_empty():
+				continue
+			_aplicar_contacto_arma(man, pn, punto, w)
+			return true
+	return false
+
+
+func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary) -> void:
+	var look := Rbx.look(J.root_cf())
+	var crit := pieza == "Head"
 	var bonus := 1.0
 	if J.moto != null:
-		# en la moto: se golpea hacia donde mira la cámara, con un poco más de alcance, y la velocidad
-		# de la moto se suma al golpe
-		var lc := Rbx.flat(Rbx.look(J.camara.global_transform))
-		if lc.length() > 0.1:
-			look = lc.normalized()
-		alcance += 1.6
-		bonus = 1.0 + clampf(absf(J.moto.velocidad()) / 60.0, 0.0, 0.7)
-		root = Transform3D(root.basis, root.origin - Vector3(0, 1.0, 0))
-	# blancos: maniquíes y zombis (grupo "objetivos", ver "contrato de objetivo" en docs/RUIDO_Y_ZOMBIS.md)
-	for man in J.get_tree().get_nodes_in_group("objetivos"):
-		if not (man.vivo() and man.en_pie()):
-			continue # (los del suelo, abajo)
-		var off: Vector3 = man.centro() - root.origin
-		var flat := Vector3(off.x, 0, off.z)
-		var cono := 0.0 if J.moto != null else 0.35 # (en la moto, también lo que ya está a tu lado)
-		if flat.length() < alcance and absf(off.y) < 5 and (flat.length() < 2 or flat.normalized().dot(look) > cono):
-			# nada de golpear a través de paredes (AUDITORIA.md §7.1)
-			if not J.raycast(pecho, man.centro() + Vector3(0, 0.6, 0) - pecho).is_empty():
-				continue
-			hits.append([flat.length(), man])
-	# (2026-11-08, 8) los que están en el suelo (también los cadáveres), con la distancia a su pieza más cercana; van
-	# detrás de los que están de pie
-	var mira_abajo := J.camara != null and Rbx.look(J.camara.global_transform).y < CC_MIRA_SUELO
-	if J.moto == null and (hits.is_empty() or mira_abajo):
-		for b in _cc_blancos(alcance + 0.8):
-			if not (b[1].vivo() and b[1].en_pie()):
-				# (mirando al suelo, los del suelo primero)
-				hits.append([float(b[0]) + (-100.0 if mira_abajo else 100.0), b[1]])
-	hits.sort_custom(func(a, b): return a[0] < b[0])
-	for i in mini(2, hits.size()):
-		var man = hits[i][1]
-		var crit := randf() < 0.25
-		var dmg: float = w.Damage * (w.HeadMult if crit else 1.0) * (0.5 if i == 1 else 1.0) * bonus
-		var pieza := "Head" if crit else "UpperTorso"
-		var ppos: Vector3 = (man.rig.P[pieza] as Node3D).global_position
-		# (al que está en el suelo, el golpe va hacia abajo y sacude su ragdoll)
-		var imp_v: Vector3 = look * float(w.Knockback) if man.en_pie() else (look * 0.4 + Vector3.DOWN).normalized() * float(w.Knockback) * 2.5
-		var killed: bool = man.recibir_danio(dmg, pieza, imp_v)
-		var contundente: bool = str(w.get("Sound", "Flesh")) == "Blunt"
-		Ruido.emitir(J, ppos, C.RUIDO.GolpeContundente if contundente else C.RUIDO.GolpeCarne, Ruido.GOLPE, J)
-		_confirmar(killed, crit)
-		if not killed and man.en_pie():
-			var p_derribo := float(w.get("Derriba", 0.0))
-			if p_derribo > 0.0 and (crit or randf() < p_derribo):
-				# batazo: lo derriba y luego se levanta
-				man.derribar(look * 38 + Vector3(0, 12, 0), 2.2)
-			else:
-				man.empujar(look * float(w.Knockback) * 0.8, float(w.get("Stagger", 0.45)))
-		Efectos.blood_at(J, ppos, -look)
-		Efectos.sonido(J, "Blunt" if contundente else "Flesh", ppos, 1.1, 0.9 + randf() * 0.2)
-		if i == 0:
-			impacto.golpe("golpe", man, pieza, ppos, clampf(dmg / 3.0, 5.0, 18.0), look)
+		bonus += clampf(absf(J.moto.velocidad()) / 60.0, 0.0, 0.7)
+	var dmg: float = w.Damage * (w.HeadMult if crit else 1.0) * bonus
+	# (al que está en el suelo, el golpe va hacia abajo y sacude su ragdoll)
+	var imp_v: Vector3 = look * float(w.Knockback) if man.en_pie() else (look * 0.4 + Vector3.DOWN).normalized() * float(w.Knockback) * 2.5
+	var contundente: bool = str(w.get("Sound", "Flesh")) == "Blunt"
+	var fuerza := clampf(dmg / 45.0, 0.5, 1.5)
+	if man is Zombi and (not contundente or crit):
+		Efectos.herida(man.rig.P[pieza], ppos, -look, 0.35 * fuerza, not contundente)
+	var killed: bool = man.recibir_danio(dmg, pieza, imp_v)
+	if man is Zombi and equipado in ["Machete", "Hacha"]:
+		man.trauma_cortante(pieza, dmg, look)
+	Ruido.emitir(J, ppos, C.RUIDO.GolpeContundente if contundente else C.RUIDO.GolpeCarne, Ruido.GOLPE, J)
+	_confirmar(killed, crit)
+	if not killed and man.en_pie():
+		var p_derribo := float(w.get("Derriba", 0.0))
+		if p_derribo > 0.0 and (crit or randf() < p_derribo):
+			# batazo: lo derriba y luego se levanta
+			man.derribar(look * 38 + Vector3(0, 12, 0), 2.2)
+		else:
+			man.empujar(look * float(w.Knockback) * 0.8, float(w.get("Stagger", 0.45)))
+	Efectos.blood_at(J, ppos, -look, fuerza * (0.55 if contundente else 1.25), 1.0 if contundente else 1.55)
+	Efectos.sonido(J, "BatHit" if contundente else "Blade", ppos, 0.85)
+	impacto.golpe("golpe", man, pieza, ppos, clampf(dmg / 3.0, 5.0, 18.0), look)
 
 
 ## ---------------------------------------------------------------- combate cuerpo a cuerpo (2026-11-08, KangooG)
@@ -1035,8 +1281,8 @@ var _puno_pedido := -9.0          # clic durante un puñetazo: el siguiente sale
 
 ## animación (CombateCC) de una acción en curso
 func cc_anim(ac: Dictionary) -> Dictionary:
-	if ac.has("suelo"):
-		return CombateCC.SUELO[ac.suelo]
+	if ac.get("bajo", false):
+		return CombateCC.SUELO
 	match str(ac.tipo):
 		"empujon":
 			return CombateCC.EMPUJON[ac.clase][ac["var"]]
@@ -1109,7 +1355,7 @@ func _cc_variante(tipo: String, n: int) -> int:
 	return v
 
 
-func _cc_empezar(tipo: String, coste: float, espera: float) -> bool:
+func _cc_empezar(_tipo: String, coste: float, espera: float) -> bool:
 	var now := ahora()
 	if now < _cc_listo_t or cc.accion != null or now - last_melee < 0.35:
 		return false
@@ -1144,12 +1390,19 @@ func empujon() -> void:
 	Efectos.sonido(J, "Swing", J.global_position, 0.6, 0.75 + randf() * 0.15)
 
 
+func _blanco_caido() -> bool:
+	var bl := cc_blanco(CC_PISOTON.alcance)
+	return not bl.is_empty() and not bl[1].en_pie()
+
+
 func patada() -> void:
+	# Comprobar también la entrada actual: G puede llegar antes de actualizar L.sprinting.
+	if J.L.sprinting or (Input.is_physical_key_pressed(KEY_SHIFT) and J._leer_movimiento().length() > 0.1 and not J.aiming and not J.firing and not J.exhausted):
+		return
 	if not cc_puede(true):
 		return
 	# con el blanco en el suelo delante, pisotón
-	var bl := cc_blanco(CC_PISOTON.alcance)
-	if not bl.is_empty() and not bl[1].en_pie():
+	if _blanco_caido():
 		pisoton()
 		return
 	if not _cc_empezar("patada", CC_PATADA.estamina, CC_PATADA.espera):
@@ -1181,6 +1434,8 @@ func pisoton() -> void:
 ## SIN ARMA, clic izquierdo: puñetazos encadenados (directo, cruzado, gancho, gancho de abajo; si pasa un rato, vuelve
 ## a empezar por el directo)
 func punetazo() -> void:
+	if _esperar_frenada("puno"):
+		return
 	if equipado != "" or not cc_puede():
 		return
 	var now := ahora()
@@ -1189,20 +1444,6 @@ func punetazo() -> void:
 			_puno_pedido = now
 		return
 	if not _cc_empezar("puno", CC_PUNO.estamina, CC_PUNO.espera):
-		return
-	# (2026-11-08, 11) al que está en el suelo, siempre el mismo: agachado, hacia abajo (CombateCC.SUELO.manos)
-	var bl := cc_blanco(float(CC_PUNO.alcance) + 1.0)
-	if not bl.is_empty() and not bl[1].en_pie():
-		var asu: Dictionary = CombateCC.SUELO.manos
-		cc.accion = {"tipo": "puno", "clase": "manos", "suelo": "manos", "var": 0, "t0": now, "dur": float(asu.dur),
-			"avance_prev": 0.0, "extra": _cc_extra(float(CC_PUNO.alcance)) * 0.5}
-		var ds := asu.duplicate()
-		ds["alcance"] = CC_PUNO.alcance
-		cc_golpes.append([now + float(asu.dur) * float(asu.golpe), "puno", ds])
-		impacto.preparar(cc.accion, asu)
-		last_melee = now
-		_puno_t = -9.0 # (al volver a uno de pie, empieza por el directo)
-		Efectos.sonido(J, "Swing", J.global_position, 0.5, 0.9 + randf() * 0.15)
 		return
 	if now - _puno_t > float(CC_PUNO.seguido):
 		_puno_n = 0
@@ -1222,8 +1463,9 @@ func punetazo() -> void:
 	_puno_ult = v
 	_puno_n += 1
 	_puno_t = now
-	var a: Dictionary = CombateCC.PUNOS[v]
-	cc.accion = {"tipo": "puno", "clase": "manos", "var": v, "t0": now, "dur": float(a.dur), "avance_prev": 0.0,
+	var bajo := _blanco_caido()
+	var a: Dictionary = CombateCC.SUELO if bajo else CombateCC.PUNOS[v]
+	cc.accion = {"tipo": "puno", "clase": "manos", "bajo": bajo, "var": v, "t0": now, "dur": float(a.dur), "avance_prev": 0.0,
 		"extra": _cc_extra(float(CC_PUNO.alcance)) * 0.5}
 	var d := a.duplicate()
 	d["alcance"] = CC_PUNO.alcance
@@ -1278,8 +1520,8 @@ func _cc_paso(dt: float) -> void:
 	impacto.paso(now)
 	# impactos: desde un poco antes del momento del golpe hasta un poco después, en cuanto el pie / la mano toca
 	for g in cc_golpes.duplicate():
-		var ventana := 0.0 if g[1] == "golpe" else 0.16
-		if now >= float(g[0]) - (0.0 if g[1] == "golpe" else 0.05):
+		var ventana := 0.16
+		if now >= float(g[0]) - 0.05:
 			var sigue: bool = cc.accion != null and cc.accion.tipo == g[1]
 			if not sigue:
 				cc_golpes.erase(g)
@@ -1330,20 +1572,20 @@ func cc_blanco(alcance: float) -> Array:
 	if todos.is_empty():
 		return []
 	var de_pie := todos.filter(func(b): return b[1].vivo() and b[1].en_pie())
-	var suelo := todos.filter(func(b): return not (b[1].vivo() and b[1].en_pie()))
+	var caidos := todos.filter(func(b): return not (b[1].vivo() and b[1].en_pie()))
 	var mira_abajo := J.camara != null and Rbx.look(J.camara.global_transform).y < CC_MIRA_SUELO
-	if mira_abajo and not suelo.is_empty():
-		return suelo[0]
+	if mira_abajo and not caidos.is_empty():
+		return caidos[0]
 	if not de_pie.is_empty():
 		return de_pie[0]
-	return suelo[0]
+	return caidos[0]
 
 
 func _cc_resolver(tipo: String, d: Dictionary) -> bool:
 	if tipo == "golpe":
 		# golpe con arma blanca de los nuevos (CombateCC.GOLPES): el daño, como el de siempre
 		if equipado == d.arma:
-			_resolver_golpe(d.arma)
+			return _resolver_golpe(d.arma)
 		return true
 	return _cc_impacto(tipo, d)
 
@@ -1402,11 +1644,12 @@ func _cc_vel_miembro(n: String, dir: Vector3) -> float:
 
 func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 	var look := Rbx.flat(Rbx.look(J.root_cf())).normalized()
-	var ac = cc.accion
 	# qué golpea: el pie de la patada; si no, la mano (o el arma) más adelantada
 	var miembros: Array = []
 	if tipo == "patada" or tipo == "pisoton":
 		miembros = ["LeftFoot" if str(d.get("lado", "R")) == "L" else "RightFoot"]
+	elif tipo == "puno":
+		miembros = ["LeftHand" if d.get("lado") == "L" else "RightHand"]
 	else:
 		miembros = ["RightHand", "LeftHand"]
 	var origen := J.root_cf().origin
@@ -1426,7 +1669,7 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 	var man = null
 	var pieza := ""
 	# contacto de verdad: la distancia del pie / la mano a la caja de cada pieza (radio del pie o del puño + margen)
-	var dist := 0.6 if tipo == "pisoton" else (0.55 if tipo == "patada" else 0.45)
+	var dist := 0.6 if tipo == "pisoton" else (0.55 if tipo == "patada" else (0.24 if tipo == "puno" else 0.45))
 	var al_suelo: bool = tipo == "pisoton" or impacto.va_al_suelo()
 	for b in _cc_blancos(float(d.get("alcance", CC_PATADA.alcance)) + 1.5):
 		var o = b[1]
@@ -1461,12 +1704,12 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 	v_golpe = minf(v_golpe, float(CC_VEL_MAX.get(clave, 20.0)))
 	var dv := clampf(float(CC_MASA_GOLPE.get(clave, 0.3)) * CC_MASA_JUGADOR * (v_golpe + v_suya) / CC_MASA_BLANCO, 0.0, 20.0)
 	var ppos: Vector3 = (man.rig.P[pieza] as Node3D).global_position
-	var fuerte := tipo == "patada" or tipo == "pisoton"
 	# la sensación del golpe: parón, el miembro se detiene y rebota, la pieza se hunde, cámara (ImpactoCC)
 	var dir_imp := (look * 0.35 + Vector3.DOWN).normalized() if tipo == "pisoton" else look
 	impacto.golpe(tipo, man, pieza, punto, dv, dir_imp)
 	Ruido.emitir(J, ppos, C.RUIDO.GolpeContundente, Ruido.GOLPE, J)
-	Efectos.sonido(J, "Blunt", ppos, 1.0 if fuerte else 0.75, 0.8 + randf() * 0.2)
+	var sonido_contacto: String = {"puno": "Punch", "patada": "Kick", "pisoton": "Stomp"}.get(tipo, "BatHit" if clave == "empujon_arma" else "Punch")
+	Efectos.sonido(J, sonido_contacto, punto, clampf(0.45 + dv * 0.035, 0.5, 1.15))
 	# retroceso para el jugador (empujar a alguien también te echa un poco atrás)
 	J.empuje -= look * minf(dv * CC_MASA_BLANCO / CC_MASA_JUGADOR * 0.12, 2.5)
 	# daño (patadas, puñetazos, empujón con el arma)
@@ -1519,7 +1762,7 @@ func cc_bloquear(cantidad: float, desde: Vector3) -> float:
 	if now - float(cc.bloqueo_t0) <= CC_PARADA:
 		# PARADA: a tiempo, no pasa nada y el zombi se queda vendido
 		J.notify("¡Parada!")
-		Efectos.sonido(J, "Blunt", J.global_position + Vector3(0, 1.5, 0), 0.9, 1.25)
+		Efectos.sonido(J, "Block", J.global_position + Vector3(0, 1.5, 0), 0.9, 1.25)
 		if atacante != null:
 			atacante.empujar(-a_mi.normalized() * 26.0, 1.4)
 		cc.bloqueo_t0 = -9.0
@@ -1533,7 +1776,7 @@ func cc_bloquear(cantidad: float, desde: Vector3) -> float:
 		return 0.75
 	if not J.estamina_infinita:
 		J.stamina -= gasto
-	Efectos.sonido(J, "Blunt", J.global_position + Vector3(0, 1.5, 0), 0.7, 0.9)
+	Efectos.sonido(J, "Block", J.global_position + Vector3(0, 1.5, 0), 0.7, 0.9)
 	return CC_BLOQUEO_DANIO
 
 
@@ -1551,6 +1794,20 @@ func _cc_atacante(desde: Vector3):
 ## ---------------------------------------------------------------- cada fotograma
 func actualizar(dt: float) -> void:
 	var now := ahora()
+	if J.health > 0:
+		_paso_mochila()
+	else:
+		cancelar_mochila()
+	if _golpe_tras_frenar != "":
+		if now > _golpe_caduca or not cambio_mochila.is_empty() or J.health <= 0 or J.ragdoll != null or J.moto != null:
+			_golpe_tras_frenar = ""
+		else:
+			J._frenar_combate_hasta = now + 0.25
+			if not J.L.sprinting and Rbx.flat(J.vel_real).length() <= C.PLAYER.WalkSpeed * 1.1:
+				var pedido := _golpe_tras_frenar
+				_golpe_tras_frenar = ""
+				if pedido == "arma": melee()
+				else: punetazo()
 	_cc_paso(dt)
 	if recogiendo != null:
 		_paso_recoger()
@@ -1821,58 +2078,12 @@ func _crear_hud() -> void:
 	Jugador._contorno(rh, 5)
 	capa.add_child(rh)
 	_hud.rest = rh
-	# huecos de arma (abajo a la derecha, encima del panel del arma). Solo se ven un momento al cambiar o coger
-	# un arma (antes estaban siempre en el centro, tapando los pies del personaje)
-	var barra := HBoxContainer.new()
-	barra.anchor_left = 1.0
-	barra.anchor_right = 1.0
-	barra.anchor_top = 1.0
-	barra.anchor_bottom = 1.0
-	barra.offset_left = -560
-	barra.offset_right = -28
-	barra.offset_top = -190
-	barra.offset_bottom = -160
-	barra.alignment = BoxContainer.ALIGNMENT_END
-	barra.add_theme_constant_override("separation", 6)
-	capa.add_child(barra)
-	_hud.barra = barra
-	_hud.huecos = []
-	for i in Armas.SLOTS.size():
-		var caja := PanelContainer.new()
-		caja.custom_minimum_size = Vector2(124, 30)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0, 0, 0, 0.45)
-		sb.set_corner_radius_all(4)
-		sb.border_color = Color8(230, 200, 120)
-		caja.add_theme_stylebox_override("panel", sb)
-		var lab := Label.new()
-		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lab.add_theme_font_size_override("font_size", 12)
-		Jugador._contorno(lab, 3)
-		caja.add_child(lab)
-		barra.add_child(caja)
-		_hud.huecos.append({"caja": caja, "sb": sb, "lab": lab})
 	_ignorar_raton(capa)
-
-
-var _barra_t := -99.0      # última vez que cambió el arma o el inventario (la barra de huecos se ve un rato)
-var _barra_firma := ""
 
 
 func _actualizar_hud() -> void:
 	var w := cfg()
 	var vivo := J.health > 0
-	# barra de huecos: visible 3 s después de cualquier cambio (o mientras se cambia de arma), luego se desvanece
-	var firma := equipado + str(inventario.keys()) + str(switching != null)
-	for k in inventario:
-		firma += str(inventario[k].name)
-	if firma != _barra_firma:
-		_barra_firma = firma
-		_barra_t = ahora()
-	var vis_b := clampf(1.0 - (ahora() - _barra_t - 3.0) / 0.6, 0.0, 1.0)
-	(_hud.barra as Control).modulate.a = vis_b
-	(_hud.barra as Control).visible = vis_b > 0.01
 	_hud.panel.visible = not w.is_empty()
 	_hud.rec.visible = recargando > 0.0
 	if not w.is_empty():
@@ -1929,12 +2140,3 @@ func _actualizar_hud() -> void:
 		_hud.rest.add_theme_color_override("font_color", Color8(235, 235, 235))
 	else:
 		_hud.rest.text = ""
-	# huecos
-	for i in Armas.SLOTS.size():
-		var ui: Dictionary = _hud.huecos[i]
-		var n := arma_en_hueco(Armas.SLOTS[i].Id)
-		(ui.lab as Label).text = "%d  %s" % [i + 1, Armas.WEAPONS[n].Tip if n != "" else "—"]
-		var activa := n != "" and n == equipado
-		(ui.sb as StyleBoxFlat).set_border_width_all(2 if activa else 0)
-		(ui.sb as StyleBoxFlat).bg_color = Color(0, 0, 0, 0.7 if activa else 0.4)
-		(ui.lab as Label).modulate = Color8(230, 225, 215) if n != "" else Color8(110, 105, 100)

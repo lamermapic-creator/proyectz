@@ -3,6 +3,7 @@ class_name Efectos
 ## humo, casquillos y sonidos: grabaciones CC0 en `res://sonidos/` (ver `sonido`) o, si falta el archivo, sintetizados.
 
 static var _decals := 0
+const AudioSuperficies := preload("res://scripts/armas/audio_superficies.gd")
 static var _sonidos := {}
 static var _mat_cache := {}
 static var _vigilando := false
@@ -30,6 +31,7 @@ static func limpiar() -> void:
 	_mat_cache.clear()
 	_variantes.clear()
 	_ultima.clear()
+	_bolsas.clear()
 	_tex_destello = null
 	_tex_humo = null
 	_casquillos.clear()
@@ -108,8 +110,8 @@ static func burst(ctx: Node, pos: Vector3, normal: Vector3, color: Color, count:
 
 
 ## mancha plana sobre una superficie (agujero de bala, charco de sangre)
-static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: float, life: float) -> void:
-	if _decals > 70:
+static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: float, life: float, superficie: StaticBody3D = null) -> void:
+	if _decals >= 140:
 		return
 	_decals += 1
 	var mi := MeshInstance3D.new()
@@ -118,7 +120,7 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 	var q := CylinderMesh.new()
 	q.top_radius = size * 0.5
 	q.bottom_radius = size * 0.5
-	q.height = 0.02
+	q.height = 0.004
 	q.radial_segments = 12
 	q.rings = 1
 	mi.mesh = q
@@ -131,7 +133,8 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 		_vigilar()
 		_mat_cache[k] = mat
 	mi.material_override = _mat_cache[k]
-	_raiz(ctx).add_child(mi)
+	var padre: Node = superficie if superficie != null else _raiz(ctx)
+	padre.add_child(mi)
 	var n := normal.normalized()
 	var ref := Vector3.FORWARD if absf(n.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT
 	var x := ref.cross(n).normalized()
@@ -139,48 +142,145 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 	var b := Basis(x, n, z).rotated(n, randf() * TAU)
 	# un poco irregular: ligeramente ovalada
 	b = b * Basis.from_scale(Vector3(1.0, 1.0, 0.7 + randf() * 0.5))
-	mi.global_transform = Transform3D(b, pos + n * 0.02)
+	mi.global_transform = Transform3D(b, pos + n * 0.003)
 	var tw := mi.create_tween()
+	if superficie != null:
+		var escala_final := mi.scale
+		mi.scale = escala_final * Vector3(0.3, 1.0, 0.3)
+		tw.tween_property(mi, "scale", escala_final, 0.26).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_interval(life)
 	tw.tween_property(mi, "scale", Vector3(0.01, 1.0, 0.01), 1.5)
-	tw.tween_callback(func():
-		_decals -= 1
-		mi.queue_free())
+	mi.tree_exiting.connect(func(): _decals -= 1)
+	tw.tween_callback(mi.queue_free)
 
 
-static func blood_at(ctx: Node, pos: Vector3, normal: Vector3) -> void:
-	burst(ctx, pos, normal, Color8(95, 5, 5), 16, 22, 0.35, 0.55, 70)
-	burst(ctx, pos, normal, Color8(60, 0, 0), 6, 8, 0.8, 0.4, 20)
-	# charco en el suelo
-	var space := (ctx as Node3D).get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(pos, pos + Vector3(0, -12, 0), 1)
-	var g := space.intersect_ray(q)
-	if not g.is_empty():
-		splat(ctx, g.position, g.normal, Color8(55, 4, 4), 1.0 + randf() * 1.6, 25)
+## Marca adherida a la pieza animada. El mismo nodo acompaña al cuerpo al pasar a ragdoll.
+static func herida(parte: Node3D, punto: Vector3, normal: Vector3, tamano: float, corte: bool, seccion := false) -> void:
+	var marcas := parte.get_node_or_null("Heridas") as Node3D
+	if marcas == null:
+		marcas = Node3D.new()
+		marcas.name = "Heridas"
+		parte.add_child(marcas)
+	if marcas.get_child_count() >= 4:
+		var antigua := marcas.get_child(0)
+		marcas.remove_child(antigua)
+		antigua.queue_free()
+	var mitad: Vector3 = parte.get_meta("size", Vector3.ONE) * 0.5
+	var local := parte.to_local(punto)
+	var n := (parte.global_basis.inverse() * normal).normalized()
+	var eje := n.abs().max_axis_index()
+	local = local.clamp(-mitad, mitad)
+	local[eje] = mitad[eje] * (1.0 if n[eje] >= 0.0 else -1.0)
+	n = Vector3.ZERO
+	n[eje] = signf(local[eje])
+	var superficie := Node3D.new()
+	marcas.add_child(superficie)
+	superficie.position = local
+	superficie.basis = Basis.looking_at(-n, Vector3.RIGHT if absf(n.y) > 0.9 else Vector3.UP)
+	if not seccion:
+		superficie.basis = superficie.basis.rotated(n, randf() * TAU)
+	for i in 3:
+		var capa := MeshInstance3D.new()
+		var malla := BoxMesh.new()
+		var k := 1.0 - i * 0.27
+		malla.size = Vector3(tamano * k, tamano * k * (0.20 if corte else 0.88), 0.018 if seccion else 0.008)
+		capa.mesh = malla
+		capa.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		capa.material_override = _mat_unshaded(([Color8(107, 16, 20), Color8(64, 8, 12), Color8(178, 108, 89)] if seccion else [Color8(92, 25, 24), Color8(53, 8, 9), Color8(27, 5, 7)])[i])
+		superficie.add_child(capa)
+		capa.position.z = 0.01 + i * 0.006
+
+
+class GotaSangre extends MeshInstance3D:
+	static var activas := 0
+	const MAXIMAS := 320
+	var velocidad := Vector3.ZERO
+	var tiempo := 0.0
+	var diametro := 0.1
+	var excluir: Array[RID] = []
+
+	func _physics_process(dt: float) -> void:
+		tiempo += dt
+		if tiempo > 1.25:
+			queue_free()
+			return
+		var desde := global_position
+		var gravedad := Vector3.DOWN * 35.0
+		var hasta := desde + velocidad * dt + gravedad * (0.5 * dt * dt)
+		velocidad = (velocidad + gravedad * dt) * exp(-0.8 * dt)
+		var espacio := get_world_3d().direct_space_state
+		while true:
+			var rayo := PhysicsRayQueryParameters3D.create(desde, hasta, 1, excluir)
+			var golpe := espacio.intersect_ray(rayo)
+			if golpe.is_empty():
+				global_position = hasta
+				return
+			var suelo := golpe.collider as StaticBody3D
+			if suelo != null and not suelo is AnimatableBody3D:
+				var normal: Vector3 = golpe.normal
+				var presion := maxf(0.0, -normal.dot(velocidad))
+				var expansion := clampf(1.0 + presion * 0.06, 1.0, 2.4)
+				Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), diametro * expansion, 32, suelo)
+				queue_free()
+				return
+			# Jugador y moto también usan la capa 1. La gota atraviesa sus cajas de juego.
+			excluir.append(golpe.rid)
+
+
+static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, densidad := 1.0) -> void:
+	var escena := ctx.get_tree().current_scene
+	var padre: Node = escena if escena != null else ctx
+	var salida := normal.normalized()
+	var malla := SphereMesh.new()
+	malla.radius = 0.5
+	malla.height = 1.0
+	malla.radial_segments = 6
+	malla.rings = 3
+	malla.material = _mat_unshaded(Color8(80, 8, 11))
+	for i in mini(roundi(20 * fuerza * densidad), GotaSangre.MAXIMAS - GotaSangre.activas):
+		var gota := GotaSangre.new()
+		gota.diametro = randf_range(0.045, 0.15) * minf(fuerza, 1.85)
+		gota.mesh = malla
+		gota.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gota.scale = Vector3.ONE * gota.diametro
+		var dispersion := Vector3(randf_range(-0.58, 0.58), randf_range(-0.35, 0.48), randf_range(-0.58, 0.58))
+		gota.velocidad = (salida + dispersion).normalized() * randf_range(3.0, 12.0) * minf(fuerza, 2.2)
+		padre.add_child(gota)
+		GotaSangre.activas += 1
+		gota.tree_exiting.connect(func(): GotaSangre.activas -= 1)
+		gota.global_position = pos
 
 
 ## trazadora: un trazo luminoso que viaja de la boca del cañón al impacto
 static func tracer(ctx: Node, from: Vector3, to: Vector3) -> void:
-	var dist := from.distance_to(to)
-	if dist < 2:
+	var tramo := to - from
+	var dist := tramo.length()
+	if dist < 2.0 or not tramo.is_finite():
 		return
+	var dir := tramo / dist
+	var up := Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT
+	var base := Basis.looking_at(dir, up)
 	var mi := MeshInstance3D.new()
+	mi.name = "Trazadora"
+	mi.top_level = true
+	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.06, 0.06, 1.0)
+	bm.size = Vector3(0.046, 0.046, 1.0)
 	mi.mesh = bm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.material_override = _mat_unshaded(Color8(255, 210, 140), true)
+	# La escena puede dibujar el nodo antes de que empiece el tween.
+	mi.transform = Transform3D(base.scaled_local(Vector3(1.0, 1.0, 0.08)), from + dir * 0.04)
 	_raiz(ctx).add_child(mi)
-	var dir := (to - from) / dist
-	var largo := minf(14.0, dist * 0.6)
-	var viaje := maxf(dist / 900.0, 0.016)
+	var largo := minf(11.0, dist * 0.6)
+	var viaje := maxf(dist / 900.0, 0.025)
 	var tw := mi.create_tween()
 	tw.tween_method(func(a: float):
-		var head := from + dir * (dist * a)
-		var tail := from + dir * maxf(0.0, dist * a - largo)
-		var l := maxf(0.1, head.distance_to(tail))
-		var up := Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT
-		mi.global_transform = Transform3D(Basis.looking_at(dir, up).scaled_local(Vector3(1, 1, l)), (head + tail) * 0.5), 0.0, 1.0, viaje)
+		var cabeza := dist * a
+		var cola := maxf(0.0, cabeza - largo)
+		var longitud := maxf(0.08, cabeza - cola)
+		mi.global_transform = Transform3D(base.scaled_local(Vector3(1.0, 1.0, longitud)), from + dir * (cola + longitud * 0.5)),
+		0.0, 1.0, viaje)
 	tw.tween_callback(mi.queue_free)
 
 
@@ -247,8 +347,10 @@ static func muzzle_flash(ctx: Node, mz: Transform3D, fuerza := 1.0) -> void:
 	luz.light_color = Color8(255, 185, 105)
 	luz.omni_range = 11
 	luz.light_energy = 4.5 * fuerza
+	luz.top_level = true
+	luz.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	luz.position = mz * Vector3(0, 0, -0.3)
 	raiz.add_child(luz)
-	luz.global_position = (mz * Rbx.cf(0, 0, -0.3)).origin
 	var t := 0.25 * fuerza * (0.85 + randf() * 0.4)
 	# de frente (siempre mirando a la cámara)
 	var f := MeshInstance3D.new()
@@ -262,9 +364,11 @@ static func muzzle_flash(ctx: Node, mz: Transform3D, fuerza := 1.0) -> void:
 		_vigilar()
 		_mat_cache["destello_bb"] = mf
 	f.material_override = _mat_cache["destello_bb"]
-	raiz.add_child(f)
-	f.global_position = (mz * Rbx.cf(0, 0, -0.35 * fuerza)).origin
+	f.top_level = true
+	f.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	f.position = mz * Vector3(0, 0, -0.35 * fuerza)
 	f.rotation.z = randf() * TAU
+	raiz.add_child(f)
 	# a lo largo del cañón (se ve bien de lado): dos planos cruzados alargados
 	for k in 2:
 		var l := MeshInstance3D.new()
@@ -273,9 +377,10 @@ static func muzzle_flash(ctx: Node, mz: Transform3D, fuerza := 1.0) -> void:
 		l.mesh = ql
 		l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		l.material_override = _mat_destello()
+		l.top_level = true
+		l.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		l.transform = mz * Transform3D(Basis(Vector3.BACK, k * PI * 0.5) * Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0, -t * 3.0))
 		raiz.add_child(l)
-		var base := mz * Transform3D(Basis(Vector3.BACK, k * PI * 0.5) * Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0, -t * 3.0))
-		l.global_transform = base
 		_borrar_en(l, 0.035)
 	_borrar_en(luz, 0.045)
 	_borrar_en(f, 0.04)
@@ -303,10 +408,12 @@ static func humo(ctx: Node, mz: Transform3D, fuerza := 1.0) -> void:
 		mi.mesh = q
 		mi.material_override = _mat_cache["humo"]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		raiz.add_child(mi)
 		var p0 := mz.origin + adelante * (0.2 + k * 0.35)
-		mi.global_position = p0
+		mi.top_level = true
+		mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		mi.position = p0
 		mi.transparency = 0.35
+		raiz.add_child(mi)
 		var dur := 0.8 + randf() * 0.5
 		var deriva := adelante * (0.6 + randf() * 0.8) * fuerza + Vector3((randf() - 0.5) * 0.4, 0.5 + randf() * 0.5, (randf() - 0.5) * 0.4)
 		var tw := mi.create_tween().set_parallel(true)
@@ -380,15 +487,23 @@ static func casquillo(ctx: Node, pos: Vector3, dir: Vector3, escopeta := false, 
 
 
 ## impacto de bala según lo que se golpea
-static func impacto(ctx: Node, pos: Vector3, normal: Vector3, tipo: String) -> void:
+static func impacto(ctx: Node, pos: Vector3, normal: Vector3, tipo: String, fuerza := 1.0,
+		contacto: Object = null, direccion := Vector3.ZERO, forma := -1, audible := true) -> void:
 	if tipo == "flesh":
-		blood_at(ctx, pos, normal)
-		sonido(ctx, "Flesh", pos, 0.8, 0.9 + randf() * 0.2)
+		blood_at(ctx, pos, normal, fuerza)
+		if audible:
+			sonido(ctx, "BulletBody", pos, clampf(fuerza * 0.72, 0.32, 0.9))
 	elif tipo == "surface":
 		burst(ctx, pos, normal, Color8(150, 140, 125), 8, 14, 0.3, 0.6, 30)
 		burst(ctx, pos, normal, Color8(255, 200, 120), 3, 30, 0.08, 0.15, 0)
 		splat(ctx, pos, normal, Color8(20, 20, 20), 0.28, 20)
-		sonido(ctx, "Ricochet" if randf() < 0.35 else "Impact", pos, 0.45, 0.9 + randf() * 0.2)
+		if audible:
+			var superficie := AudioSuperficies.material(contacto, forma)
+			var incidencia := clampf(-direccion.dot(normal), 0.0, 1.0) if direccion != Vector3.ZERO else 1.0
+			var familia := AudioSuperficies.impacto(superficie, fuerza, incidencia)
+			sonido(ctx, familia, pos, clampf(fuerza * 0.55, 0.24, 0.90), lerpf(1.10, 0.90, incidencia))
+			if incidencia < 0.24 and superficie in ["Metal", "Concrete", "Tile"] and randf() < 0.42:
+				sonido(ctx, "Ricochet", pos, 0.26, 1.08)
 
 
 ## ---------------------------------------------------------------- sonidos sintetizados
@@ -500,6 +615,7 @@ static func _generar(tipo: String) -> AudioStreamWAV:
 ## Con un sonido grabado, el tono pedido (pensado para los sintetizados) se suaviza: un tono muy cambiado suena falso.
 static var _variantes := {}       # tipo -> Array[AudioStream] (vacío = no hay grabación)
 static var _ultima := {}          # tipo -> índice de la última variante usada
+static var _bolsas := {}          # tipo -> variantes pendientes de la ronda actual
 const CARPETA_SONIDOS := "res://sonidos/"
 
 
@@ -517,11 +633,18 @@ static func _grabados(tipo: String) -> Array:
 
 ## carga (o genera) de antemano todos los sonidos: el primer disparo ya no da un tirón
 static func precargar() -> void:
+	if DisplayServer.get_name() != "headless":
+		for superficie in AudioSuperficies.SUPERFICIES:
+			for tipo in ["Paso" + superficie + "Suave", "Paso" + superficie + "Firme",
+					"Bala" + superficie + "Leve", "Bala" + superficie + "Fuerte"]:
+				_grabados(tipo)
 	for tipo in ["Pistol", "Revolver", "Rifle", "SMG", "Shotgun", "Sniper", "Pump", "Bolt", "ReloadRifle", "ReloadPistol",
 			"Reload", "Empty", "Draw", "Shell", "Swing", "Flesh", "Blunt", "Ricochet", "Impact", "Step", "Land", "BodyFall", "Hit"]:
 		if _grabados(tipo).is_empty() and not _sonidos.has(tipo):
 			_vigilar()
 			_sonidos[tipo] = _generar(tipo)
+	for tipo in BASE_IMPACTO:
+		_grabados(tipo)
 	_limitador_master()
 	# y las texturas del fogonazo y del humo (se generan por código)
 	_textura_destello()
@@ -540,23 +663,64 @@ static func _limitador_master() -> void:
 	AudioServer.add_bus_effect(0, lim)
 
 
+const BASE_IMPACTO := {
+	"Punch": "Blunt", "Kick": "Blunt", "Stomp": "BodyFall", "Block": "Blunt",
+	"Blade": "Flesh", "BatHit": "Blunt", "BulletBody": "Flesh",
+	"BulletSurface": "Impact", "Crash": "Impact",
+}
+
+
 static func _stream(tipo: String) -> Array:
-	# sin ventana (pruebas --headless) no se oye nada: se usa el sintetizado, que no deja archivos .ogg
-	# reproduciéndose al salir (el servidor de audio "dummy" no los suelta → "resources still in use at exit")
-	var g: Array = [] if DisplayServer.get_name() == "headless" else _grabados(tipo)
+	var g := _grabados(tipo)
 	if not g.is_empty():
-		var i := randi() % g.size()
-		if g.size() > 1 and i == int(_ultima.get(tipo, -1)):
-			i = (i + 1) % g.size()
+		var bolsa: Array = _bolsas.get(tipo, [])
+		if bolsa.is_empty():
+			bolsa = range(g.size())
+			bolsa.shuffle()
+			if bolsa.size() > 1 and bolsa.back() == _ultima.get(tipo, -1):
+				var repetida = bolsa.pop_back()
+				bolsa.push_front(repetida)
+			_bolsas[tipo] = bolsa
+		var i: int = bolsa.pop_back()
 		_ultima[tipo] = i
 		return [g[i], true]
+	if tipo.begins_with("Paso"):
+		return _stream("Step")
+	if tipo.begins_with("Bala"):
+		return _stream("BulletSurface")
+	tipo = BASE_IMPACTO.get(tipo, tipo)
 	if not _sonidos.has(tipo):
 		_vigilar()
 		_sonidos[tipo] = _generar(tipo)
 	return [_sonidos[tipo], false]
 
 
+static func paso(ctx: Node, pos: Vector3, contacto: Object, volumen: float, tono: float, forma := -1) -> void:
+	var superficie := AudioSuperficies.material(contacto, forma)
+	sonido(ctx, AudioSuperficies.pisada(superficie, volumen), pos, volumen, tono)
+
+
+static func ambiente_exterior(ctx: Node, barrio: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var nombre := "BarrioAmbiente" if barrio else "PruebasAmbiente"
+	var archivo := CARPETA_SONIDOS + nombre + ".ogg"
+	if not ResourceLoader.exists(archivo):
+		return
+	var flujo := (load(archivo) as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+	flujo.loop = true
+	var audio := AudioStreamPlayer.new()
+	audio.name = "AmbienteExterior"
+	audio.stream = flujo
+	audio.volume_db = -22.0 if barrio else -25.0
+	ctx.add_child(audio)
+	audio.play()
+
+
 static func sonido(ctx: Node, tipo: String, pos, vol := 1.0, tono := 1.0) -> void:
+	# El servidor de audio nulo no reproduce ni libera a tiempo estos efectos.
+	if DisplayServer.get_name() == "headless":
+		return
 	var sel := _stream(tipo)
 	if sel[1]:
 		tono = clampf(lerpf(1.0, tono, 0.35), 0.82, 1.22) * (0.96 + randf() * 0.08)
@@ -566,25 +730,26 @@ static func sonido(ctx: Node, tipo: String, pos, vol := 1.0, tono := 1.0) -> voi
 		p2.add_to_group("efectos_audio")
 		p2.stream = sel[0]
 		p2.volume_db = linear_to_db(vol)
-		p2.pitch_scale = tono
+		p2.pitch_scale = tono / maxf(0.1, AudioServer.playback_speed_scale) if tipo.begins_with("Ui") else tono
 		raiz.add_child(p2)
 		p2.play()
 		p2.finished.connect(p2.queue_free)
 		return
-	var p := AudioStreamPlayer3D.new()
+	var p := preload("res://scripts/armas/audio_espacial.gd").new()
 	p.add_to_group("efectos_audio")
 	p.stream = sel[0]
 	# (2026-10-27) antes +6 dB y hasta +3 dB más por la distancia: los .ogg ya vienen casi a 0 dBFS, así que todo
 	# saturaba (sobre todo las ráfagas del rifle). Ahora -4 dB, sin ganancia extra de cerca y un limitador en Master.
-	p.volume_db = linear_to_db(vol) - 4.0
+	p.nivel_fuente_db = linear_to_db(vol) - 4.0
+	p.volume_db = p.nivel_fuente_db
 	p.max_db = 0.0
 	p.pitch_scale = tono
-	p.unit_size = 12.0 # escala en studs
-	p.max_distance = 600.0
+	p.unit_size = 4.5 # cerca: pasos, golpes y superficies
+	p.max_distance = 130.0
 	# los disparos se oyen de lejos (y no se cortan en seco al alejarse)
 	if tipo in ["Pistol", "Revolver", "Rifle", "SMG", "Shotgun", "Sniper"]:
-		p.unit_size = 40.0
-		p.max_distance = 1400.0
+		p.unit_size = 26.0
+		p.max_distance = 650.0
 	raiz.add_child(p)
 	p.global_position = pos
 	p.play()

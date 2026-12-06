@@ -12,6 +12,15 @@ extends Node
 
 const C = preload("res://scripts/config/zconfig.gd")
 const Muelle = Rbx.Muelle
+const PasoLateral := preload("res://scripts/jugador/paso_lateral_armado.gd")
+const Variaciones := preload("res://scripts/jugador/variaciones_animacion.gd")
+var _animaciones := Variaciones.new()
+var _animaciones_disparo := Variaciones.new()
+var _acento := Vector3.ZERO
+var _fase_reptar_acento := 0.0
+var _postura_previa := 0
+var _postura_inicio := -9.0
+var _postura_animacion := 0
 
 @export var jugador: Jugador
 
@@ -42,7 +51,13 @@ var arma_retro := 0.0        # 0-1: arma recogida hacia el cuerpo por tener una 
 var arma_alzada := 0.0 # 0-1: arma levantada por tener una pared delante (no se puede disparar)
 var conv_w := 0.0 # 0-1: cuánto se orienta el cañón hacia el punto de la mira
 var conv_q := Quaternion.IDENTITY
+var _ajuste_mira := Quaternion.IDENTITY
+var _recogida_cerca := 0.0
 var agache_techo := 0.0 # agachado bajo un techo bajo: cuánto más se agacha
+var _transferencia_lateral := 0.0
+var _flexion_lateral := 0.0
+var _flexion_cruce := 0.0
+var _torso_lateral := 0.0
 var lat_k := 0.0 # 0-1: cuánto se anda de lado (pasos laterales)
 var prev_lv := Vector3.ZERO
 var acc := Vector3.ZERO
@@ -116,6 +131,10 @@ var moto_h_arma := "R"       # mano que sostiene el arma (siempre la derecha)
 var moto_pose: Array = []    # pose de Blender de este fotograma: Waist, Neck, RightShoulder, RightElbow, RightWrist
 var moto_corr_q := Quaternion.IDENTITY # pequeña corrección de la muñeca para que el cañón vaya a la mira
 var feet_aim := 0.0
+var _entrada_apuntar := 0.0
+var _vel_giro_arma_pie := 0.0
+var _mira_visual := Vector2(INF, 0.0)
+var _peso_convergencia_giro := 1.0
 var prone_rel := 0.0
 var w_side := {"L": 0.0, "R": 0.0}
 var step_k := 0.4
@@ -130,6 +149,9 @@ var gait_rate := 0.0
 var gait_amp := 0.0
 # ciclos de la marcha hechos en Blender (Movimientos, 2026-11-02): mezcla andar / correr / agachado y amplitud
 var mez_run := 0.0     # 0 andar, 1 correr (según la velocidad, como run01 de los pasos)
+var _mezcla_paso_carrera := 0.0
+var _ritmo_previo := 0.0
+var _cambio_ritmo := 0.0
 var mez_pie_run := 0.0 # lo mismo, para la forma del paso (sin suavizar: el de update_feet)
 var amp_ciclo := 0.0   # 0 quieto, 1 a la velocidad para la que está hecho el ciclo
 var gait01 := 0.0       # reloj de la marcha (0..1): marca cuándo despega y apoya cada pie (ver update_feet)
@@ -138,10 +160,7 @@ var ultimo_pie := ""     # el último pie que dio un paso con el reloj (el sigui
 var ritmo_periodo := 1.0
 # PIERNAS ANIMADAS (2026-11-03): en marcha los pies siguen la animación de Blender (Movimientos.PIERNAS)
 var anim_w := 0.0              # 0 pies anclados (parado), 1 piernas animadas (mezcla corta al arrancar)
-var anim_sentido := 1.0        # 1 la animación va hacia delante; -1 al revés (andar hacia atrás)
-var anim_cruce := 0.0          # mezcla al cambiar de sentido
-var anim_cruce_desde := {}     # posición de cada pie (respecto al cuerpo) al cambiar de sentido
-var anim_local := {}           # posición de cada pie respecto al cuerpo en el último fotograma
+var anim_eje_mundo := Vector3.FORWARD
 var anim_aire := false         # viene de un salto o caída (al aterrizar, sin mezcla)
 const ANIM_MIN_X := 0.24
 const SUP_CURVA := 1.0       # signo de la curva de la espalda al moverse boca arriba (comprobado en el juego)
@@ -300,6 +319,12 @@ func _soltar_mano_moto() -> void:
 
 
 ## postura de pie de Blender para el arma y el estado: se acerca a ella con suavidad (ritmo del arma)
+## Anticipación corta: el rifle nunca arrastra el IK fuera del alcance del torso.
+static func _limitar_anticipacion_arma(angulo: float, larga: bool) -> float:
+	var giro := Rbx.wrap_a(angulo)
+	return clampf(giro, -deg_to_rad(8), deg_to_rad(8)) if larga else giro
+
+
 func _paso_postura_pie(tool: String, estado: String, pc: float, activa: bool, ritmo: float, dt: float) -> void:
 	var b := Armas.base(tool)
 	var tabla: Dictionary = PosturasPie.DATOS.get(b, {})
@@ -604,16 +629,30 @@ func _suelo_valido(y: float, body_gy: float) -> bool:
 	return y <= body_gy + 1.3 and y >= body_gy - 1.3
 
 
+## La carrera frontal solo se mezcla cuando el desplazamiento acompaña al cuerpo.
+func _factor_carrera_direccion(vel: Vector3, base: Transform3D) -> float:
+	var v := Rbx.flat(vel)
+	if v.length() < 0.1:
+		return 0.0
+	return smoothstep(0.35, 0.85, v.normalized().dot(Rbx.flat(Rbx.look(base)).normalized()))
+
+
 func update_feet(root_cf: Transform3D, vel: Vector3, speed: float, dt: float, grounded: bool) -> void:
+	var variacion := absf(speed - _ritmo_previo) / maxf(dt, 0.001)
+	_ritmo_previo = speed
+	var ajuste := smoothstep(5.0, 30.0, variacion) if grounded else 0.0
+	_cambio_ritmo = maxf(ajuste, Rbx.damp(_cambio_ritmo, 0.0, 9.0, dt))
 	var body_yaw := Rbx.yaw_of(root_cf)
 	var yaw_cf := Rbx.ang(0, body_yaw, 0)
 	var vel_h := Vector3(vel.x, 0, vel.z)
-	var running := speed > 10
+	var running := speed > 10 and _factor_carrera_direccion(vel_h, root_cf) > 0.5
 	# duración del vuelo de cada pie (andando ~0.33 s; el apoyo dura más que el vuelo, como al
 	# andar de verdad). Corriendo, pasos rápidos con fase aérea
 	var step_dur := clampf(0.36 - speed * 0.005, 0.25, 0.36)
 	# corriendo el pie toca el suelo poco tiempo (no se queda atrás arrastrando la pierna)
-	var run01 := clampf((speed - 7.0) / 6.0, 0, 1)
+	var objetivo_run := clampf((speed - 7.0) / 6.0, 0, 1) * _factor_carrera_direccion(vel_h, root_cf)
+	_mezcla_paso_carrera = Rbx.damp(_mezcla_paso_carrera, objetivo_run, 8.0, dt)
+	var run01 := _mezcla_paso_carrera
 	mez_pie_run = run01
 	var k_thr := lerpf(0.83, 0.5, run01)
 	# el pie se apoya delante de la cadera (andando más; corriendo justo bajo el cuerpo)
@@ -733,7 +772,7 @@ func update_feet(root_cf: Transform3D, vel: Vector3, speed: float, dt: float, gr
 					Ruido.emitir(jugador, to, Ruido.radio_paso(step_k, bool(sw.get("idle", false))), Ruido.PASO, jugador)
 					# pisada que se oye (más fuerte corriendo, casi nada agachado o recolocando los pies)
 					var v_paso := clampf(step_k, 0.12, 1.0) * (0.35 if bool(sw.get("idle", false)) else 1.0)
-					Efectos.sonido(jugador, "Step", to, 0.25 + 0.75 * v_paso, 0.92 + step_k * 0.12)
+					_sonido_paso(to, 0.25 + 0.75 * v_paso)
 				f.pos = to
 				f.normal = idl[1]
 				f.swing = null
@@ -938,7 +977,7 @@ func _pierna_anim(en_paso: bool, x: float, zan: float, fr: float, run01: float, 
 	var u := x
 	var m0 := -fr / (1.0 - fr)
 	var a := _curva_pierna("avance", u, run01) + m0 * (u * u * u - 2.0 * u * u + u) + _par_pierna("retrae", run01) * m0 * (u * u * u - u * u)
-	var k_alto := clampf(speed / _par_pierna("v_ref", run01), 0.5, 1.15)
+	var k_alto := clampf(speed / _par_pierna("v_ref", run01), 0.35, 1.0)
 	return [dd * (delante - 1.0 + a), _curva_pierna("alto", u, run01) * k_alto, _curva_pierna("inclina_aire", u, run01), true, u]
 
 
@@ -947,12 +986,19 @@ func _tobillo_anim(k: String, z: float, eje: Vector3, desp_x: float, estrecha: f
 	var side: float = feet[k].side
 	# (frenando de correr a andar, el paso de andar más largo hacía que el pie apoyara demasiado lejos y la cadera se
 	# hundía): por delante, el pie no va más allá de lo que alcanza la pierna con la cadera casi a su altura
-	if z > 1.1:
-		z = 1.1 + 0.3 * tanh((z - 1.1) / 0.3)
+	if absf(z) > 1.1:
+		z = signf(z) * (1.1 + 0.3 * tanh((absf(z) - 1.1) / 0.3))
 	var x := side * (hip_x - estrecha) + eje.x * z + side * desp_x
 	if x * side < ANIM_MIN_X:
 		x = side * ANIM_MIN_X
 	return Vector3(x, 0.0, eje.z * z)
+
+
+## El pie guía abre el paso y el otro recoge la separación sin cruzar el centro.
+static func _apoyo_lateral_armado(lado: float, direccion: float, avance: float, cadera: float) -> Vector3:
+	var guia := lado * direccion > 0.0
+	var distancia := clampf(cadera + lado * direccion * avance * 0.62, 0.30, 0.94 if guia else 0.76)
+	return Vector3(lado * distancia, 0.0, -0.12 if guia else 0.16)
 
 
 ## Cada pie lleva su propio avance (apoyo s / paso u) y no la fase global directamente: así, al pasar de andar a correr
@@ -1017,7 +1063,7 @@ func _mirar_escalera(origen: Vector3, dir_w: Vector3, body_gy: float) -> void:
 			esp.append(float(bordes[i + 1]) - float(bordes[i]))
 		if ok:
 			esp.sort()
-			var m: float = esp[esp.size() / 2]
+			var m: float = esp[floori(esp.size() / 2.0)]
 			if m >= 0.5 and m <= 2.2 and float(esp[0]) > m * 0.7 and float(esp[esp.size() - 1]) < m * 1.35:
 				fondo = m
 	var now := ahora()
@@ -1078,29 +1124,25 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		if stumble_until > ahora():
 			zan *= 0.7
 	zan *= 1.0 - 0.5 * lat_f
+	var lateral_armado := lat_k * jugador._marcha_lateral_armada if esc_fondo <= 0.0 else 0.0
+	zan = lerpf(zan, clampf(speed * 0.74, 1.60, 2.35), lateral_armado)
+	fr = lerpf(fr, 0.32, lateral_armado)
+	# Acotar el recorrido real del apoyo, también al frenar entre carrera y marcha.
+	if esc_fondo <= 0.0:
+		zan = minf(zan, 2.8 / maxf(0.2, 1.0 - fr))
 	zan = maxf(zan, 0.8)
 	# la zancada no cambia de golpe (si no, el pie que va en el aire cambia de sitio de repente)
 	anim_zan = zan if anim_w <= 0.0 or anim_zan <= 0.0 else Rbx.damp(anim_zan, zan, 5.0, dt)
 	zan = anim_zan
 	# parándose: el pie que va en el aire termina su paso a un ritmo normal
 	var v_fase := maxf(speed, 3.0) if anim_parando > 0.0 else speed
-	# dirección de la marcha respecto al cuerpo; hacia atrás, la animación se reproduce al revés
-	var lv := Rbx.vec_to_obj(frame, vel_h)
-	var dir := Vector3(lv.x, 0.0, lv.z).normalized() if speed > 0.05 else Vector3.FORWARD
-	var sentido := anim_sentido
-	if -dir.z < -0.35:
-		sentido = -1.0
-	elif -dir.z > 0.35:
-		sentido = 1.0
+	# El ciclo siempre avanza. La dirección cambia sin invertir el vuelo del pie.
 	var arranca := anim_w <= 0.0
 	if arranca:
-		anim_sentido = sentido
-		anim_cruce = 0.0
-	elif sentido != anim_sentido:
-		anim_sentido = sentido
-		anim_cruce = 1.0
-		anim_cruce_desde = anim_local.duplicate()
-	var eje := dir * anim_sentido
+		anim_eje_mundo = vel_dir
+	elif speed > 0.4:
+		anim_eje_mundo = anim_eje_mundo.lerp(vel_dir, 1.0 - exp(-12.0 * dt))
+	var eje := Rbx.vec_to_obj(frame, anim_eje_mundo)
 	if arranca:
 		var contacto_de := func(k: String) -> float: return 0.25 if k == "L" else 0.75
 		if anim_aire:
@@ -1113,41 +1155,50 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			var atras_L := -(Vector3(feet.L.pos) - root_cf.origin).dot(dv)
 			var atras_R := -(Vector3(feet.R.pos) - root_cf.origin).dot(dv)
 			var primero := "L" if atras_L >= atras_R else "R"
-			gait01 = fposmod(contacto_de.call(primero) + ((1.0 - fr) if anim_sentido > 0.0 else 0.0), 1.0)
+			gait01 = fposmod(contacto_de.call(primero) + (1.0 - fr), 1.0)
 		for k in ["L", "R"]:
 			_pie_en_fase(feet[k], fposmod(gait01 - (0.25 if k == "L" else 0.75), 1.0), fr)
 			feet[k].erase("anim_paso")
+			feet[k].erase("paso_lateral")
+			feet[k].cruce = false
 			feet[k].anim_pos0 = feet[k].get("cur") if feet[k].get("cur") != null else feet[k].pos
 			feet[k].anim_roll0 = feet[k].get("roll", 0.0)
 			# (el pie que está apoyado al arrancar sigue donde estaba: no resbala hasta su sitio de la animación)
 			var p0: Vector3 = feet[k].anim_pos0
 			feet[k].anim_lock = Vector3(p0.x, 0.0, p0.z)
-			feet[k].anim_off = Vector3.ZERO
 		anim_aire = false
 	anim_w = minf(1.0, anim_w + dt / 0.18)
-	anim_cruce = maxf(0.0, anim_cruce - dt / 0.25)
-	var dphi := anim_sentido * v_fase * dt / zan
+	var dphi := minf(v_fase * dt / zan, minf(fr, 1.0 - fr) * 0.75)
 	gait01 = fposmod(gait01 + dphi, 1.0)
 	for k in ["L", "R"]:
-		var fk: Dictionary = feet[k]
+		var pie_actual: Dictionary = feet[k]
 		var psi_obj := fposmod(gait01 - (0.25 if k == "L" else 0.75), 1.0)
-		if not fk.has("ap_paso"):
-			_pie_en_fase(fk, psi_obj, fr)
+		if not pie_actual.has("ap_paso"):
+			_pie_en_fase(pie_actual, psi_obj, fr)
 			continue
-		var psi_f: float = (1.0 - fr) + float(fk.ap_x) * fr if fk.ap_paso else float(fk.ap_x) * (1.0 - fr)
+		var psi_f: float = (1.0 - fr) + float(pie_actual.ap_x) * fr if pie_actual.ap_paso else float(pie_actual.ap_x) * (1.0 - fr)
 		var e := wrapf(psi_obj - psi_f, -0.5, 0.5)
 		# el pie apoyado avanza exactamente con el cuerpo (si no, se queda atrás estirando la pierna); el ajuste para
 		# ir a la par de la fase global solo se hace en el aire (paso un poco más rápido o más lento)
-		var corr := absf(dphi) * clampf(e * 3.0, -0.35, 0.6) if fk.ap_paso else 0.0
+		var corr := absf(dphi) * clampf(e * 3.0, -0.35, 0.6) if pie_actual.ap_paso else 0.0
 		# pie apoyado que se quedó demasiado atrás (frenada, giro): despega ya
-		if not fk.ap_paso and fk.get("anim_lock") != null and anim_w >= 1.0:
-			var hip_g := frame * Vector3(fk.side * hip_x, 0.0, 0.0)
-			var lk: Vector3 = fk.anim_lock
-			if Vector2(lk.x - hip_g.x, lk.z - hip_g.z).length() > leg_len * 0.95 and Vector3(lk.x - hip_g.x, 0.0, lk.z - hip_g.z).dot(vel_dir * anim_sentido) < 0.0:
-				fk.ap_paso = true
-				fk.ap_x = 0.0
-				continue
-		_avanza_pie(fk, dphi + corr, fr)
+		var otro: Dictionary = feet.R if k == "L" else feet.L
+		var esperar_apoyo: bool = lateral_armado > 0.5 and not pie_actual.ap_paso and bool(otro.get("ap_paso", false))
+		if esperar_apoyo:
+			pie_actual.ap_x = minf(0.999, float(pie_actual.ap_x) + dphi / (1.0 - fr))
+			continue
+		if not pie_actual.ap_paso and pie_actual.get("anim_lock") != null and anim_w >= 1.0:
+			var hip_g := frame * Vector3(pie_actual.side * hip_x, 0.0, 0.0)
+			var lk: Vector3 = pie_actual.anim_lock
+			var desfase := Rbx.flat(lk - hip_g)
+			var alcance := leg_len * lerpf(0.80, 0.52, _cambio_ritmo if esc_fondo <= 0.0 else 0.0)
+			alcance = lerpf(alcance, 0.67, lateral_armado)
+			var bajo_cadera := (lk - frame.origin).dot(frame.basis.x) * float(pie_actual.side)
+			var recoge := lateral_armado > 0.55 and bajo_cadera < min_foot_x + 0.05 and desfase.dot(vel_dir) < -0.15
+			if recoge or (desfase.length() > alcance and desfase.dot(vel_dir) < 0.0):
+				pie_actual.ap_paso = true
+				pie_actual.ap_x = 0.0
+		_avanza_pie(pie_actual, dphi + corr, fr)
 	ritmo_periodo = zan / maxf(v_fase, 0.1)
 	reloj_activo = true
 	ultimo_pie = ""
@@ -1163,29 +1214,29 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		var z_ext := minf(f.side * eje.x * dd * (delante - 1.15), f.side * eje.x * dd * delante)
 		var desp_x := maxf(0.0, ANIM_MIN_X - (hip_x - estrecha) - z_ext)
 		var loc := _tobillo_anim(k, pa[0], eje, desp_x, estrecha)
-		if anim_cruce > 0.0 and anim_cruce_desde.has(k):
-			loc = loc.lerp(anim_cruce_desde[k], Rbx.smooth(anim_cruce))
-		anim_local[k] = loc
-		var fyaw := Rbx.ang(0, body_yaw + f.side * -0.1, 0).basis
+		var direccion := signf(eje.x)
+		loc = loc.lerp(_apoyo_lateral_armado(f.side, direccion, pa[0], hip_x), lateral_armado)
+		var giro_entrante := -direccion * deg_to_rad(13.0 if f.side * direccion > 0.0 else 7.0) * lateral_armado
+		f.yaw_lateral = Rbx.damp(float(f.get("yaw_lateral", 0.0)), giro_entrante, 10.0, dt)
+		var yaw_pie := body_yaw + float(f.yaw_lateral)
+		var fyaw := Rbx.ang(0, yaw_pie + f.side * -0.1, 0).basis
 		var ank_w := frame * loc
 		var p := ank_w + fyaw * Vector3(0, 0, -0.2)   # centro del pie (el tobillo está 0,2 por detrás)
 		var en_paso: bool = pa[3]
 		var era_paso = f.get("anim_paso")
 		var y: float
 		if not en_paso:
-			# EL 5 % PROCEDURAL: el pie apoyado se queda clavado donde pisó (al frenar, acelerar o girar la animación lo
-			# movería un poco); solo se acerca despacio a donde lo pone la animación, y lo que le falte lo recupera en
-			# el paso siguiente
 			var p_an := Vector3(p.x, 0.0, p.z)
-			if era_paso == true or f.get("anim_lock") == null:
-				# apoya donde terminó el paso (con lo que se movió para pisar el centro del escalón)
-				var eo: Vector3 = f.get("esc_off_v", Vector3.ZERO)
-				f.anim_lock = p_an + Vector3(eo.x, 0.0, eo.z)
-				f.esc_off_v = Vector3.ZERO
+			if era_paso == true:
+				# Planta el pie donde termina el vuelo, conservando la posición visible.
+				var ultimo: Vector3 = f.cur
+				f.anim_lock = Rbx.flat(ultimo)
+				f.erase("paso_lateral")
+			elif f.get("anim_lock") == null:
+				f.anim_lock = p_an
 			else:
-				var k_lock := 0.0 if (esc_fondo > 0.0 or anim_parando > 0.0) else 2.5
-				f.anim_lock = (f.anim_lock as Vector3).lerp(p_an, minf(1.0, dt * k_lock))
-			f.anim_off = (f.anim_lock as Vector3) - p_an
+				var k_lock := 0.0 if (esc_fondo > 0.0 or anim_parando > 0.0) else lerpf(1.2, 0.0, lateral_armado)
+				f.anim_lock = (f.anim_lock as Vector3).lerp(p_an, 1.0 - exp(-dt * k_lock))
 			p = Vector3(f.anim_lock.x, p.y, f.anim_lock.z)
 			if era_paso == null or era_paso == true:
 				# apoya: el pie se queda a la altura del suelo que pisa hasta despegar
@@ -1195,42 +1246,94 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 				if era_paso == true and anim_w >= 1.0:
 					Ruido.emitir(jugador, p, Ruido.radio_paso(step_k, false), Ruido.PASO, jugador)
 					var v_paso := clampf(step_k, 0.12, 1.0)
-					Efectos.sonido(jugador, "Step", p, 0.25 + 0.75 * v_paso, 0.92 + step_k * 0.12)
+					_sonido_paso(p, 0.25 + 0.75 * v_paso)
 					_registrar_paso(k, run01)
 			y = f.anim_suelo
 		else:
-			if era_paso == null or era_paso == false:
-				f.anim_desde = f.get("anim_suelo", body_gy)
-				if era_paso == null:
-					f.anim_off = Vector3.ZERO
-			# dónde apoyará: el suelo de ese sitio (escalones, cuestas)
 			var u: float = pa[4]
-			# lo que el pie se apartó de la animación mientras estaba apoyado se recupera en la primera mitad del paso
-			var off_p: Vector3 = f.get("anim_off", Vector3.ZERO)
-			p += off_p * (1.0 - Rbx.smooth(u / 0.6))
+			if era_paso != true:
+				var anterior: Vector3 = f.cur if f.get("cur") != null else f.pos
+				f.anim_desde = anterior.y
+				f.anim_salida = Rbx.flat(anterior - p)
+				f.anim_u0 = u
+				f.cruce = false
+				f.erase("paso_lateral")
+				if lateral_armado > 0.50:
+					var otro: Dictionary = feet.R if k == "L" else feet.L
+					var apoyo: Vector3 = otro.pos if otro.get("anim_lock") == null else otro.anim_lock
+					var guia := float(f.side) * direccion > 0.0
+					var futuro := frame.origin + vel_h * (fr * ritmo_periodo * 0.90)
+					var fin := futuro + frame.basis * Vector3(float(f.side) * (0.57 if guia else 0.32), 0.0, -0.26 if guia else -0.05)
+					var ancho := (fin - apoyo).dot(frame.basis.x) * float(f.side)
+					fin -= frame.basis.x * float(f.side) * (ancho - clampf(ancho, 0.62, 1.25))
+					# Con el arma baja, el pie que recoge puede pasar por delante del de apoyo.
+					var cruce := not guia and not jugador.aiming and not jugador.firing and lateral_armado > 0.67 \
+						and absf(jugador.pendiente) < 0.12 and not bool(otro.get("cruce", false)) \
+						and vel_h.dot(jugador.move_direction) > 2.25
+					if cruce:
+						var candidato := apoyo + frame.basis.x * (-float(f.side) * 0.12) - frame.basis.z * 0.88
+						var frente := (candidato - futuro).dot(-frame.basis.z)
+						var piso_cruce := _suelo_pie(candidato, body_gy)
+						if frente < 1.35 and absf(float(piso_cruce[0]) - anterior.y) < 0.22:
+							fin = candidato
+							f.cruce = true
+					var piso := _suelo_pie(fin, body_gy)
+					fin.y = piso[0]
+					f.paso_lateral = {"inicio": anterior, "fin": fin, "normal": piso[1], "guia": guia, "direccion": direccion}
+			var tramo := clampf((u - float(f.anim_u0)) / maxf(0.05, 1.0 - float(f.anim_u0)), 0.0, 1.0)
+			p += (f.anim_salida as Vector3) * (1.0 - Rbx.smooth(tramo))
 			var t_rest := (1.0 - u) * fr * ritmo_periodo
-			var aterriza := frame * _tobillo_anim(k, dd * delante, eje, desp_x, estrecha) + vel_h * t_rest + fyaw * Vector3(0, 0, -0.2)
+			var objetivo := _tobillo_anim(k, dd * delante, eje, desp_x, estrecha)
+			objetivo = objetivo.lerp(_apoyo_lateral_armado(f.side, direccion, dd * delante, hip_x), lateral_armado)
+			var aterriza := frame * objetivo + vel_h * t_rest + fyaw * Vector3(0, 0, -0.2)
 			# escalera: el pie apoya en el centro de la huella (no en el borde ni a medias); el escalón se elige al
 			# despegar y el pie se va acercando a él durante el paso
 			if era_paso != true:
 				f.esc_obj = _centro_huella(aterriza)
 			if f.get("esc_obj") != null and esc_fondo > 0.0:
 				var off_e := clampf(((f.esc_obj as Vector3) - aterriza).dot(esc_dir), -esc_fondo * 0.6, esc_fondo * 0.6)
-				f.esc_off_v = esc_dir * off_e * Rbx.smooth(u / 0.85)
-				p += f.esc_off_v
+				p += esc_dir * off_e * Rbx.smooth(tramo / 0.85)
 				aterriza += esc_dir * off_e
-			else:
-				f.esc_off_v = Vector3.ZERO
 			var g := _suelo_pie(aterriza, body_gy)
 			var y0: float = f.anim_desde
 			var rise: float = g[0] - y0
 			var hu := Rbx.smooth((u - 0.05) / 0.5) if rise > 0 else Rbx.smooth(u / lerpf(1.0, 0.55, clampf(-rise / 1.5, 0.0, 1.0)))
-			y = y0 + rise * hu + float(pa[1])
+			y = y0 + (rise * hu + float(pa[1]) * lerpf(1.0, 0.64, lateral_armado)) * Rbx.smooth(tramo * 5.0)
 			f.anim_suelo = g[0]
 			f.normal = Vector3.UP.lerp(g[1], u)
 		f.anim_paso = en_paso
+		var roll: float = float(pa[2]) * lerpf(1.0, 0.28, lateral_armado)
+		var progresion_lateral := smoothstep(float(f.get("anim_u0", 0.0)), 0.66, float(pa[4])) if en_paso else 1.0
+		if en_paso and f.has("paso_lateral"):
+			var paso: Dictionary = f.paso_lateral
+			var u := clampf((float(pa[4]) - float(f.anim_u0)) / maxf(0.05, 1.0 - float(f.anim_u0)), 0.0, 1.0)
+			var muestras: Array = PasoLateral.CRUCE if f.cruce else (PasoLateral.GUIA if paso.guia else PasoLateral.RECOGE)
+			var indice := u * float(muestras.size() - 1)
+			var i := floori(indice)
+			var curva: Vector3 = (muestras[i] as Vector3).lerp(muestras[mini(i + 1, muestras.size() - 1)], indice - i)
+			var arco := (paso.inicio as Vector3).lerp(paso.fin, curva.x)
+			if f.cruce:
+				p = arco
+				# Rodea la bota plantada antes de acercarse en sentido lateral.
+				p -= frame.basis.z * sin(PI * u) * 0.30
+			else:
+				# La huella se fija al despegar. Si cambia el sentido, la transición usa el paso de recuperación.
+				var sigue := smoothstep(-0.10, 0.85, eje.x * float(paso.direccion))
+				p = p.lerp(arco, sigue * (0.45 if jugador.aiming else 1.0))
+			y = arco.y + curva.y * (0.27 if f.cruce else (0.185 if paso.guia else 0.145))
+			f.normal = Vector3.UP.lerp(paso.normal, curva.x)
+			roll = curva.z
+		if en_paso and lateral_armado > 0.01:
+			var otro: Dictionary = feet.R if k == "L" else feet.L
+			var apoyo: Vector3 = otro.pos if otro.get("anim_lock") == null else otro.anim_lock
+			var lado: float = f.side
+			var ancho := (p - apoyo).dot(frame.basis.x) * lado
+			p -= frame.basis.x * lado * maxf(0.0, ancho - 1.37) * lateral_armado * progresion_lateral
 		var pos := Vector3(p.x, y, p.z)
-		var roll: float = pa[2]
+		var contrario: Dictionary = feet.R if k == "L" else feet.L
+		var apoyo_de_cruce := not en_paso and bool(contrario.get("cruce", false))
+		if not f.get("cruce", false) and not apoyo_de_cruce:
+			pos = pos.lerp(_pie_en_su_lado(frame, pos, f.side, min_foot_x), progresion_lateral if lateral_armado > 0.05 else 1.0)
 		if w < 1.0:
 			pos = (f.anim_pos0 as Vector3).lerp(pos, w)
 			roll = lerpf(float(f.anim_roll0), roll, w)
@@ -1239,8 +1342,10 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		f.pos = pos
 		f.roll = roll
 		f.u = pa[4] if en_paso else null
-		f.swing = {"anim": true} if en_paso else null
-		f.yaw = body_yaw
+		f.swing = null
+		if en_paso:
+			f.swing = {"anim": true}
+		f.yaw = yaw_pie
 		f.swingYaw = null
 		f.overreach = false
 
@@ -1262,6 +1367,13 @@ func _parar_animada(body_yaw: float) -> void:
 			f.u = null
 
 
+func _sonido_paso(punto: Vector3, volumen: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var contacto := jugador.raycast(punto + Vector3.UP * 0.35, Vector3.DOWN * 0.9)
+	Efectos.paso(jugador, punto, contacto.get("collider"), volumen, 0.92 + step_k * 0.12, int(contacto.get("shape", -1)))
+
+
 func _registrar_paso(k: String, run01: float) -> void:
 	var now := ahora()
 	var c := now - float(step_start[k])
@@ -1272,12 +1384,20 @@ func _registrar_paso(k: String, run01: float) -> void:
 	step_start[k] = now
 
 
+## Limita el desplazamiento lateral sin cambiar la altura ni el avance del pie.
+static func _pie_en_su_lado(marco: Transform3D, pos: Vector3, lado: float, margen: float) -> Vector3:
+	var derecha := marco.basis.x
+	var lateral := (pos - marco.origin).dot(derecha) * lado
+	return pos + derecha * (lado * maxf(0.0, margen - lateral))
+
+
 ## (red de seguridad) un pie apoyado nunca queda del lado de la otra pierna
 func clamp_planted(root_cf: Transform3D) -> void:
 	var frame := Rbx.cfp(root_cf.origin) * Rbx.ang(0, Rbx.yaw_of(root_cf), 0)
 	for s in feet:
 		var f: Dictionary = feet[s]
-		if f.swing == null:
+		var contrario: Dictionary = feet.R if s == "L" else feet.L
+		if f.swing == null and not f.get("cruce", false) and not contrario.get("cruce", false):
 			var lp := Rbx.to_obj(frame, f.pos)
 			if lp.x * f.side < min_foot_x:
 				var w := frame * Vector3(f.side * min_foot_x, lp.y, lp.z)
@@ -1767,17 +1887,17 @@ func _paso_cc(now: float, dt: float) -> void:
 		return
 	var u := clampf((now - float(ac.t0)) / float(ac.dur), 0.0, 1.0)
 	var a: Dictionary = ar.cc_anim(ac)
-	var P := CombateCC.pose(a, u)
+	var pose_golpe := CombateCC.pose(a, u)
 	var e := _cc_env(u)
 	cc_rapido = true
 	var brazos_accion := false
-	for k in P:
+	for k in pose_golpe:
 		if k == "avance" or k.begins_with("pie_") or k.begins_with("ro_"):
 			continue
 		var es_brazo: bool = k.begins_with("m") or k.begins_with("p") and not k.begins_with("pel") or k.begins_with("a_")
 		if es_brazo and (ac.tipo == "patada" or ac.tipo == "pisoton") and cc_clase != "manos":
 			continue # con arma, la patada no mueve los brazos
-		var v: float = P[k]
+		var v: float = pose_golpe[k]
 		if k in CC_CUERPO:
 			cc_pose[k] = lerpf(float(cc_pose.get(k, 0.0)), v, e)
 		else:
@@ -1787,8 +1907,8 @@ func _paso_cc(now: float, dt: float) -> void:
 		cc_w = lerpf(base_w, 1.0, e)
 	if ac.tipo == "patada" or ac.tipo == "pisoton":
 		for k in ["pie_x", "pie_y", "pie_z", "pie_inc", "ro_x", "ro_y", "ro_z"]:
-			cc_pose[k] = P[k]
-		cc_kick = {"lado": str(a.lado), "w": clampf(float(P.pie_w), 0.0, 1.0)}
+			cc_pose[k] = pose_golpe[k]
+		cc_kick = {"lado": str(a.lado), "w": clampf(float(pose_golpe.pie_w), 0.0, 1.0), "peso_arma": e}
 	# ajuste al blanco (ImpactoCC): la cadera baja y el tronco se inclina hacia él (p. ej. si está en el suelo)
 	ar.impacto.sumar_cuerpo(cc_pose)
 
@@ -1992,13 +2112,136 @@ static func _caja_de(n: Node3D) -> AABB:
 	return caja
 
 
-## ---------------------------------------------------------------- actualización por fotograma
+## Conserva la pose que estaba dibujada al cambiar entre ramas de IK.
+var _modo_pose := Vector3i(-1, -1, -1)
+var _accion_pose := -1.0
+var _pose_anterior: Dictionary = {}
+var _mezcla_pose_t := 0.0
+var _mezcla_pose_dur := 0.0
+
+
 func _process(dt: float) -> void:
 	if rig == null or feet.is_empty():
 		return
 	dt = minf(dt, 0.1)
+	if jugador.health <= 0 or jugador.L.knocked or jugador.moto != null:
+		_modo_pose = Vector3i(-1, -1, -1)
+		_pose_anterior.clear()
+	else:
+		_preparar_transicion_pose()
 	update_rig(dt)
+	if not _pose_anterior.is_empty():
+		_mezcla_pose_t = minf(_mezcla_pose_t + dt, _mezcla_pose_dur)
+		var peso := smoothstep(0.0, _mezcla_pose_dur, _mezcla_pose_t)
+		for nombre in _pose_anterior:
+			var motor: RigPersonaje.Motor = rig.M[nombre]
+			motor.transform = (_pose_anterior[nombre] as Transform3D).interpolate_with(motor.transform, peso)
+		if _mezcla_pose_t >= _mezcla_pose_dur:
+			_pose_anterior.clear()
 	rig.aplicar()
+
+
+func _preparar_transicion_pose() -> void:
+	var l: Dictionary = jugador.L
+	var maniobra := 0
+	if l.vault != null:
+		maniobra = 1
+	elif l.get("hang") != null:
+		maniobra = 2
+	var modo := Vector3i(int(l.stance == 2), int(float(l.proneP) > 0.001), maniobra)
+	var accion = jugador.arsenal.cc.accion
+	var golpe := float(accion.t0) if accion != null else -1.0
+	if _modo_pose.x >= 0 and (_modo_pose != modo or _accion_pose != golpe):
+		_mezcla_pose_dur = 0.14 if _modo_pose != modo else 0.08
+		_mezcla_pose_t = 0.0
+		for nombre in rig.M:
+			_pose_anterior[nombre] = (rig.M[nombre] as RigPersonaje.Motor).transform
+	_modo_pose = modo
+	_accion_pose = golpe
+
+
+func _variacion_disparo(now: float) -> Vector3:
+	var arma := jugador.arsenal.cfg()
+	if arma.get("Kind", "") != "Gun":
+		return Vector3.ZERO
+	var duracion := clampf(60.0 / float(arma.RPM), 0.065, 0.24)
+	var tiempo := now - last_shot_t
+	if tiempo < 0.0 or tiempo >= duracion:
+		return Vector3.ZERO
+	var indice := 3 if bool(arma.get("UnaMano", false)) else 4
+	return _animaciones_disparo.evento("disparo/" + str(indice) + ":" + str(last_shot_t), Variaciones.ARMAS[indice], tiempo / duracion)
+
+
+func _variacion_juego(now: float, local: Vector3, speed: float, suelo: bool, va, hg, mt) -> Vector3:
+	var a := jugador.arsenal
+	var l: Dictionary = jugador.L
+	var postura: int = l.stance
+	if postura != _postura_previa:
+		_postura_animacion = 2 if postura == 2 else (3 if _postura_previa == 2 else (0 if postura == 1 else 1))
+		_postura_inicio = now
+		_postura_previa = postura
+	if mt != null:
+		if float(mt.subir) < 1.0:
+			var bajando: bool = mt.bajando
+			return _animaciones.evento("bajar" if bajando else ("montar_carrera" if mt.montaje_rapido else "montar"), Variaciones.MOTO[1 if bajando else 0], 1.0 - float(mt.subir) if bajando else float(mt.subir)) * Vector3(1.0, float(mt.lado), float(mt.lado))
+		var frenando := float(mt.acel) < -3.0
+		var curva := clampf(float(mt.incl) * 2.0, -1.0, 1.0)
+		var carga := smoothstep(1.0, 21.0, absf(float(mt.acel)))
+		var fase_moto := 0.25 + 0.42 * clampf(absf(float(mt.vel)) / 50.0, 0.0, 1.0)
+		var perfil_moto: Vector3 = Variaciones.MOTO[3 if frenando else 2]
+		return _animaciones.evento("frenar" if frenando else "rodar", perfil_moto, fase_moto) * Vector3(maxf(carga, absf(curva)), curva, curva) + _variacion_disparo(now)
+	if va != null:
+		var indice := 0 if va.kind == "vault" else 1
+		return _animaciones.evento(str(va.kind), Variaciones.PARKOUR[indice], float(va.p))
+	if hg != null:
+		return Variaciones.muestra(Variaciones.PARKOUR[1], 0 if float(hg.mv) < 0.0 else 1, 0.24 + 0.3 * absf(sin(float(hg.ph)))) * minf(absf(float(hg.mv)), 1.0)
+	if not a.cambio_mochila.is_empty():
+		var poner: bool = a.cambio_mochila.poner
+		return _animaciones.evento("poner_mochila" if poner else "quitar_mochila", Variaciones.EQUIPO[1 if poner else 2], a.progreso_mochila())
+	if a.recogiendo != null:
+		return _animaciones.evento("recoger", Variaciones.EQUIPO[0], (now - float(a.recogiendo.t0)) / float(a.recogiendo.dur))
+	if l.get("levanta") != null:
+		return _animaciones.evento("levantar_moto", Variaciones.EQUIPO[3], float(l.levanta.k))
+	if a.cc.accion != null:
+		var accion: Dictionary = a.cc.accion
+		var indice := ["puno", "patada", "pisoton", "empujon"].find(str(accion.tipo))
+		if indice >= 0:
+			return _animaciones.evento(str(accion.tipo) + ":" + str(accion.t0), Variaciones.COMBATE[indice], (now - float(accion.t0)) / float(accion.dur))
+	if melee_st != null and now - float(melee_st.start) < float(melee_st.dur):
+		var largo := Armas.es_larga_blanca(a.equipado)
+		return _animaciones.evento(("golpe_largo:" if largo else "golpe_corto:") + str(melee_st.start), Variaciones.COMBATE[5 if largo else 4], (now - float(melee_st.start)) / float(melee_st.dur))
+	if reload_st != null and now - float(reload_st.start) < float(reload_st.dur):
+		return _animaciones.evento("recarga:" + str(reload_st.start), Variaciones.ARMAS[2], (now - float(reload_st.start)) / float(reload_st.dur))
+	if draw_st != null:
+		return _animaciones.evento("sacar", Variaciones.ARMAS[0], (now - float(draw_st.t0)) * 2.1)
+	if a.switching != null:
+		var guardar := str(a.switching.next).is_empty()
+		return _animaciones.evento("guardar" if guardar else "sacar", Variaciones.ARMAS[1 if guardar else 0], (now - float(a.switching.t0)) * 2.1)
+	var disparo := _variacion_disparo(now)
+	if disparo != Vector3.ZERO:
+		return disparo
+	if l.aiming and _entrada_apuntar < 0.45:
+		return _animaciones.evento("apuntar", Variaciones.ARMAS[5], _entrada_apuntar / 0.45)
+	if now - _postura_inicio < 0.65:
+		return _animaciones.evento("postura_" + str(_postura_animacion), Variaciones.POSTURAS[_postura_animacion], (now - _postura_inicio) / 0.65)
+	if not suelo and jugador.estado in ["Jumping", "Freefall"]:
+		var saltando := local.y > 0.0
+		var avance := clampf(1.0 - local.y / 14.0, 0.0, 1.0) if saltando else clampf(-local.y / 24.0, 0.0, 1.0)
+		return _animaciones.evento("salto" if saltando else "caida", Variaciones.PARKOUR[2 if saltando else 3], avance)
+	_animaciones.evento("", Vector3.ZERO, 0.0)
+	if speed < 0.2:
+		return Vector3.ZERO
+	var modo := 3 if postura == 2 else (2 if postura == 1 else (1 if speed > C.PLAYER.WalkSpeed + 2.5 else 0))
+	return Variaciones.marcha(local, modo, _fase_reptar_acento if postura == 2 else gait_ph) * smoothstep(0.2, 4.0, speed)
+
+
+func _alinear_torso_lateral(pose: Transform3D, pelvis: Transform3D, cintura: RigPersonaje.Motor, erguido: Basis) -> Transform3D:
+	if _torso_lateral <= 0.001:
+		return pose
+	# Se cancela el giro acumulado de la pelvis en el espacio del pecho.
+	var marco_cintura := pelvis.basis * cintura.c0.basis
+	var destino := marco_cintura.inverse() * erguido * cintura.c1.basis
+	return Transform3D(pose.basis.slerp(destino, _torso_lateral), pose.origin)
 
 
 func update_rig(dt: float) -> void:
@@ -2046,7 +2289,15 @@ func update_rig(dt: float) -> void:
 		grounded = false
 
 	var pitch: float = L.pitch
+	var rumbo_mira: float = L.yaw
+	if not is_finite(_mira_visual.x):
+		_mira_visual = Vector2(rumbo_mira, pitch)
+	var error_yaw := Rbx.wrap_a(rumbo_mira - _mira_visual.x)
+	var error_pitch := pitch - _mira_visual.y
+	var paso_mira := Vector2(error_yaw, error_pitch).limit_length(deg_to_rad(275.0) * dt)
+	_mira_visual += paso_mira
 	var aiming: bool = L.aiming
+	_entrada_apuntar = minf(_entrada_apuntar + dt, 0.45) if aiming else 0.0
 	var exhausted: bool = L.exhausted and speed < 1.5
 	var sprinting: bool = speed > C.PLAYER.WalkSpeed + 2.5
 	heat = clampf(heat + (dt * 0.12 if sprinting else -dt * 0.08), 0, 1)
@@ -2110,6 +2361,12 @@ func update_rig(dt: float) -> void:
 	# recoger algo del suelo: p = progreso (0..1), sq = cuánto se agacha
 	var rec = J.arsenal.recogiendo
 	var rec_p := -1.0
+	var cambio_mochila := J.arsenal.cambio_mochila
+	var p_mochila := 0.0
+	var k_mochila := 0.0
+	if not cambio_mochila.is_empty():
+		p_mochila = J.arsenal.progreso_mochila()
+		k_mochila = 1.0 - p_mochila if cambio_mochila.poner else p_mochila
 	var rec_sq := 0.0
 	if rec != null:
 		rec_p = clampf((now - float(rec.t0)) / float(rec.dur), 0.0, 1.0)
@@ -2148,6 +2405,20 @@ func update_rig(dt: float) -> void:
 	var cic_y := 0.0
 	var cic_r := 0.0
 	var ph01 := gait_ph / TAU
+	var lateral_flex := lat_k * J._marcha_lateral_armada if grounded and va == null and mt == null and stance == 0 else 0.0
+	var carga := 0.0
+	var transferencia := 0.0
+	if lateral_flex > 0.01:
+		for lado in ["L", "R"]:
+			var pie: Dictionary = feet[lado]
+			if not pie.get("ap_paso", false) and pie.has("ap_x"):
+				var apoyo: float = pie.ap_x
+				var entra := smoothstep(0.0, 0.22, apoyo)
+				var sale := 1.0 - smoothstep(0.72, 1.0, apoyo)
+				transferencia += float(pie.side) * entra * sale
+				carga = maxf(carga, smoothstep(0.0, 0.13, apoyo) * (1.0 - smoothstep(0.18, 0.50, apoyo)))
+	_transferencia_lateral = Rbx.damp(_transferencia_lateral, transferencia * lateral_flex, 9.0, dt)
+	_flexion_lateral = Rbx.damp(_flexion_lateral, carga * lateral_flex, 13.0, dt)
 	var waistP := 0.0
 	var waistY := 0.0
 	var waistR := 0.0
@@ -2175,9 +2446,12 @@ func update_rig(dt: float) -> void:
 		smooth_j(Mr, "Root", 12, dt)
 		pelvis_cf = fk(root_cf, Mr)
 		var acel_m: float = mt.acel
-		waistP -= 0.42 + 0.3 * tuck - clampf(acel_m * 0.006, -0.15, 0.12) - moto_de_pie * 0.4
-		neckP += 0.36 + 0.3 * tuck
-		waistR -= incl_m * 0.12
+		waistP -= (0.42 + 0.3 * tuck - clampf(acel_m * 0.006, -0.15, 0.12) - moto_de_pie * 0.4) * smoothstep(0.15, 0.85, k_sub)
+		neckP += (0.36 + 0.3 * tuck) * smoothstep(0.15, 0.85, k_sub)
+		var carga_lateral := sin(PI * smoothstep(0.0, 0.8, k_sub)) * float(mt.get("lado", -1.0))
+		waistR -= incl_m * 0.12 + carga_lateral * 0.24
+		waistP -= absf(carga_lateral) * 0.18
+		neckR += carga_lateral * 0.11
 		neckR -= incl_m * 0.5
 		neckY += float(mt.direccion) * 0.7
 		for s in ["L", "R"]:
@@ -2186,12 +2460,14 @@ func update_rig(dt: float) -> void:
 			if s == "L" and pie_moto > 0.01:
 				t_m = t_m.lerp((mt.pie_suelo as Vector3) + Vector3(0, 0.32, 0), Rbx.smooth(pie_moto))
 			if k_sub < 1.0:
-				# al subir: la pierna derecha pasa por encima del asiento; la izquierda viene del suelo
-				var arco := sin(PI * clampf(k_sub / 0.85, 0.0, 1.0))
-				if s == "R":
-					t_m += cpo.basis.y * (arco * 1.7) + cpo.basis.z * (arco * 1.1) + cpo.basis.x * (arco * 0.4)
+				# Parte de ambos pies de pie. El interior cruza primero; el exterior se apoya hasta sentarse.
+				var suelo: Vector3 = (mt.pie_suelo as Vector3) + Vector3.UP * 0.32 + cpo.basis.x * (sgn * hip_x)
+				if sgn != float(mt.get("lado", -1.0)):
+					var cruce := smoothstep(0.0 if mt.get("montaje_rapido", false) else 0.04, 0.82, k_sub)
+					t_m = suelo.lerp(t_m, cruce)
+					t_m += cpo.basis.y * (sin(PI * cruce) * 2.15) + cpo.basis.z * (sin(PI * cruce) * 0.65)
 				else:
-					t_m = t_m.lerp((mt.pie_suelo as Vector3) + Vector3(0, 0.32, 0), 1.0 - Rbx.smooth(k_sub))
+					t_m = suelo.lerp(t_m, smoothstep(0.17 if mt.get("montaje_rapido", false) else 0.30, 1.0, k_sub))
 			leg_targets[s] = t_m
 			leg_targets["pole" + s] = (pelvis_cf * Rbx.cf(sgn * (hip_x + 0.9), 0.4, -5.0)).origin
 		pelvis_drop = 0.0
@@ -2201,7 +2477,6 @@ func update_rig(dt: float) -> void:
 		##  0.00-0.40  se agacha y apoya una rodilla en el suelo
 		##  0.30-0.70  se inclina hacia delante y pone las manos en el suelo
 		##  0.55-1.00  estira las piernas hacia atrás y se tumba boca abajo
-		var lean := Rbx.smooth(clampf((pb - 0.2) / 0.5, 0, 1))
 		var lay := Rbx.smooth(clampf((pb - 0.45) / 0.55, 0, 1))
 		var gy: float = ground(root_cf.origin)[0]
 		var pelvis_stand_y := root_cf.origin.y - 0.08
@@ -2377,12 +2652,15 @@ func update_rig(dt: float) -> void:
 				Lg.top.transform = (fk_t[0] as Transform3D).interpolate_with(Lg.top.transform, sup_mov_k)
 				Lg.mid.transform = (fk_t[1] as Transform3D).interpolate_with(Lg.mid.transform, sup_mov_k)
 				Lg.fin.transform = (fk_t[2] as Transform3D).interpolate_with(Lg.fin.transform, sup_mov_k)
-		# (sin suavizar: van por IK a sitios fijos del suelo; suavizadas se quedaban atrás y se metían en el suelo)
+		# Suaviza el cambio de apoyo y conserva la IK directa al terminar la transición.
 		for s in ["L", "R"]:
 			var Lg3: Limb = leg[s]
 			for pair in [[Lg3.top, "Hip"], [Lg3.mid, "Knee"], [Lg3.fin, "Ankle"]]:
 				if rlv > 0.001:
 					smooth_j(pair[0], s + pair[1], 14, dt)
+				elif pb > 0.08 and pb < 0.94:
+					var tasa := lerpf(38.0, 21.0, smoothstep(0.08, 0.22, pb) * (1.0 - smoothstep(0.78, 0.94, pb)))
+					smooth_j(pair[0], s + pair[1], tasa, dt)
 				else:
 					anota_j(pair[0], s + pair[1], dt)
 		waistR += roll * 0.5 * lay
@@ -2427,7 +2705,7 @@ func update_rig(dt: float) -> void:
 		var leanR: float = S.leanR.step(dt)
 		# postura: tensión al apuntar, agotamiento, levantarse
 		# (en guardia / bloqueando, la altura la pone la pose de Blender, CombateCC)
-		var ct := 0.22 * (1.0 - maxf(cc_guard_w, cc_block_w)) if aiming else 0.0
+		var ct := 0.22 * (1.0 - maxf(cc_guard_w, cc_block_w)) * (1.0 - smoothstep(0.1, 1.5, speed)) if aiming else 0.0
 		if exhausted:
 			ct = 0.45
 			waistP -= 0.6
@@ -2466,12 +2744,13 @@ func update_rig(dt: float) -> void:
 		# MARCHA (ciclos hechos en Blender, Movimientos): la pelvis sube y baja, se desplaza sobre el pie de apoyo, gira
 		# con la pierna que avanza y cae del lado de la pierna en el aire; los hombros giran al revés y la cabeza se
 		# queda estable. Mezcla andar / correr / agachado según la velocidad; amplitud según lo deprisa que va
-		mez_run = Rbx.damp(mez_run, clampf((speed - 7.0) / 6.0, 0, 1), 6.0, dt)
+		mez_run = Rbx.damp(mez_run, clampf((speed - 7.0) / 6.0, 0, 1) * _factor_carrera_direccion(jugador.vel_real, jugador.root_cf()), 6.0, dt)
 		var v_nom := lerpf(lerpf(6.5, 18.5, mez_run), 3.5, crouch_b)
 		amp_ciclo = gait_amp * clampf(speed / v_nom, 0.45, 1.15) if grounded else Rbx.damp(amp_ciclo, 0.0, 8.0, dt)
 		ph01 = gait_ph / TAU
 		if amp_ciclo > 0.001 and va == null:
-			var ac := amp_ciclo
+			var lateral := lat_k if J.arsenal.armado() else 0.0
+			var ac := amp_ciclo * lerpf(1.0, 0.42, lateral)
 			bob += _ciclo("raiz_y", ph01) * ac
 			cic_x = _ciclo("raiz_x", ph01) * ac
 			cic_z = _ciclo("raiz_z", ph01) * ac
@@ -2495,7 +2774,14 @@ func update_rig(dt: float) -> void:
 			pelvis_roll += sin(now * 0.45 + breath_t * 0.1) * 0.025
 
 		# de lado: rodillas algo dobladas (ver update_feet)
-		crouch += 0.3 * lat_k
+		crouch += (0.095 if J.arsenal.armado() else 0.3) * lat_k
+		# Cargar el peso sobre una rodilla flexionada y recuperar altura durante el apoyo.
+		var cruce_activo := bool(feet.L.get("cruce", false)) or bool(feet.R.get("cruce", false))
+		_flexion_cruce = Rbx.damp(_flexion_cruce, lateral_flex if cruce_activo else 0.0, 12.0, dt)
+		crouch += 0.14 * lateral_flex + 0.18 * _flexion_cruce + 0.085 * _flexion_lateral
+		cic_x += 0.13 * _transferencia_lateral
+		pelvis_roll -= 0.065 * _transferencia_lateral
+		waistR += 0.037 * _transferencia_lateral
 		# agachado bajo un techo bajo (túnel): se agacha un poco más para que la cabeza no lo atraviese
 		var techo_t := 0.0
 		if grounded and stance == 1 and va == null:
@@ -2527,7 +2813,8 @@ func update_rig(dt: float) -> void:
 			var fu: float = f.u if f.get("u") != null else 0.0
 			if grounded and (f.swing == null or fu > 0.8):
 				var hip := (yaw_only * Rbx.cf(f.side * hip_x, hip_y + bob - crouch, 0)).origin
-				var reach := leg_len * 0.994
+				var alcance_normal := lerpf(0.994, 0.965, _cambio_ritmo if esc_fondo <= 0.0 else 0.0)
+				var reach := leg_len * lerpf(alcance_normal, 0.982, lateral_flex)
 				var dh := Vector2(hip.x - ankle.x, hip.z - ankle.z).length()
 				var dy := hip.y - ankle.y
 				if dh * dh + dy * dy > reach * reach:
@@ -2536,8 +2823,12 @@ func update_rig(dt: float) -> void:
 		# corriendo daba un golpe en cada apoyo)
 		var obj_d := clampf(need, 0, 0.6)
 		var w_d := 32.0 if obj_d > pelvis_drop else 11.0
-		pelvis_drop_v += (w_d * w_d * (obj_d - pelvis_drop) - 2.0 * w_d * pelvis_drop_v) * dt
-		pelvis_drop += pelvis_drop_v * dt
+		# Solución del muelle para todo el paso, estable también si cae el FPS.
+		var error := pelvis_drop - obj_d
+		var impulso := pelvis_drop_v + w_d * error
+		var amortiguacion := exp(-w_d * dt)
+		pelvis_drop = obj_d + (error + impulso * dt) * amortiguacion
+		pelvis_drop_v = (pelvis_drop_v - w_d * impulso * dt) * amortiguacion
 		if pelvis_drop < 0.0:
 			pelvis_drop = 0.0
 			pelvis_drop_v = maxf(pelvis_drop_v, 0.0)
@@ -2554,14 +2845,22 @@ func update_rig(dt: float) -> void:
 			waistP -= 0.5 * rec_sq
 			pelvis_pitch -= 0.12 * rec_sq
 			neckP -= 0.15 * rec_sq
+		if not cambio_mochila.is_empty():
+			var apoyo_mochila := smoothstep(0.53, 0.81, k_mochila)
+			apoyo_mochila *= smoothstep(0.0, 0.12, p_mochila) * (1.0 - smoothstep(0.90, 1.0, p_mochila))
+			crouch += 1.15 * apoyo_mochila
+			waistP -= 0.5 * apoyo_mochila
+			pelvis_pitch -= 0.14 * apoyo_mochila
+			waistY += 0.36 * sin(k_mochila * PI)
+			waistR += 0.12 * sin(k_mochila * PI)
 		waistP -= 0.22 * prep_k
 		# levantar una moto tirada: se agacha con la espalda recta y sube empujando con las piernas
 		var lev = L.get("levanta")
 		if lev != null:
 			var lk: float = lev.k
-			var sq_l := Rbx.smooth(lk / 0.2) * (1.0 - 0.75 * Rbx.smooth((lk - 0.22) / 0.78))
-			crouch += 1.3 * sq_l
-			waistP -= 0.7 * sq_l + 0.12
+			var sq_l := smoothstep(0.02, 0.19, lk) * (1.0 - smoothstep(0.26, 0.79, lk))
+			crouch += 1.18 * sq_l
+			waistP -= 0.48 * sq_l
 			pelvis_pitch -= 0.18 * sq_l
 			neckP += 0.35 * sq_l
 		if not grounded and va == null:
@@ -2619,10 +2918,15 @@ func update_rig(dt: float) -> void:
 		# pelvis al sortear: gira y se ladea (vault) o se inclina hacia la pared (encaramarse)
 		if va != null:
 			if va.kind == "vault":
-				pelvis_yaw += 0.55 * va.sv
-				pelvis_roll -= 0.35 * va.sv
-				pelvis_pitch -= 0.1 * va.sv
-				waistP -= 0.35 * va.sv
+				var fase: float = va.p
+				var carga_salto := smoothstep(0.0, 0.16, fase) * (1.0 - smoothstep(0.17, 0.37, fase))
+				var absorcion := smoothstep(0.74, 0.88, fase) * (1.0 - smoothstep(0.89, 1.0, fase))
+				crouch += 0.24 * carga_salto + 0.22 * absorcion
+				cic_x -= 0.17 * va.sv
+				pelvis_yaw += 0.43 * va.sv
+				pelvis_roll -= 0.28 * va.sv
+				pelvis_pitch -= 0.22 * carga_salto
+				waistP -= 0.38 * va.sv + 0.19 * absorcion
 				waistR += 0.3 * va.sv
 				neckP += 0.3 * va.sv
 				neckY -= 0.4 * va.sv
@@ -2669,8 +2973,9 @@ func update_rig(dt: float) -> void:
 		neckP -= (leanP * 0.8 + pelvis_pitch) * 0.7
 		# rodillas hacia delante: el punto de referencia está lejos delante y a la altura de la cadera,
 		# así la rodilla no puede darse la vuelta aunque el pie suba mucho (cuestas, carrera)
-		leg_targets.poleL = (pelvis_cf * Rbx.cf(-hip_x, 0.5, -6)).origin
-		leg_targets.poleR = (pelvis_cf * Rbx.cf(hip_x, 0.5, -6)).origin
+		var sesgo_rodilla := clampf(lv.x / 3.1, -1.0, 1.0) * 0.5 * lateral_flex
+		leg_targets.poleL = (pelvis_cf * Rbx.cf(-hip_x + sesgo_rodilla, 0.5, -6)).origin
+		leg_targets.poleR = (pelvis_cf * Rbx.cf(hip_x + sesgo_rodilla, 0.5, -6)).origin
 		# piernas al sortear
 		if va != null:
 			var d: Vector3 = va.dir
@@ -2679,24 +2984,21 @@ func update_rig(dt: float) -> void:
 			var hip_p := pelvis_cf.origin
 			var Y := Vector3.UP
 			if va.kind == "vault":
-				# las piernas se recogen hacia un lado y pasan por encima; al final bajan para aterrizar
-				var wT := Movimientos.sortear("valla_recoge", p)
-				var wL := Movimientos.sortear("valla_aterriza", p)
-				var tuck := {
-					"R": hip_p + rv * 0.95 + d * 0.55 - Y * (leg_len * 0.42),
-					"L": hip_p + rv * 0.5 + d * 0.2 - Y * (leg_len * 0.6),
-				}
+				# La rodilla derecha guía el salto. La otra pierna despega y aterriza después.
 				for s in ["L", "R"]:
-					var t: Vector3 = tuck[s]
-					if p > 0.25 and p < 0.72:
-						t = Vector3(t.x, maxf(t.y, va.topY + 0.3), t.z)
-					var sgn := -1.0 if s == "L" else 1.0
-					var land_p := hip_p + rv * (sgn * hip_x) + d * (0.35 if s == "R" else -0.1)
-					land_p = Vector3(land_p.x, maxf(va.landY + 0.35, hip_p.y - leg_len * 0.97), land_p.z)
-					var base: Vector3 = leg_targets.get(s, land_p)
-					leg_targets[s] = base.lerp(t, wT).lerp(land_p, wL)
-				leg_targets.poleL = hip_p + d * 3 + rv * 0.5 + Y * 0.5
-				leg_targets.poleR = hip_p + d * 3 + rv * 1.5 + Y * 0.5
+					var guia: bool = s == "R"
+					var lado := 1.0 if guia else -1.0
+					var retraso := 0.0 if guia else 0.12
+					var recoge := smoothstep(0.13 + retraso, 0.42 + retraso, p)
+					var aterriza := smoothstep(0.49 + retraso, 0.88 + retraso, p)
+					var tuck := hip_p + rv * (lado * 0.62 + 0.14) + d * (0.84 if guia else -0.43)
+					tuck.y = maxf(hip_p.y - leg_len * (0.39 if guia else 0.57), va.topY + 0.32)
+					var apoyo := hip_p + rv * (lado * hip_x) + d * (0.78 if guia else -0.24)
+					apoyo.y = maxf(va.landY + 0.35, hip_p.y - leg_len * 0.97)
+					var base: Vector3 = leg_targets.get(s, apoyo)
+					leg_targets[s] = base.lerp(tuck, recoge).lerp(apoyo, aterriza)
+				leg_targets.poleL = hip_p + d * 3 - rv * 0.46 + Y * 0.5
+				leg_targets.poleR = hip_p + d * 3 + rv * 0.84 + Y * 0.8
 			else:
 				# encaramarse: pies contra la pared (trepando), rodilla derecha arriba y luego la izquierda
 				var face_p: Vector3 = va.edge - d * 0.3
@@ -2784,6 +3086,7 @@ func update_rig(dt: float) -> void:
 		var pk := "poleL" if kick_s == "L" else "poleR"
 		leg_targets[pk] = (leg_targets[pk] as Vector3).lerp(pole_k, kick_w)
 	# piernas por IK
+	var marco_paso := Rbx.cfp(root_cf.origin) * yaw_cf
 	for s in ["L", "R"]:
 		var Lg: Limb = leg[s]
 		if leg_targets.has(s):
@@ -2794,10 +3097,20 @@ func update_rig(dt: float) -> void:
 			# de lado): la rodilla se dobla y solo se estira al final para apoyar el talón
 			if grounded and va == null and pb < 0.01 and f.swing != null and f.get("u") != null and s != kick_s:
 				var hip_w := (pelvis_cf * Lg.top.c0).origin
-				var lim := leg_len * lerpf(0.86, 0.99, Rbx.smooth((f.u - 0.6) / 0.4))
+				var final_paso := lerpf(0.99, 0.965, _cambio_ritmo if esc_fondo <= 0.0 else 0.0)
+				var lim := leg_len * lerpf(0.86, final_paso, Rbx.smooth((f.u - 0.6) / 0.4))
 				var off := target - hip_w
 				if off.length() > lim:
 					target = hip_w + off.normalized() * lim
+			var contrario: Dictionary = feet.R if s == "L" else feet.L
+			var apoyo_de_cruce := f.swing == null and bool(contrario.get("cruce", false))
+			var limita_paso: bool = grounded and va == null and pb < 0.01 and hg == null and mt == null and kick_s == "" and not f.get("cruce", false) and not apoyo_de_cruce
+			if limita_paso:
+				var peso := 1.0
+				if lateral_flex > 0.05 and f.get("u") != null:
+					peso = smoothstep(float(f.get("anim_u0", 0.0)), 0.66, float(f.u))
+				target = target.lerp(_pie_en_su_lado(marco_paso, target, f.side, min_foot_x * 0.83), peso)
+				pole = _pie_en_su_lado(marco_paso, pole, f.side, hip_x)
 			var res := solve(Lg, pelvis_cf, target, pole)
 			# la pierna en el aire no atraviesa muros ni mesas: si la rodilla, la espinilla o la
 			# punta del pie chocan con una superficie vertical, el pie se retrasa hasta quedar fuera
@@ -2817,6 +3130,11 @@ func update_rig(dt: float) -> void:
 					var pen := 1.0 - (target - (hl.position as Vector3)).dot(n)
 					target += Vector3(n.x, 0, n.z).normalized() * maxf(pen, 0.3)
 					res = solve(Lg, pelvis_cf, target, pole)
+			if limita_paso and (lateral_flex <= 0.05 or f.get("u") == null):
+				var corregido := _pie_en_su_lado(marco_paso, target, f.side, min_foot_x * 0.83)
+				if not corregido.is_equal_approx(target):
+					target = corregido
+					res = solve(Lg, pelvis_cf, target, pole)
 			var lower: Transform3D = res[1]
 			if mt != null:
 				# en la moto: pie plano sobre el estribo (o el suelo), en la dirección de la moto
@@ -2825,8 +3143,8 @@ func update_rig(dt: float) -> void:
 				set_end(Lg, lower, Rbx.cfp(target) * yaw_cf * Rbx.ang(-0.3, 0, 0))
 			elif s == kick_s and kick_w > 0.001:
 				# el pie que patea: la planta por delante (pie_inc), mezclado con el pie apoyado
-				var pie_k := Rbx.cfp(target) * yaw_cf * Rbx.ang(float(cc_pose.pie_inc) * kick_w, 0, 0) * Rbx.cfp(-ankle_in_foot[s])
-				set_end(Lg, lower, foot_cf(f, yaw).interpolate_with(pie_k, kick_w))
+				var pose_patada := Rbx.cfp(target) * yaw_cf * Rbx.ang(float(cc_pose.pie_inc) * kick_w, 0, 0) * Rbx.cfp(-ankle_in_foot[s])
+				set_end(Lg, lower, foot_cf(f, yaw).interpolate_with(pose_patada, kick_w))
 			else:
 				set_end(Lg, lower, foot_cf(f, yaw))
 			# justo después de levantarse: mezclar desde la pose de tumbado (sin saltos);
@@ -2847,8 +3165,27 @@ func update_rig(dt: float) -> void:
 	neckP += float(cc_pose.get("cue_p", 0.0))
 	neckR += float(cc_pose.get("cue_r", 0.0))
 	## ------------------------------------------------ torso provisional (para calcular el pecho)
+	if stance == 2:
+		_fase_reptar_acento = fposmod(_fase_reptar_acento + speed * dt * 2.3, TAU)
+	var acento := _variacion_juego(now, lv, speed, grounded, va, hg, mt)
+	_acento = _acento.lerp(acento, 1.0 - exp(-16.0 * dt))
+	var peso_acento := 0.68 if aiming else (1.8 if va != null or cc_w > 0.05 else 1.55)
+	waistP += _acento.x * peso_acento
+	waistY += _acento.y * peso_acento
+	waistR += _acento.z * peso_acento * (1.0 - 0.55 * lat_k if J.arsenal.armado() and grounded else 1.0)
+	neckP -= _acento.x * 0.45
+	neckY -= _acento.y * 0.32
+	neckR -= _acento.z * 0.38
+	# La intención lateral sigue activa cuando la velocidad pasa por cero al invertir el paso.
+	var marcha_lateral := J._marcha_lateral_armada if grounded and stance == 0 and va == null and mt == null else 0.0
+	if cc_w > 0.05 or mel_t >= 0.0 or reload_st != null or L.holster != null or draw_st != null \
+			or rec != null or not cambio_mochila.is_empty() or absf(ln) > 0.1:
+		marcha_lateral = 0.0
+	_torso_lateral = Rbx.damp(_torso_lateral, smoothstep(0.18, 0.62, marcha_lateral), 15.0, dt)
+	var torso_erguido := yaw_cf.basis * Rbx.ang(-0.022 + breath * 0.60, 0.0, -0.02 * _transferencia_lateral).basis
 	var Mw: RigPersonaje.Motor = M.Waist
-	Mw.transform = Rbx.ang(0, waistY, 0) * Rbx.ang(waistP + breath, 0, waistR)
+	var pose_torso := Rbx.ang(0, waistY, 0) * Rbx.ang(waistP + breath, 0, waistR)
+	Mw.transform = _alinear_torso_lateral(pose_torso, pelvis_cf, Mw, torso_erguido)
 	var chest_cf := fk(pelvis_cf, Mw)
 	var chest_yaw_base := Rbx.cfp(chest_cf.origin) * yaw_cf
 	jugador.arsenal.impacto.marco(chest_yaw_base)
@@ -2878,6 +3215,14 @@ func update_rig(dt: float) -> void:
 			rel_obj = clampf(Rbx.wrap_a(float(L.yaw) - yaw), -GOLPE_MOTO_DER, GOLPE_MOTO_IZQ)
 	else:
 		_soltar_mano_moto()
+		if J.arsenal.cfg().get("Kind", "") == "Gun" and (aiming or L.firing or now - last_shot_t < 0.45):
+			rel_obj = Rbx.wrap_a(_mira_visual.x - yaw)
+			if aiming and absf(error_yaw) < deg_to_rad(12.0):
+				var punto_cerca := J.arsenal.punto_mira()
+				var hacia_cerca := punto_cerca - chest_cf.origin
+				if hacia_cerca.length() < 10.0 and hacia_cerca.length() > 0.3:
+					var rumbo_cerca := atan2(-hacia_cerca.x, -hacia_cerca.z)
+					rel_obj += Rbx.wrap_a(rumbo_cerca - float(L.yaw)) * (1.0 - smoothstep(6.0, 10.0, hacia_cerca.length()))
 	if mt != null:
 		# en la moto el torso y el brazo giran como un cuerpo de verdad (2026-11-01): muelle críticamente
 		# amortiguado con velocidad máxima (antes, con un suavizado simple, un tirón del ratón movía la mano a
@@ -2887,12 +3232,26 @@ func update_rig(dt: float) -> void:
 		moto_giro_vel = mr[1]
 	else:
 		moto_giro_vel = 0.0
-		rel_aim = Rbx.damp(rel_aim, rel_obj, 3.5 if prone_aim else 5.0, dt)
+		if prone_aim:
+			rel_aim = Rbx.damp(rel_aim, rel_obj, 3.5, dt)
+			_vel_giro_arma_pie = 0.0
+		else:
+			var larga_pie: bool = J.arsenal.cfg().get("Slot", "") == "Larga"
+			rel_obj = _limitar_anticipacion_arma(rel_obj, larga_pie)
+			var coordinar: bool = aiming or not L.sprinting
+			if coordinar and not larga_pie:
+				rel_obj = clampf(rel_obj, -deg_to_rad(28.0), deg_to_rad(28.0))
+			var destino_pie := rel_aim + Rbx.wrap_a(rel_obj - rel_aim)
+			var giro_pie := _muelle_lim(rel_aim, _vel_giro_arma_pie, destino_pie, 10.0, deg_to_rad(275.0 if coordinar or larga_pie else 420.0), deg_to_rad(1250.0), dt)
+			rel_aim = _limitar_anticipacion_arma(giro_pie[0], larga_pie)
+			_vel_giro_arma_pie = giro_pie[1]
+			if larga_pie and absf(rel_aim) >= deg_to_rad(8) - 0.0001 and _vel_giro_arma_pie * rel_aim > 0.0:
+				_vel_giro_arma_pie = 0.0
 	if mt != null:
 		if moto_fuego:
 			# APUNTADO EN LA MOTO: la pose (cintura, cuello y brazo derecho) sale de las poses hechas en Blender
 			# (PosesMoto), mezcladas según hacia dónde se apunta; se aplica abajo, en "aplicar torso, cuello y brazos"
-			moto_pose = _pose_moto(rel_aim, clampf(pitch, -1.2, 1.1), now)
+			moto_pose = _pose_moto(rel_aim, clampf(_mira_visual.y, -1.2, 1.1), now)
 		else:
 			waistY += rel_aim * 0.45
 			neckY += rel_aim * 0.3
@@ -2907,6 +3266,9 @@ func update_rig(dt: float) -> void:
 		var rel_a := clampf(Rbx.wrap_a(ay - axis), -0.35, 0.35)
 		prone_rel = Rbx.damp(prone_rel, rel_a, 6, dt)
 		waistY += prone_rel * 0.35 # el torso acompaña un poco el margen de los brazos
+	if mt == null and L.sprinting and (L.firing or now - last_shot_t < 0.45):
+		waistY += clampf(rel_aim * 0.4, -0.6, 0.6)
+		neckY += clampf(rel_aim * 0.3, -0.5, 0.5)
 	var rl_now := rl if pb > 0.5 else 0.0
 
 	## ------------------------------------------------ brazos
@@ -2923,8 +3285,6 @@ func update_rig(dt: float) -> void:
 	var arm_a := {"L": 0.0, "R": 0.0}
 	var run_arm := 0.0
 	for s in ["L", "R"]:
-		var f: Dictionary = feet[s]
-		var rel := Rbx.to_obj(root_cf, f.cur if f.get("cur") != null else f.pos)
 		# corriendo (de pie o agachado) los brazos bombean: codo doblado, mano adelante a la altura
 		# del pecho y atrás hasta la cadera, cruzando un poco por delante del cuerpo
 		var run_k := clampf((speed - (4.2 if crouch_b > 0.5 else 7.0)) / 4.0, 0, 1)
@@ -3032,7 +3392,9 @@ func update_rig(dt: float) -> void:
 		cancelar_recarga()
 		melee_st = null
 		# arma nueva en la mano: animación de sacarla de donde se lleva
-		draw_st = {"t0": now, "tool": tool, "start": null} if tool != "" else null
+		draw_st = null
+		if tool != "":
+			draw_st = {"t0": now, "tool": tool, "start": null}
 	var kick: float = S.kick.step(dt)
 	var kick_rot: float = S.kickRot.step(dt)
 	var melee_lean := 0.0
@@ -3048,7 +3410,7 @@ func update_rig(dt: float) -> void:
 		var target_rel: Transform3D
 		var speed_pose := 7.0
 		var firing_recent := now - last_shot_t < 0.8
-		var pc := clampf(pitch, -1.2, 1.1)
+		var pc := clampf(_mira_visual.y, -1.2, 1.1)
 		# eje del arma: hacia donde mira el cuerpo (tumbado: cabeza o pies, con un pequeño margen)
 		var aim_base := Rbx.cfp(chest_cf.origin) * Rbx.ang(0, yaw + rel_aim, 0)
 		if prone_aim:
@@ -3058,6 +3420,7 @@ func update_rig(dt: float) -> void:
 			# asomado: el arma sigue al pecho y se ladea un poco
 			aim_base = aim_base * Rbx.ang(0, 0, -ln * 0.22)
 		var reloading: bool = reload_st != null and now - float(reload_st.start) < float(reload_st.dur)
+		var apoyo_patada: float = cc_kick.peso_arma if not kick_s.is_empty() and not reloading else 0.0
 		if kind == "Gun":
 			if reloading:
 				var R: Dictionary = reload_st.R
@@ -3072,7 +3435,7 @@ func update_rig(dt: float) -> void:
 				speed_pose = 8.0
 			elif aiming:
 				target_rel = Rbx.ang(pc, 0, 0) * Armas.pose(tool, "AIM")
-				speed_pose = 9.0
+				speed_pose = lerpf(4.0, 9.0, smoothstep(0.0, 0.45, _entrada_apuntar))
 			elif firing_recent or L.firing:
 				target_rel = Rbx.ang(pc, 0, 0) * Armas.pose(tool, "HIP")
 				speed_pose = 11.0
@@ -3163,7 +3526,7 @@ func update_rig(dt: float) -> void:
 			sway += Vector3(sin(now * 1.3) * 0.006, sin(now * 0.9) * 0.008, 0) * (1 + exertion * 3)
 		# andando, el brazo del arma también se balancea (desde el hombro) en vez de ir tieso;
 		# las armas largas a dos manos (rifle, bate) mucho menos
-		var libre_k := 0.0 if (aiming or firing_recent or reloading or mel_t >= 0.0 or pb > 0.5) else 1.0
+		var libre_k := 0.0 if (aiming or firing_recent or reloading or mel_t >= 0.0 or pb > 0.5) else 1.0 - apoyo_patada
 		var amp := 0.06 if Armas.base(tool) == "Rifle" and tool != "Subfusil" else (0.12 if Armas.dos_manos(tool) else 0.32)
 		swing_arma = Rbx.damp(swing_arma, float(arm_a.R) * amp * libre_k, 12, dt)
 		var piv := Vector3(0.92, 0.51, 0)
@@ -3190,7 +3553,7 @@ func update_rig(dt: float) -> void:
 		# mochila), la saca siguiendo un recorrido natural y la lleva a la posición de uso; al
 		# guardarla hace el camino inverso
 		var support_w := 1.0
-		var spot := Armas.holster(tool)
+		var spot := J.arsenal.anclaje_arma(tool)
 		var spot_part: Node3D = P.get(spot.get("Part", ""))
 		var D := Armas.draw(tool)
 		var holster_t = null
@@ -3255,6 +3618,27 @@ func update_rig(dt: float) -> void:
 							fuera_saca = Rbx.smooth(clampf((u3 - 0.1) / 0.45, 0, 1))
 						support_w = Rbx.smooth(clampf((u3 - 0.7) / 0.3, 0, 1))
 
+		if apoyo_patada > 0.001 and draw_st == null and holster_t == null:
+			# El arma acompaña el pecho. Se recoge sin perder el agarre de la mano izquierda.
+			var pose_corta := Armas.pose(tool, "HIP" if kind == "Gun" else "READY")
+			var lado_pie := -1.0 if kick_s == "L" else 1.0
+			var separacion := -0.09 * lado_pie if Armas.dos_manos(tool) else 0.08
+			var recogida := 0.14 if kind == "Gun" else 0.04
+			var recogida_pecho := chest_cf * Rbx.cf(separacion, 0.06, recogida) * pose_corta * Rbx.ang(-0.14, 0.0, lado_pie * 0.10)
+			handle_cf = handle_cf.interpolate_with(recogida_pecho, apoyo_patada)
+
+		# Recoger el arma antes de que la boca sobrepase un blanco pegado.
+		var recogida_cerca_obj := 0.0
+		if aiming and kind == "Gun" and mt == null and mdl and mdl.has_node("Muzzle") and draw_st == null and holster_t == null and not reloading:
+			var punto_pegado := J.arsenal.punto_mira()
+			var eje_pegado := -handle_cf.basis.z.normalized()
+			var boca_pegada: Vector3 = handle_cf * (mdl.get_node("Muzzle") as Node3D).position
+			if punto_pegado.distance_to(handle_cf.origin) < 6.0:
+				var delante_boca := (punto_pegado - boca_pegada).dot(eje_pegado)
+				recogida_cerca_obj = clampf(0.8 - delante_boca, 0.0, 1.5)
+		_recogida_cerca = Rbx.damp(_recogida_cerca, recogida_cerca_obj, 8.0, dt)
+		if kind == "Gun":
+			handle_cf.origin += handle_cf.basis.z.normalized() * _recogida_cerca
 		# apuntando o disparando, el cañón se orienta hacia lo que marca la mira (la cámara va al hombro,
 		# así que sin esto el arma iba paralela a la mira y la bala salía con otra inclinación). La bala
 		# sale en la dirección del cañón (Arsenal.shoot), así que lo que se ve es lo que pasa
@@ -3264,18 +3648,53 @@ func update_rig(dt: float) -> void:
 				and not (sprinting and not aiming and not firing_recent):
 			conv_t = 1.0 - clampf(arma_alzada * 3.0, 0.0, 1.0)
 		conv_w = Rbx.damp(conv_w, conv_t, 10.0, dt)
-		if conv_w > 0.001 and mdl and mdl.has_node("Muzzle"):
+		# El ajuste fino solo toma el mando cuando la mira y la postura han convergido.
+		var desfase := Vector2(error_yaw, error_pitch).length()
+		var peso_giro := 1.0 - smoothstep(deg_to_rad(3.0), deg_to_rad(22.0), desfase)
+		if mt != null:
+			var difer_moto := absf(Rbx.wrap_a(rel_obj - rel_aim))
+			peso_giro *= 1.0 - smoothstep(deg_to_rad(6.0), deg_to_rad(28.0), difer_moto)
+		elif aiming and not prone_aim:
+			var difer_pecho := absf(Rbx.wrap_a(J._rumbo_mira_armada() - yaw - rel_aim))
+			peso_giro *= 1.0 - smoothstep(deg_to_rad(5.0), deg_to_rad(30.0), difer_pecho)
+		_peso_convergencia_giro = Rbx.damp(_peso_convergencia_giro, peso_giro, 25.0 if peso_giro < _peso_convergencia_giro else 12.0, dt)
+		var peso_mira := conv_w * (1.0 - apoyo_patada) * _peso_convergencia_giro
+		if peso_mira > 0.001 and mdl and mdl.has_node("Muzzle"):
 			var mz_l: Vector3 = (mdl.get_node("Muzzle") as Node3D).position
 			var mz_w := handle_cf * mz_l
 			var d0 := (-handle_cf.basis.z).normalized()
 			var obj: Vector3 = J.arsenal.punto_mira() - mz_w
-			if obj.length() > 3.0 and d0.angle_to(obj) < deg_to_rad(35):
-				var q := Quaternion(d0, obj.normalized())
+			if obj.length() > 0.25 and d0.angle_to(obj) < deg_to_rad(110 if obj.length() < 4.0 else 35):
+				# Resolver el paralaje desde la empuñadura, sin iteraciones que oscilen cerca.
+				var objetivo_mira := J.arsenal.punto_mira()
+				var desde_grip := objetivo_mira - handle_cf.origin
+				var alineado := handle_cf
+				if desde_grip.length() > absf(mz_l.y) + 0.05:
+					var base_mira := Basis.looking_at(desde_grip.normalized(), handle_cf.basis.y)
+					alineado.basis = base_mira * Basis(Vector3.RIGHT, -asin(clampf(mz_l.y / desde_grip.length(), -0.95, 0.95)))
+				var q := (alineado.basis * handle_cf.basis.inverse()).get_rotation_quaternion()
 				conv_q = conv_q.slerp(q, 1.0 - exp(-25.0 * dt))
 			else:
 				# la mira está pegada al arma (blanco encima) o muy desviada: sin corrección
 				conv_q = conv_q.slerp(Quaternion.IDENTITY, 1.0 - exp(-10.0 * dt))
-			var qw := Quaternion.IDENTITY.slerp(conv_q, conv_w)
+			# Cerrar el error de la postura/IK sobre el arma visible, nunca sobre la bala.
+			if aiming and _entrada_apuntar >= 0.45 and conv_w > 0.99 and mt == null and now - last_shot_t > 0.35 and absf(yaw_rate) < 0.4 and _peso_convergencia_giro > 0.95:
+				var boca_real := mdl.get_node("Muzzle") as Node3D
+				var hacia := J.arsenal.punto_mira() - boca_real.global_position
+				var eje_real := -boca_real.global_basis.z.normalized()
+				var ajuste_cerca := hacia.length() < 4.0
+				if hacia.length() > 0.25 and eje_real.angle_to(hacia) < deg_to_rad(45 if ajuste_cerca else 5):
+					var error_mira := Quaternion(eje_real, hacia.normalized())
+					_ajuste_mira = (Quaternion.IDENTITY.slerp(error_mira, 1.0 - exp(-4.0 * dt)) * _ajuste_mira).normalized()
+					var angulo_ajuste := _ajuste_mira.get_angle()
+					var limite_ajuste := deg_to_rad(15 if ajuste_cerca else 3)
+					if angulo_ajuste > limite_ajuste:
+						_ajuste_mira = Quaternion.IDENTITY.slerp(_ajuste_mira, limite_ajuste / angulo_ajuste)
+				else:
+					_ajuste_mira = _ajuste_mira.slerp(Quaternion.IDENTITY, 1.0 - exp(-8.0 * dt))
+			else:
+				_ajuste_mira = _ajuste_mira.slerp(Quaternion.IDENTITY, 1.0 - exp(-8.0 * dt))
+			var qw := Quaternion.IDENTITY.slerp(_ajuste_mira, (1.0 - apoyo_patada) * _peso_convergencia_giro) * Quaternion.IDENTITY.slerp(conv_q, peso_mira)
 			# gira alrededor de la empuñadura (la mano no se mueve; el cañón sube/baja/gira un poco)
 			handle_cf = Transform3D(Basis(qw) * handle_cf.basis, handle_cf.origin)
 		# las armas blancas nunca atraviesan el propio cuerpo (torso, cabeza, cadera, muslos)
@@ -3294,7 +3713,7 @@ func update_rig(dt: float) -> void:
 			var kp := pie_k
 			var t_w := Rbx.ang(0, waistY + pie_w.x * kp - blade, 0) \
 					* Rbx.ang(waistP + breath + pie_w.y * kp + pc * 0.35 * (1.0 - kp), 0, waistR + pie_w.z * kp)
-			var pecho_fin: Transform3D = pelvis_cf * Mw.c0 * t_w * Mw.c1inv
+			var pecho_fin: Transform3D = pelvis_cf * Mw.c0 * _alinear_torso_lateral(t_w, pelvis_cf, Mw, torso_erguido) * Mw.c1inv
 			handle_cf = _arma_de_fuego_fuera(handle_cf, _puntos_arma(mdl, tool), pelvis_cf, pecho_fin, fuera_w)
 		# arma apoyada: a ras del apoyo (ni flotando ni metida dentro). Apuntando junto a una barrera o un muro (sin
 		# apoyar, 2026-11-03): el cuerpo se incorpora lo justo para que el arma pase por encima y no lo atraviese
@@ -3314,6 +3733,8 @@ func update_rig(dt: float) -> void:
 		var pole_r := (aim_base * Rbx.cf(1.7, -0.7, -0.3)).origin if pb > 0.5 else (aim_base * Rbx.cf(1.9, -1.4, 0.9)).origin
 		if pie_k > 0.001 and pb <= 0.5:
 			pole_r = pole_r.lerp(aim_base * pie_polo_r, pie_k)
+			if aiming and not L.get("rested", false):
+				pole_r += aim_base.basis * Vector3(0, sin(breath_t) * 0.04, sin(breath_t * 0.7) * 0.03)
 		if cc_arma and cc_pose.has("pr_x"):
 			pole_r = pole_r.lerp(chest_yaw_base * Vector3(cc_pose.pr_x, cc_pose.pr_y, cc_pose.pr_z), cc_w)
 		cc_handle_cf = handle_cf
@@ -3353,10 +3774,11 @@ func update_rig(dt: float) -> void:
 			hand_ik.L = {"pos": pos, "pole": pole_l, "w": 1.0}
 			left_free = false
 		elif support and h_arma == "R":
-			var one_handed: bool = (Armas.base(tool) == "Pistola" and sprinting and not aiming) or (kind == "Melee" and not Armas.dos_manos(tool)) \
+			var one_handed: bool = (kind == "Gun" and w_cfg.get("Slot", "") == "Corta") or (kind == "Melee" and not Armas.dos_manos(tool)) \
 				or mt != null # en la moto la izquierda va en el manillar
 			if not one_handed:
-				hand_ik.L = {"pos": handle_cf * support_pos, "pole": pole_l, "w": support_w}
+				# Anclar palma y orientación al guardamanos; no solo la punta del brazo.
+				hand_ik.L = {"cf": handle_cf * Rbx.cfp(support_pos) * Armas.grip_att().affine_inverse(), "pole": pole_l, "w": support_w}
 				left_free = false
 		# combate cuerpo a cuerpo (CombateCC): la mano izquierda. Con arma corta (cuchillo, pistola) va donde diga la pose
 		# (guardando la cara, empujando con la palma o con el antebrazo); con arma larga, al bloquear y al empujar agarra
@@ -3609,7 +4031,7 @@ func update_rig(dt: float) -> void:
 	## ------------------------------------------------ levantar una moto: manos en el manillar y el asiento
 	var lev2 = L.get("levanta")
 	if lev2 != null and mt == null:
-		var w_lev := Rbx.smooth(float(lev2.k) / 0.15)
+		var w_lev := smoothstep(0.04, 0.19, float(lev2.k)) * (1.0 - smoothstep(0.86, 1.0, float(lev2.k)))
 		for s in ["L", "R"]:
 			var sgn := -1.0 if s == "L" else 1.0
 			hand_ik[s] = {"pos": lev2[s], "pole": (chest_yaw_base * Rbx.cf(sgn * 1.8, -0.8, 0.5)).origin, "w": w_lev}
@@ -3629,7 +4051,7 @@ func update_rig(dt: float) -> void:
 			# ya cogido: sube con él hasta delante del pecho y luego lo lleva a su sitio en el cuerpo
 			var pecho := (chest_yaw_base * Rbx.cf(sgn_m * 0.45, -0.45, -0.85)).origin
 			var guardar := pecho
-			var spot := Armas.holster(String(rec.item.name))
+			var spot := J.arsenal.anclaje_arma(String(rec.item.name))
 			var parte: Node3D = P.get(spot.get("Part", ""))
 			if parte:
 				guardar = (parte.global_transform * (spot.CF as Transform3D)).origin
@@ -3650,6 +4072,16 @@ func update_rig(dt: float) -> void:
 			right_free = false
 		# la cabeza mira lo que coge
 		neckP -= 0.25 * rec_sq
+
+	if not cambio_mochila.is_empty():
+		var agarre: Transform3D = J.arsenal.mochila.global_transform
+		var peso := smoothstep(0.0, 0.14, p_mochila) * (1.0 - smoothstep(0.88, 1.0, p_mochila))
+		var correa := Vector3(0.41, 0.61, -0.45)
+		var asa := Vector3(0.13, 0.67, -0.04)
+		var mano_d := correa.lerp(asa, smoothstep(0.12, 0.37, k_mochila))
+		hand_ik.R = {"pos": agarre * mano_d, "pole": chest_yaw_base * Vector3(1.85, 0.06, -0.28), "w": peso}
+		hand_ik.L = {"pos": agarre * Vector3(-0.45, -0.18, -0.12), "pole": chest_yaw_base * Vector3(-1.15, -0.57, -0.68), "w": peso * smoothstep(0.35, 0.58, k_mochila)}
+		neckP -= 0.26 * peso * k_mochila
 
 	## ------------------------------------------------ cabeza
 	# sin arma, la cabeza sigue a la cámara
@@ -3686,6 +4118,11 @@ func update_rig(dt: float) -> void:
 	## ------------------------------------------------ aplicar torso, cuello y brazos
 	var Mn: RigPersonaje.Motor = M.Neck
 	Mw.transform = Rbx.ang(0, waistY, 0) * Rbx.ang(waistP + breath, 0, waistR)
+	# Respiración y acompañamiento leve del disparo, sin desplazar la mira.
+	if aiming and mt == null and pb < 0.5:
+		neckY += sin(breath_t * 0.55) * 0.008
+		neckR += sin(breath_t * 0.7) * 0.006
+		neckP -= exp(-maxf(0.0, now - last_shot_t) * 18.0) * 0.025
 	Mn.transform = Rbx.ang(0, neckY, 0) * Rbx.ang(neckP - breath * 0.5, 0, neckR)
 	if moto_fuego and moto_apunta_k > 0.001 and moto_pose.size() == 5:
 		# pose de Blender: el giro de la cintura y del cuello respecto a la pose de conducir (sobre lo que ya
@@ -3695,6 +4132,7 @@ func update_rig(dt: float) -> void:
 		Mw.transform.basis = Basis(Quaternion.IDENTITY.slerp(dw.normalized(), moto_apunta_k)) * Mw.transform.basis
 		Mn.transform.basis = Basis(Quaternion.IDENTITY.slerp(dn.normalized(), moto_apunta_k)) * Mn.transform.basis
 	smooth_j(Mw, "Waist", 6.0 if pb > 0.01 else (30.0 if (mel_t >= 0.0 or cc_rapido) else 10.0), dt)
+	Mw.transform = _alinear_torso_lateral(Mw.transform, pelvis_cf, Mw, torso_erguido)
 	smooth_j(Mn, "Neck", 7, dt)
 	chest_cf = fk(pelvis_cf, Mw)
 	for s in ["L", "R"]:
@@ -3702,6 +4140,11 @@ func update_rig(dt: float) -> void:
 		Lm.top.transform = arm_t[s].sh
 		Lm.mid.transform = arm_t[s].el
 		Lm.fin.transform = arm_t[s].get("wr", Transform3D.IDENTITY)
+		# La variación acompaña el gesto de un brazo libre sin mover puntos de contacto.
+		if not hand_ik.has(s) and tool == "" and mt == null and pb < 0.1:
+			var lado := 1.0 if s == "R" else -1.0
+			Lm.top.transform *= Rbx.ang(_acento.x * 0.95 + _acento.z * lado * 1.2, 0.0, _acento.y * lado * 0.75)
+			Lm.mid.transform *= Rbx.ang(absf(_acento.z) * 1.4, 0.0, 0.0)
 		if s == "R" and correr_libre:
 			# muñeca: la pistola apunta al suelo por delante; el cuchillo y el machete, hacia abajo
 			var wp := -1.15 if Armas.base(tool) == "Pistola" else (-0.6 if tool == "Cuchillo" else -1.25)

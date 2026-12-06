@@ -1,3 +1,387 @@
+## 2026-12-01 — Nuevo ciclo lateral con arma
+
+- Se rehacen en Blender las curvas del pie guía, el paso de recogida y el paso cruzado. Cada vuelo parte del apoyo anterior, y las correcciones de anchura y dirección se incorporan gradualmente para evitar saltos al cambiar de pie.
+
+## 2026-12-01 — Torso erguido al caminar de lado
+
+- Con un arma equipada, el pecho sigue el frente del personaje durante los pasos con A y D. La cadera y las rodillas absorben el cambio de peso, y al invertir el paso se conserva la alineación del torso.
+
+## 2026-12-01 — Audio dinámico por superficie
+
+- Se añaden 100 pisadas y 80 impactos de bala para diez materiales. Los pasos del jugador y los zombis varían con la intensidad, y los impactos cambian según la fuerza y el ángulo.
+- El selector recorre cada familia en orden aleatorio, sin repetir el último clip. En la Zona de pruebas hay plástico, madera, metal y un panel de vidrio para comparar el sonido.
+
+## 2026-12-01 — Paso cruzado y nuevos sonidos
+
+- Con el arma baja, el personaje puede cruzar el pie que recoge por delante del que soporta el peso. El cruce se activa al mantener el paso lateral en terreno llano. Al apuntar conserva el paso corto.
+- Se añaden 38 clips de pasos por material, ropa y equipo, parqueo de la moto, parkour, interfaz y cortes. Los zombis cercanos tienen pasos audibles. Ambos niveles tienen ambiente de viento.
+
+## 2026-12-01 — Flexión de rodilla al caminar de lado
+
+- La cadera acompaña el cambio de peso entre apoyos. Las rodillas conservan flexión durante el paso y absorben la llegada del pie al suelo antes de recuperar altura.
+
+## 2026-12-01 — Nuevas curvas del paso lateral con arma
+
+- Dos curvas animadas en Blender distinguen el pie que guía del que recoge. Cada vuelo usa una altura y un giro propios mientras la colocación del pie se ajusta al suelo y al sentido de marcha.
+
+## 2026-12-01 — Ritmo de la marcha lateral armada
+
+- La marcha lateral alcanza 3,10 studs/s con el arma baja y 2,45 apuntando. Al invertir la dirección, se frena antes de arrancar hacia el otro lado.
+- La cadencia sigue la velocidad real. Los pies se turnan el apoyo, limitan su separación y el pie plantado conserva su posición.
+
+## 2026-12-01 — Pasos laterales con arma
+
+- Al caminar con A o D con un arma en mano, el pie del lado del movimiento abre el paso y el otro recoge antes. Los pies apuntan ligeramente hacia el desplazamiento y la cadera se balancea menos.
+
+## 2026-11-30 — Giros de mira y escalada
+
+- En giros rápidos, el arma acompaña al cuerpo con un giro limitado. El ajuste fino recupera la precisión al alinearse con la mira.
+- Al trepar, el personaje se eleva antes de cruzar el borde. Si la trayectoria se bloquea, cae y recupera la posibilidad de agarrarse al volver al suelo.
+
+## 2026-11-30 — Prototipo V0.7.2
+
+- Las trazadoras, el fogonazo y el humo nacen con la posición del cañón desde el primer fotograma. Las ráfagas ya no dependen del primer paso de la interpolación de estos efectos.
+- Las variantes de animación se notan más en el torso y los brazos libres. El gesto de retroceso se ajusta a la cadencia de cada arma, también al disparar desde la moto.
+- Se actualizan el botón de novedades del menú y los perfiles de exportación de Windows.
+
+## 2026-11-29 — Expresiones faciales
+
+- El superviviente parpadea, frunce el ceño al apuntar, abre la boca al jadear y gesticula al recibir daño.
+- Las doce variantes de zombi parpadean de forma desfasada y abren la boca al gruñir o atacar. Al morir, el rostro se relaja y acompaña al cuerpo físico.
+
+## 2026-11-29 — Variaciones de animación en el juego
+
+- Se añaden 152 variantes procedurales repartidas entre marcha, carrera, sigilo, reptar, posturas, parkour, combate cuerpo a cuerpo, manejo de armas, moto, mochila y ataques de zombis.
+- La marcha mezcla ocho direcciones. Las acciones de una sola ejecución alternan curvas de preparación e impulso, manteniendo los agarres de las armas y los apoyos de manos y pies.
+
+## 2026-11-29 — Desmembramiento y variedad de caídas
+
+- El desmembramiento puede separar cualquiera de las 14 articulaciones del rig, incluida la cintura. Las secciones muestran el corte en ambos lados y emiten chorros de sangre sucesivos con gotas físicas.
+- Los cortes de arma blanca son más estrechos y producen más sangre. El límite de gotas simultáneas sube a 320.
+- Las muertes del jugador y de los zombis usan 120 variantes procedurales a partir de cinco zonas de impacto, ocho direcciones y tres secuencias de caída. El ragdoll combina las curvas con el impulso físico y la postura inicial.
+
+## 2026-11-29 — Colisiones y daño localizado
+
+- La moto genera atropellos a partir del contacto con el cuerpo y localiza el daño según el punto y la velocidad del impacto. El ajuste de altura comprueba los techos. El jugador comprueba su trayectoria al sortear obstáculos y colisiona también con cuerpos caídos.
+- Las lesiones de pierna ralentizan al jugador y pueden derribar al zombi. Las lesiones de brazo afectan a la puntería del jugador y a la fuerza de ataque del zombi. La cabeza y el torso tienen reacciones distintas.
+- Los impactos graves con machete, hacha o francotirador acumulan daño por pieza y pueden separar partes del ragdoll del zombi, también después de morir. Los cortes dejan marcas en ambos extremos y proyectan más sangre. Un impacto extremo y mortal también puede separar la pieza golpeada del jugador.
+
+## 2026-11-29 — Bordillos, levantamiento y horizonte
+
+- Las ruedas siguen los bordillos bajos al bajar mediante el recorrido de la suspensión. Los impactos con obstáculos se resuelven según la dirección de contacto, y la dirección responde de forma más progresiva a alta velocidad.
+- Al levantar la moto, se comprueba que hay apoyo y espacio para el chasis cerca de donde cayó. El manillar, el asiento y las manos avanzan juntos durante la maniobra.
+- Las nubes pierden detalle fino gradualmente cerca del horizonte para reducir el patrón visible a distancia.
+
+## 2026-11-29 — Impactos traseros y fluidez de la moto
+
+- La rueda trasera puede levantar la suspensión al topar con un borde. La corrección del contacto mantiene el avance dentro del recorrido previsto y evita convertir la separación de una pared en velocidad hacia delante.
+- Godot interpola el movimiento entre pasos de física. La cámara sigue la posición interpolada del piloto para evitar saltos visibles al conducir.
+
+## 2026-11-29 — Nubes volumétricas y estabilidad de la moto
+
+- Barrio del Canal y la Zona de pruebas comparten nubes volumétricas con luz solar filtrada. El asfalto del barrio usa un patrón continuo de desgaste y grietas.
+- La suspensión amortigua mejor el paso por bordillos y juntas. Al conducir, la cámara acompaña el movimiento vertical con menos sacudidas, menos balanceo y un cambio de campo visual más suave.
+
+## 2026-11-29 — Iluminación y materiales de los mapas
+
+- Barrio del Canal y la Zona de pruebas tienen cielo nublado, luz solar cálida y sombras más suaves. La luz interior de las casas proyecta sombras sobre suelo y muebles.
+- Las fachadas, aceras, suelos de madera y tejados reaccionan a la luz con relieve. El asfalto presenta grietas, reparaciones y zonas húmedas. La cuadrícula de pruebas ahora tiene acabado de hormigón.
+
+## 2026-11-27 — Modelo de la pierna izquierda
+
+- La funda del muslo se fija con una correa que rodea el pantalón. Una pieza de tela cubre la unión de la rodilla al flexionarse.
+
+## 2026-11-27 — Combinaciones del salto con y sin arma
+
+- Con las manos libres, el personaje gira hacia la dirección pulsada antes de despegar. Con un arma, el torso sigue la mira. W, W+A y W+D dan un salto completo, W+S salta en el sitio y las entradas laterales o hacia atrás tienen un desplazamiento corto. Las direcciones opuestas se cancelan.
+
+## 2026-11-27 — Salto vertical con A, S y D
+- Al saltar hacia delante con W, el impulso toma el rumbo del cuerpo con las manos libres o el de la mira con un arma equipada. El torso armado puede seguir la mira durante el vuelo.
+
+- Espacio con A, S o D y sin W da un salto vertical en el sitio sin iniciar maniobras de parkour.
+
+## 2026-11-27 — Prototipo V0.7
+- El botón cuadrado junto al número de versión abre el resumen de novedades de la actualización.
+
+- La versión visible del prototipo es V0.7. Se actualizaron los datos y las rutas de los perfiles de exportación de Windows.
+
+## 2026-11-27 — Patadas con un arma en mano
+
+- Durante la patada y el pisotón, el arma acompaña el movimiento del pecho y se recoge durante el impulso. La mano de apoyo conserva el agarre en las armas a dos manos y el apuntado recupera su peso de forma gradual.
+
+## 2026-11-27 — Apoyos de marcha y salto de barrera
+
+- La marcha mantiene separados los pies y orienta las rodillas hacia su propio lado, incluso al invertir la dirección.
+- Al saltar la barrera, el personaje carga el impulso, adelanta una rodilla y recibe la caída con apoyos escalonados.
+
+## 2026-11-27 — Transiciones de postura, parkour y combate
+
+- Al tumbarse o levantarse, las piernas suavizan los cambios de apoyo y vuelven a la IK directa al completar la postura.
+- El salto sobre obstáculos conserva la velocidad entre el acercamiento, el arco y la salida. El giro hacia el obstáculo es gradual.
+- Parkour y combate enlazan la pose visible con la siguiente al empezar y terminar la acción.
+
+## 2026-11-27 — Transiciones de las piernas
+
+- El ciclo de marcha conserva su fase al cambiar de sentido. Cada paso empieza en la posición visible del pie y el apoyo conserva el punto donde termina el vuelo.
+- La prueba de marcha, carrera, cambios laterales y frenada a 60 FPS redujo el desplazamiento máximo del pie por fotograma de 1,19 a 0,64 studs.
+
+## 2026-11-25 — Menú de trucos
+
+- F1 abre un panel adaptable con foco inicial y un botón para volver a la partida. Los destinos de teletransporte dependen del mapa y las acciones que requieren muñecos o un director de zombis se desactivan cuando el nivel carece de ellos.
+
+## Funda para la segunda arma corta
+
+- El superviviente lleva una funda visible en el muslo izquierdo. La pistola o el revólver de la segunda ranura usan ese mismo punto para guardarse y desenfundarse.
+
+## 2026-11-25 — Ampliación de Barrio del Canal
+
+- El barrio ocupa 288 × 336 studs, unas tres veces la superficie inicial. Las calles rodean manzanas con talleres, arbolado y bancos. Las cuatro casas tienen puertas abiertas, dormitorio y cocina-comedor amueblados.
+- El asfalto, las aceras, los ladrillos y la madera usan materiales procedurales con detalle filtrado por distancia.
+
+## 2026-11-25 — Barrio del Canal
+
+- Jugar permite elegir entre la zona de pruebas y un barrio pequeño con dos calles que se cruzan, aceras, viviendas y una torre de agua.
+
+## 2026-11-25 — Menos asignaciones en consultas de física
+
+- El jugador reutiliza los parámetros de rayos y esferas. Los zombis reutilizan la consulta de visibilidad y generan una sola vez la malla del cono de depuración.
+- En Godot 4.7.2 sin ventana, la mediana de siete lotes de 20 000 rayos y 20 000 barridos de esfera pasó de 438 a 419 ms. Los dos ensayos detectaron las mismas 280 000 colisiones.
+
+## 2026-11-25 — Paso fijo del jugador y la moto
+
+- El movimiento del jugador y la moto se resuelve junto a Jolt en el paso fijo de física. La cámara y el HUD se siguen actualizando por fotograma. La prueba de movimiento recorrió 8,2609 studs en dos segundos a 30, 60 y 120 FPS.
+
+## 2026-11-25 — Anclajes y transición de la mochila
+
+- Las armas largas se llevan a ambos lados de la mochila. Al moverla, el arma que queda en el cuerpo se acomoda a la espalda y la sobrante acompaña a la mochila hasta el suelo.
+- El gesto comienza en la correa del hombro, pasa al asa y usa la otra mano para sostener el peso al acercarse al suelo.
+
+## 2026-11-25 — Ranuras por tamaño de arma
+
+- Las armas de fuego y de combate comparten las ranuras según su tamaño. Sin mochila caben dos cortas y una larga. Con mochila caben tres cortas y dos largas.
+
+## 2026-11-25 — Mochila y capacidad de transporte
+
+- La mochila original del superviviente se puede poner y quitar desde el inventario. Al dejarla en el suelo se puede recuperar de cerca con F. El gesto acompaña el objeto con las manos y flexiona las piernas al recogerlo o apoyarlo.
+- Sin mochila caben dos armas cortas de fuego y una larga. Con mochila se añade una segunda larga y un arma corta de combate. El excedente se deja en el suelo al quitarla.
+
+## 2026-11-25 — HUD de armas
+
+- Retirada la barra inferior derecha de cuatro armas.
+
+## 2026-11-25 — Sectores de la rueda y efecto de cámara
+
+- Tab abre cuatro sectores separados. Se equipa con un clic en la rueda y el inventario muestra el equipo y la munición. La cámara lenta de la rueda añade desaturación, viñeta y desenfoque radial con entrada y salida suaves.
+
+## 2026-11-25 — Cámara lenta en el inventario
+
+- La rueda de armas y el inventario reducen la velocidad de la partida y del audio al 20 % mientras están abiertos. Al cerrar recuperan la velocidad previa.
+
+## 2026-11-25 — Rueda de armas e inventario 0.6V
+
+- Tab abre la rueda y I muestra las cuatro ranuras del inventario con el arma equipada y la munición cargada y de reserva. Ambas pantallas permitían seleccionar con clic o con 1–4.
+
+## 2026-11-24 — Iluminación y materiales del menú 0.6V
+
+La mesa del menú recibe luz fría de la ventana y luz cálida de la lámpara. La madera muestra nudos y anillos, la sangre tiene un centro húmedo y el cuaderno lleva una cubierta de registro de guardia.
+
+## 2026-11-17 — Levantarse para correr
+
+- Menú: los casquillos quedan tumbados al ras del tablero y su sombra de contacto permanece bajo cada uno.
+
+- Pulido de la portada: veta filtrada en función de la distancia de pantalla, sangre limitada a la tapa, separación de caras superpuestas del rifle de exhibición y sombras más suaves.
+
+- La portada muestra el rifle del juego sobre una mesa de madera manchada de sangre, con casquillos, cuaderno y luz de trabajo. Godot renderiza el bodegón en tiempo real.
+
+- El fondo del menú se renderiza en Godot. Usa terreno alpino procedural, bosque instanciado, lago con oleaje animado, cielo atmosférico, iluminación solar y niebla.
+
+- La portada muestra un paisaje fotorrealista de un valle alpino al atardecer. La imagen WebP llena la ventana y se recorta proporcionalmente.
+
+- La portada estrena un corredor interior de descontaminación, con fluorescentes, luz de emergencia ámbar y un sanitario en primer plano.
+
+- Menú principal: puesto de cuarentena con luces frías y luces de trabajo cálidas, lluvia en movimiento, cámara con deriva sutil y más detalle en el escenario. La portada y los paneles entran y salen con fundido y desplazamiento.
+
+- Depuración: corregidas advertencias de GDScript en los scripts del juego y el aviso de audio de motor al terminar pruebas sin ventana.
+
+- Depuración: ambos perfiles de exportación incluyen la clave de ejecución que espera Godot 4.6. Los efectos de audio puntuales se omiten en pruebas sin ventana para evitar avisos de recursos de audio al cerrar.
+
+- Locomoción: al cambiar de ritmo, el pie atrasado adelanta el despegue y la pierna mantiene más flexión. La compensación de cadera usa un muelle estable con fotogramas largos.
+
+- Moto: barrido de la rueda delantera al caer de morro y transferencia a cuerpo rígido en impactos fuertes, con inercia y vuelco. F levanta desde cerca cuando la moto se estabiliza, con giro suave, pies en sitio y agarres fijos.
+
+- Salto con WASD: el impulso toma el rumbo del cuerpo al pulsar Espacio. Sin movimiento, el salto es vertical. Al bajar una rampa, la sonda de la moto solo busca bordillos en caras opuestas al avance.
+
+- Moto en rampas: la retención automática se limita al terreno casi plano, el motor mantiene la fuerza disponible al rodar hacia atrás y la sonda distingue la subida continua de un bordillo.
+
+- Choques de moto: el piloto conserva la velocidad del impacto y entra en ragdoll en el aire. La marcha atrás compensa la pendiente y la salida en parado comprueba el arco sobre la ladera. El audio 3D atenúa por distancia y altura, amortigua detrás de paredes y pisos y refuerza el roce de neumáticos al derrapar.
+
+- El freno de mano reduce la velocidad longitudinal también en derrape y tiene prioridad sobre el acelerador y la marcha atrás.
+
+- Moto: F monta desde la posición actual dentro del alcance lateral. El montaje en carrera es más corto y levanta antes la pierna. Más agarre lateral y derrape controlado al girar con el freno de mano. El neumático suena según el deslizamiento real.
+
+- Montaje de moto: F conserva una aproximación rápida si se pulsa en carrera. El último paso frena y enlaza con apoyo, giro, inclinación y cruce de la pierna, con tiempos propios para la cadera y la orientación.
+
+- Moto: F hace caminar al personaje hasta un costado de la moto disponible. El montaje y la salida en parado pasan la pierna sobre el asiento y usan apoyo en el suelo. Si la moto avanza o retrocede, el salto conserva su inercia.
+
+- Sangre: 20 gotas por impacto de intensidad base, con un máximo de 192 gotas activas y 140 manchas simultáneas.
+
+- Sangre simulada durante los pasos de física, con gravedad, arrastre y expansión de la mancha al tocar el escenario estático. Se descartan las colisiones del jugador y la moto para evitar manchas suspendidas.
+
+- Desmembramiento de zombis: un impacto letal de machete, hacha o francotirador en una extremidad suelta la articulación y deja las piezas bajo el ragdoll, con marcas en el corte.
+
+- Daño visual: heridas por bala y cortes adheridos a las piezas del zombi, hasta cuatro por pieza. Las gotas siguen trayectorias con gravedad y dejan manchas en la primera superficie.
+
+- Audio: retirado el bucle sintético del derrape de moto. Las armas cuerpo a cuerpo usan contactos cortos de grabaciones CC0 y se elimina el efecto de aire al iniciar esos ataques.
+
+- Audio de impactos con dos variantes por familia para puños, patadas, pisotones, armas blancas, bloqueos, balas y choques de moto. Créditos y mezclas en [Sonidos](docs/SONIDOS.md).
+
+Versión actual de Proyecto Z: **0.6V**.
+
+- Golpes rápidos: anticipación corta, retorno del puño junto al rostro y codo que sigue el arco del arma. El tiempo del clip de Blender gobierna la animación; el cooldown regula la siguiente entrada.
+
+- Animaciones de ataque: 16 acciones CC_ editables en `animaciones/blender/combate/golpes.blend` (Blender 4.3). Seleccionar Piloto en el editor de acciones. Las curvas del grupo Controles IK se exportan ejecutando `python3 animaciones/blender/combate/a_gd_cc.py scripts/jugador/combate_cc.gd` desde la raíz. El marcador Contacto identifica el fotograma de impacto.
+
+- Contacto cuerpo a cuerpo: Arsenal cruza el segmento del arma visible con las cajas orientadas del rig durante el golpe. El puñetazo usa la mano animada.
+
+- Combate a pie: nuevas trayectorias de puño, cuchillo, machete y bate. Clic contra un caído usa un golpe descendente compartido de brazo; G conserva el pisotón.
+
+Tumbado, pulsa Shift y una dirección para incorporarte y salir corriendo, con aceleración
+progresiva. Respeta techos bajos. Mantener Shift al lanzarte cuerpo a tierra no cancela
+la caída: para levantarte, suéltalo y púlsalo de nuevo. Carrera agachada conservada.
+
+## 2026-11-17 — Agarre de armas y gráficos del nivel
+
+Empuñaduras ajustadas al modelo y palma izquierda anclada al guardamanos con orientación
+completa. Mejoradas paleta del cielo, luz, sombras, tonemapping y profundidad ambiental.
+Se conserva el estilo cuadrado y gris. Detalle y capturas: `docs/AGARRE_Y_GRAFICOS.md`.
+
+## 2026-11-17 — Tumbarse rápido al correr
+
+Z durante la carrera permite tirarse cuerpo a tierra en 0,4 s, con un breve deslizamiento
+que conserva el impulso y se frena. Respeta colisiones; fuera de carrera se mantiene la
+transición normal. Comprobado en espacio libre y contra pared.
+
+## 2026-11-17 — Facilitar disparos a corta distancia
+
+Corregidos paralaje de cámara lateral, corte de alineación a menos de 3 studs y sobrepaso
+del cañón en blancos pegados. Postura y arma se adaptan suavemente a la distancia; las
+balas mantienen dirección física. Pruebas a 3/5/8 studs con tres armas y regresión lejana.
+
+## 2026-11-17 — Actualizar mapa del proyecto
+
+Añadido `docs/MAPA_PROYECTO.md` con estado vigente, archivos, pruebas y límites de cobertura
+de Graphify. Incluye cambios de movimiento, modelos v7, balística, precisión y ragdoll.
+
+## 2026-11-16 — Recuperar precisión de la mira sin desviar la bala
+
+Ajuste suave y acotado de la postura del arma para cerrar el error residual del IK al
+apuntar. La bala sigue saliendo en dirección real del cañón. Medición con rifle, pistola
+y escopeta en `tests/precision_mira.gd`; dispersión de cada arma conservada.
+
+## 2026-11-16 — Disparo en dirección real del cañón
+
+Eliminada asistencia que dirigía la bala hacia la mira al levantar el arma y la salida
+desde el pecho a corta distancia. Sin cañón visual disponible no se dispara. Se conservan
+dispersión y obstáculos. Pruebas de desalineación y balística con Muzzle real.
+
+## 2026-11-16 — Corregir brazos durante giro del arma larga
+
+Limitada la anticipación del rifle y su velocidad acumulada al alcanzar el límite.
+El cuerpo sigue más cerca al arma, evitando forzar el alcance de los brazos. Armas cortas
+conservan su movimiento libre. Regresión de 18 comprobaciones y prueba de giro con disparos.
+
+## 2026-11-16 — Pasos menos trabados y exagerados
+
+Suavizada la mezcla de caminar/correr, limitado el alcance posterior y frontal y reducida
+la elevación excesiva. El pie despega antes de estirar demasiado la pierna y avanza sin
+un fotograma congelado; corregido el despegue hacia atrás. Prueba de continuidad y alcance
+en `tests/pasos_suaves.gd`; captura real en `docs/fisica/pasos-suaves.gif`.
+
+## 2026-11-16 — Arma primero y giros suaves
+
+El arma larga inicia el giro con margen respecto al cuerpo. Armas cortas con una mano,
+excepto durante la recarga. Giro de arma y cuerpo con aceleración y frenado progresivos.
+Prueba de inversión de giro a 30, 60 y 120 FPS incluida.
+
+## 2026-11-16 — Carrera con pistola y frenada antes de golpear
+
+Disparar con pistola desde la cadera mantiene la carrera y libera el brazo izquierdo.
+Torso y cabeza acompañan el tiro suavemente. Los golpes pedidos al correr esperan una
+frenada breve antes de ejecutarse; giro hacia la mira más gradual.
+
+## 2026-11-16 — Entrada suave al apuntado
+
+Arma y postura entran más lentamente al apuntar; el codo respira conservando el agarre.
+La cabeza acompaña suavemente la respiración y el disparo sin modificar la mira.
+
+## 2026-11-16 — Correr sin fijación a la mira
+
+El cuerpo armado se orienta hacia el movimiento durante la carrera. La animación recibe
+esa orientación para evitar retorcer torso y piernas hacia la cámara.
+
+## 2026-11-16 — Pasos laterales y hacia atrás
+
+Mezcla direccional de carrera y velocidad ajustada a pasos rápidos de lado/atrás, evitando
+reproducir la carrera frontal a velocidad excesiva en esas direcciones.
+
+## 2026-11-16 — Apuntado caminando y transición tras carrera
+
+Eliminada flexión adicional de piernas al caminar apuntando. Pausa de 0,16 s tras correr
+antes de apuntar, subir a la moto o levantarla.
+
+## 2026-11-16 — Filtro gris suave
+
+Desaturación ligera de la imagen 3D del juego y fondo del menú para un ambiente más triste.
+Brillo y contraste suavemente reducidos; HUD y textos mantienen sus colores.
+
+## 2026-11-16 — Saltos frontales y patadas sin carrera
+
+Bloqueados los saltos hacia atrás, laterales y diagonales laterales. Se mantienen el salto
+vertical y hacia delante. G no inicia patada/pisotón al correr y Shift no activa carrera
+durante esos ataques. La dirección vuelve a comprobarse al despegar.
+
+## 2026-11-16 — Caídas distintas y contracciones en el ragdoll
+
+NPC y zombis sortean por muerte el equilibrio del torso, brazos y pérdida de apoyo de cada
+pierna. La bala conserva su reacción localizada; las colisiones y la gravedad resuelven la
+caída. Contracciones breves en rodillas, codos, tobillos o cuello, con tiempos e intensidad
+variables que se debilitan hasta detenerse. No se repite un clip de muerte.
+
+Prueba de ocho tiros iguales con variedad física, movimiento en el suelo, estabilidad y
+reposo final; añadida a la batería general. Captura reproducible en `docs/FISICA_Y_MANEJO.md`.
+
+## 2026-11-16 — Mostrar el impacto antes del desplome
+
+Corregida la reacción mortal que quedaba registrada pero no llegaba al ragdoll. Se transfiere
+su estado sin duplicar la pose existente y se conserva brevemente el apoyo para que se vea
+el golpe localizado antes de caer. Reacciones vivas más legibles; el impulso de las balas no
+aumenta. Prueba contra la versión anterior: detecta el torso sin reacción y pasa con el cambio.
+Capturas de primer plano y resultados en `docs/FISICA_Y_MANEJO.md`.
+
+## 2026-11-16 — Disparos localizados y conducción de moto
+
+Las balas conservan punto, dirección y pieza de impacto; aplican impulsos modestos por arma y
+perdigón. Reacciones vivas locales y muerte física desde la pose actual, sin agonía prefijada
+repetida ni lanzamiento global del cuerpo. Cadáveres alcanzables y recuperación del muñeco.
+
+Moto con dirección progresiva, curva sin pérdida numérica de velocidad, margen de giro según
+agarre/frenada y transición frenada–marcha atrás con pausa, también en pendiente. Nuevas pruebas
+y grabaciones reales de Godot en `docs/FISICA_Y_MANEJO.md`. Arte v7 conservado.
+
+## 2026-11-16 — Zombis limpios según referencias del usuario (v7)
+
+Rehechas las doce variantes con bloques sencillos y detalles mínimos de oficio. Eliminados
+pliegues y parches superpuestos, heridas volumétricas, cerebro expuesto y microrelieve; piel
+uniforme y sangre pequeña por píxeles. Se conservan rig, clips y combate. Las pruebas visuales
+cambian su expectativa a cráneo cerrado y ausencia de normales: es la dirección solicitada,
+no una reducción de las comprobaciones funcionales. Ver `docs/MODELOS_LIMPIOS_V7.md`.
+
+## 2026-11-16 — Corrección de todas las piezas de zombis a bloques
+
+Sustituidos los detalles ovalados que seguían en v5 por cajas rectas: cara, manos, barba,
+pliegues, heridas, cerebro y accesorios. Sección rectangular del cuerpo, sin redondeo ni
+suavizado. Se conservan pivotes y contratos R15. Ver `docs/CORRECCION_CUADRADA_V6.md`.
+
 ## 2026-11-16 — Zombis v5 y escenario de cuarentena
 
 Estilo cuadrado conservado por petición expresa, microrelieve de piel y tejido en GLB, y un puesto

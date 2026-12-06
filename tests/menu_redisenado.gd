@@ -55,25 +55,51 @@ func probar() -> void:
 	var opciones: Button = menu._botones.get_child(1)
 	var controles: Button = menu._botones.get_child(2)
 	comprobar(jugar.has_focus(), "foco inicial en Jugar")
-	comprobar(menu.find_children("*", "CharacterBody3D", true, false).is_empty() and menu.find_children("*", "NavigationRegion3D", true, false).is_empty(), "el fondo no ejecuta personajes físicos ni navegación")
+	var mesa := menu.find_child("MesaMenu", true, false) as Node3D
+	comprobar(mesa != null and mesa.has_node("Mesa") and mesa.has_node("RifleExpuesto"), "el menú muestra el arma sobre la mesa")
+	if mesa != null:
+		var casquillos := mesa.get_children().filter(func(n): return n is MeshInstance3D and n.mesh is CylinderMesh)
+		var tablero := mesa.get_node("Mesa") as MeshInstance3D
+		var superficie: float = (tablero.global_transform * tablero.get_aabb()).end.y
+		comprobar(casquillos.size() == 3 and casquillos.all(func(n):
+			var base: float = (n.global_transform * n.get_aabb()).position.y
+			return absf(base - superficie) < 0.003 and absf(n.global_basis.y.y) < 0.001
+		), "los tres casquillos están tumbados y apoyados en la mesa")
+
+	var actores: Array[Node] = menu.find_children("*", "Node3D", true, false)
+	comprobar(actores.all(func(n): return not (n is RigPersonaje or n is CharacterBody3D or n is NavigationRegion3D)), "la portada está libre de personajes y navegación")
 	await captura("principal")
 	await tecla(KEY_DOWN)
 	comprobar(opciones.has_focus(), "flecha abajo selecciona Opciones")
 	await tecla(KEY_ENTER)
-	await esperar(4)
+	await esperar(19)
 	comprobar(menu._opciones.is_visible_in_tree(), "Enter abre Opciones")
 	comprobar(not menu._botones.is_visible_in_tree(), "el panel oculta las acciones")
 	await captura("opciones")
 	await tecla(KEY_ESCAPE)
+	comprobar(menu._ventanas.visible and menu._opciones.visible and menu._cerrando, "Opciones sigue visible durante el fundido de salida")
+	await esperar(20)
 	comprobar(not menu._ventanas.visible and jugar.has_focus(), "Esc vuelve al menú y restaura el foco")
 	await tecla(KEY_DOWN)
 	await tecla(KEY_DOWN)
 	comprobar(controles.has_focus(), "navegar a Controles")
 	await tecla(KEY_ENTER)
+	await esperar(19)
 	comprobar(menu._controles.is_visible_in_tree(), "Enter abre Controles")
 	await captura("controles")
 	await tecla(KEY_ESCAPE)
+	await esperar(20)
 	comprobar(not menu._ventanas.visible and jugar.has_focus(), "cerrar Controles con Esc")
+	await tecla(KEY_RIGHT)
+	comprobar(menu._boton_novedades.has_focus(), "navegar al botón Novedades")
+	await tecla(KEY_ENTER)
+	await esperar(19)
+	comprobar(menu._novedades.is_visible_in_tree(), "Enter abre Novedades")
+	var version := str(ProjectSettings.get_setting("application/config/version"))
+	comprobar(menu._novedades.get_child(0).text.ends_with(version), "Novedades muestra la versión actual")
+	await tecla(KEY_ESCAPE)
+	await esperar(20)
+	comprobar(not menu._ventanas.visible and menu._boton_novedades.has_focus(), "Esc devuelve el foco a Novedades")
 	for tam in [Vector2i(640, 360), Vector2i(800, 600), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1080)]:
 		root.size = tam
 		await esperar(4)
@@ -90,7 +116,11 @@ func probar() -> void:
 	await esperar(4)
 	jugar.grab_focus()
 	await tecla(KEY_ENTER)
-	comprobar(menu._saliendo and jugar.disabled, "Jugar inicia una única transición")
+	comprobar(menu._destinos.is_visible_in_tree(), "Jugar abre el selector de destino")
+	if "--barrio" in OS.get_cmdline_user_args():
+		await tecla(KEY_DOWN)
+	await tecla(KEY_ENTER)
+	comprobar(menu._saliendo and jugar.disabled, "Elegir destino inicia una única transición")
 	await tecla(KEY_ENTER)
 	var limite := Time.get_ticks_msec() + 15000
 	while Time.get_ticks_msec() < limite:
@@ -99,7 +129,7 @@ func probar() -> void:
 		await process_frame
 		# En headless los FPS fijos avanzan más rápido que el hilo real de carga.
 		OS.delay_msec(2)
-	comprobar(current_scene != null and current_scene.scene_file_path == "res://escenas/pruebas_movimiento.tscn", "Jugar llega al nivel")
+	comprobar(current_scene != null and current_scene.scene_file_path == ("res://escenas/barrio_canal.tscn" if "--barrio" in OS.get_cmdline_user_args() else "res://escenas/pruebas_movimiento.tscn"), "Jugar llega al destino elegido")
 	var cargas := root.get_children().filter(func(n): return n is PantallaCarga)
 	comprobar(cargas.size() <= 1, "Enter repetido no duplica la carga")
 	if tenia_config:

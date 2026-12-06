@@ -1,17 +1,33 @@
 extends Node3D
 ## Menú de cuarentena. UI de referencia 1280×720 escalada a la ventana.
 const JUEGO := "res://escenas/pruebas_movimiento.tscn"
-const FONDO := preload("res://scripts/ui/fondo_menu.gd")
+const ESCENA_FONDO := preload("res://scripts/ui/mesa_menu.gd")
 const FUENTE_TITULO := preload("res://assets/fuentes/OpenSans-CondBold.ttf")
 const FUENTE := preload("res://assets/fuentes/OpenSans-Regular.ttf")
-const ROJO := Color("c85c45")
+const ROJO := Color("e27b52")
 const TEXTO := Color("e2ded3")
 const SUAVE := Color("969f9d")
+const NOVEDADES := {
+	"V0.7.2": [
+		"Trazadoras y fogonazos anclados al cañón desde el primer fotograma, incluso en ráfagas.",
+		"Variantes más visibles en movimiento, parkour, golpes y manejo de armas.",
+		"Expresiones faciales para el superviviente y los zombis.",
+	],
+	"V0.7": [
+		"Zancadas más fluidas y apoyos separados al caminar, correr y girar.",
+		"Transiciones más suaves al agacharse, tumbarse y levantarse.",
+		"Saltos de barrera con impulso, piernas escalonadas y flexión al aterrizar.",
+		"Golpes y patadas mejor enlazados. El arma acompaña al torso durante la patada.",
+	],
+}
 
 static func version_texto() -> String:
-	return "V%s · prototipo" % str(ProjectSettings.get_setting("application/config/version", "?"))
+	return "%s · prototipo" % str(ProjectSettings.get_setting("application/config/version", "?"))
 
 var _botones: VBoxContainer
+var _destinos := VBoxContainer.new()
+var _novedades := VBoxContainer.new()
+var _boton_novedades: Button
 var _opciones: PanelOpciones
 var _controles: PanelContainer
 var _fundido: ColorRect
@@ -21,13 +37,19 @@ var _portada: Control
 var _ventanas: Control
 var _descripcion: Label
 var _tema: Theme
+var _marco: PanelContainer
+var _tween_panel: Tween
+var _tween_fundido: Tween
+var _cerrando := false
 
 func _ready() -> void:
 	Opciones.cargar()
-	get_window().title = "Proyecto Z · V%s" % str(ProjectSettings.get_setting("application/config/version", "?"))
+	get_window().title = "Proyecto Z · %s" % str(ProjectSettings.get_setting("application/config/version", "?"))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = false
-	add_child(FONDO.new())
+	var fondo := ESCENA_FONDO.new()
+	fondo.name = "MesaMenu"
+	add_child(fondo)
 	_crear_ui()
 	Opciones.aplicar(get_tree())
 	call_deferred("_aplicar_calidad")
@@ -76,18 +98,20 @@ func _boton(texto: String, indice: int, accion: Callable, principal := false) ->
 	b.custom_minimum_size = Vector2(400, 66 if principal else 44)
 	b.add_theme_font_override("font", FUENTE_TITULO if principal else FUENTE)
 	b.add_theme_font_size_override("font_size", 28 if principal else 17)
-	b.add_theme_stylebox_override("normal", _estilo(Color("26211e") if principal else Color(0.05, 0.07, 0.07, 0.35), Color("735145") if principal else Color(0.5, 0.6, 0.6, 0.13)))
+	b.add_theme_stylebox_override("normal", _estilo(Color("39251e") if principal else Color(0.05, 0.07, 0.07, 0.35), Color("735145") if principal else Color(0.5, 0.6, 0.6, 0.13)))
 	b.add_theme_stylebox_override("hover", _estilo(Color("3b2923"), ROJO))
 	b.add_theme_stylebox_override("pressed", _estilo(Color("5b3428"), ROJO))
 	b.add_theme_stylebox_override("focus", _estilo(Color(0, 0, 0, 0), ROJO, 2))
 	b.add_theme_color_override("font_color", TEXTO)
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
 	b.add_theme_color_override("font_focus_color", Color.WHITE)
+	b.pressed.connect(func(): Efectos.sonido(self, "UiOpen", null, 0.34))
 	b.pressed.connect(accion)
 	b.mouse_entered.connect(func(): b.grab_focus())
 	b.focus_entered.connect(func():
+		Efectos.sonido.call_deferred(self, "UiTick", null, 0.22)
 		_descripcion.text = ["La ciudad escucha cada paso.", "Ajusta la experiencia a tu equipo.", "Aprende a moverte sin hacer ruido.", "Volver al escritorio."][indice])
-	_texto(b, "%02d" % (indice + 1), Vector2(17, 23 if principal else 12), 12, SUAVE)
+	_rect(b, Vector2(18, 13), Vector2(2, 40 if principal else 18), ROJO if principal else Color("65706b"))
 	_texto(b, "→", Vector2(359, 17 if principal else 7), 22, ROJO)
 	return b
 
@@ -106,7 +130,7 @@ func _crear_ui() -> void:
 	var textura := GradientTexture2D.new()
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.35, 0.75, 1.0])
-	grad.colors = PackedColorArray([Color(0.015, 0.025, 0.027, 0.98), Color(0.015, 0.025, 0.027, 0.88), Color(0.015, 0.025, 0.027, 0.18), Color(0, 0, 0, 0)])
+	grad.colors = PackedColorArray([Color(0.015, 0.025, 0.027, 0.60), Color(0.015, 0.025, 0.027, 0.50), Color(0.015, 0.025, 0.027, 0.04), Color(0, 0, 0, 0)])
 	textura.gradient = grad
 	textura.fill_from = Vector2.ZERO
 	textura.fill_to = Vector2.RIGHT
@@ -129,12 +153,10 @@ func _crear_ui() -> void:
 	_portada.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_referencia.add_child(_portada)
 	_rect(_portada, Vector2(76, 70), Vector2(28, 3), ROJO)
-	_texto(_portada, "SUPERVIVENCIA  /  SIGILO", Vector2(116, 60), 12, SUAVE)
-	_texto(_portada, "PROYECTO", Vector2(70, 102), 84, TEXTO, true)
-	_texto(_portada, "Z", Vector2(71, 174), 132, ROJO, true)
+	_texto(_portada, "PROYECTO", Vector2(68, 105), 78, TEXTO, true)
+	_texto(_portada, "Z", Vector2(69, 166), 147, ROJO, true)
 	_rect(_portada, Vector2(165, 230), Vector2(1, 52), Color("57615c"))
 	_texto(_portada, "SOBREVIVE.\nNO HAGAS RUIDO.", Vector2(183, 230), 17, TEXTO)
-	_texto(_portada, "ZONA DE EXCLUSIÓN", Vector2(971, 64), 12, SUAVE)
 	_botones = VBoxContainer.new()
 	_botones.name = "Acciones"
 	_botones.position = Vector2(76, 345)
@@ -153,15 +175,35 @@ func _crear_ui() -> void:
 	_rect(_referencia, Vector2(76, 657), Vector2(1128, 1), Color(0.6, 0.65, 0.63, 0.20))
 	_texto(_referencia, "↑ ↓  NAVEGAR     ENTER  SELECCIONAR", Vector2(76, 674), 11, SUAVE)
 	var version := _texto(_referencia, version_texto(), Vector2(930, 670), 13, SUAVE)
-	version.size.x = 274
+	version.size.x = 217
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_boton_novedades = Button.new()
+	_boton_novedades.name = "Novedades"
+	_boton_novedades.text = "+"
+	_boton_novedades.tooltip_text = "Novedades de esta versión"
+	_boton_novedades.accessibility_name = "Novedades de esta versión"
+	_boton_novedades.position = Vector2(1160, 666)
+	_boton_novedades.size = Vector2(44, 44)
+	_boton_novedades.add_theme_stylebox_override("normal", _estilo(Color("39251e"), Color("735145")))
+	_boton_novedades.add_theme_stylebox_override("focus", _estilo(Color(0, 0, 0, 0), ROJO, 2))
+	_portada.add_child(_boton_novedades)
+	_boton_novedades.pressed.connect(func():
+		Efectos.sonido(self, "UiOpen", null, 0.34)
+		_abrir(_novedades))
+	for b in _botones.get_children():
+		b.focus_neighbor_right = b.get_path_to(_boton_novedades)
+	_boton_novedades.focus_neighbor_left = _boton_novedades.get_path_to(_botones.get_child(0))
 	_crear_ventanas()
 	_fundido = _rect(raiz, Vector2.ZERO, Vector2.ZERO, Color.BLACK)
 	_fundido.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fundido.mouse_filter = Control.MOUSE_FILTER_STOP
-	var tw := create_tween()
-	tw.tween_property(_fundido, "color:a", 0.0, 0.9)
-	tw.tween_callback(func(): _fundido.mouse_filter = Control.MOUSE_FILTER_IGNORE)
+	_portada.modulate.a = 0.0
+	_portada.position.x = -12.0
+	_tween_fundido = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tween_fundido.tween_property(_fundido, "color:a", 0.0, 0.70)
+	_tween_fundido.tween_property(_portada, "modulate:a", 1.0, 0.52)
+	_tween_fundido.tween_property(_portada, "position:x", 0.0, 0.52)
+	_tween_fundido.chain().tween_callback(func(): _fundido.mouse_filter = Control.MOUSE_FILTER_IGNORE)
 	(_botones.get_child(0) as Button).grab_focus()
 
 func _crear_ventanas() -> void:
@@ -171,6 +213,7 @@ func _crear_ventanas() -> void:
 	_referencia.add_child(_ventanas)
 	_rect(_ventanas, Vector2.ZERO, Vector2(1280, 720), Color(0.015, 0.022, 0.024, 0.94))
 	var marco := PanelContainer.new()
+	_marco = marco
 	marco.position = Vector2(220, 48)
 	marco.size = Vector2(840, 602)
 	_ventanas.add_child(marco)
@@ -186,7 +229,26 @@ func _crear_ventanas() -> void:
 	var contenido := VBoxContainer.new()
 	contenido.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(contenido)
+	contenido.add_child(_destinos)
+	_destinos.add_theme_constant_override("separation", 16)
+	_destinos.add_child(EstiloUI.titulo("ELEGIR DESTINO", 38))
+	_destinos.add_child(EstiloUI.boton("Zona de pruebas", _cargar_destino.bind(JUEGO)))
+	_destinos.add_child(EstiloUI.boton("Barrio del Canal", _cargar_destino.bind("res://escenas/barrio_canal.tscn")))
+	_destinos.add_child(EstiloUI.boton("Volver", _volver))
+	_destinos.hide()
+	contenido.add_child(_novedades)
+	_novedades.add_theme_constant_override("separation", 16)
+	var version := str(ProjectSettings.get_setting("application/config/version"))
+	_novedades.add_child(EstiloUI.titulo("NOVEDADES · " + version, 38))
+	for cambio in NOVEDADES.get(version, ["Las novedades de esta versión aún no están disponibles."]):
+		var linea := Label.new()
+		linea.text = "•  " + cambio
+		linea.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_novedades.add_child(linea)
+	_novedades.add_child(EstiloUI.boton("Volver", _volver))
+	_novedades.hide()
 	_opciones = PanelOpciones.new()
+	_opciones.ocultar_al_cerrar = false
 	contenido.add_child(_opciones)
 	_opciones.theme = _tema
 	_opciones.cerrado.connect(_volver)
@@ -205,7 +267,8 @@ func _panel_controles() -> PanelContainer:
 	var filas := [
 		["WASD / Shift", "Moverse / correr"], ["Espacio", "Saltar, sortear o trepar"],
 		["C o Ctrl / Z", "Agacharse / cuerpo a tierra"], ["Q / E", "Asomarse"],
-		["1 – 4 / F", "Elegir arma / recoger"], ["Clic derecho", "Apuntar o ponerse en guardia"],
+		["Tab / I", "Rueda de armas / inventario"],
+		["F", "Recoger arma"], ["Clic derecho", "Apuntar o ponerse en guardia"],
 		["Clic izquierdo", "Disparar o golpear"], ["G", "Patada; pisotón al enemigo caído"],
 		["Clic derecho + Espacio", "Bloquear; doble Espacio: empujón"],
 		["R / X", "Recargar / apoyar el arma"], ["V / rueda", "Cambiar de hombro / acercar cámara"],
@@ -239,29 +302,54 @@ func _ajustar_ui() -> void:
 	_referencia.position = (tam - Vector2(1280, 720) * factor) * 0.5
 
 func _abrir(panel: Control) -> void:
-	if _saliendo:
+	if _saliendo or _cerrando or _ventanas.visible:
 		return
 	_portada.visible = false
 	_botones.visible = false
 	_ventanas.visible = true
 	_opciones.visible = false
 	_controles.visible = false
+	_destinos.hide()
+	_novedades.hide()
 	if panel == _opciones:
 		_opciones.abrir()
 	else:
 		panel.visible = true
 		(panel.find_children("*", "Button", true, false)[0] as Button).grab_focus()
 
+	_ventanas.modulate.a = 0.0
+	_marco.position.y = 63.0
+	_tween_panel = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tween_panel.tween_property(_ventanas, "modulate:a", 1.0, 0.24)
+	_tween_panel.tween_property(_marco, "position:y", 48.0, 0.28)
+
+
 func _volver() -> void:
-	_opciones.visible = false
-	_controles.visible = false
-	_ventanas.visible = false
-	_portada.visible = true
-	_botones.visible = true
-	(_botones.get_child(0) as Button).grab_focus()
+	if _saliendo or _cerrando or not _ventanas.visible:
+		return
+	_cerrando = true
+	Efectos.sonido(self, "UiClose", null, 0.31)
+	var foco := _boton_novedades if _novedades.visible else _botones.get_child(0) as Button
+	if _tween_panel != null and _tween_panel.is_valid():
+		_tween_panel.kill()
+	_tween_panel = create_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_tween_panel.tween_property(_ventanas, "modulate:a", 0.0, 0.16)
+	_tween_panel.tween_property(_marco, "position:y", 55.0, 0.16)
+	_tween_panel.chain().tween_callback(func():
+		_opciones.visible = false
+		_controles.visible = false
+		_novedades.hide()
+		_ventanas.visible = false
+		_portada.visible = true
+		_botones.visible = true
+		_cerrando = false
+		foco.grab_focus())
+	_portada.modulate.a = 0.0
+	_tween_panel.chain().tween_property(_portada, "modulate:a", 1.0, 0.16)
+
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _saliendo and event.is_action_pressed("ui_cancel") and _ventanas.visible:
+	if not _saliendo and not _cerrando and event.is_action_pressed("ui_cancel") and _ventanas.visible:
 		if _opciones.visible:
 			_opciones._cerrar()
 		else:
@@ -269,7 +357,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _jugar() -> void:
-	_transicion(func(): PantallaCarga.ir_a(get_tree(), JUEGO))
+	_abrir(_destinos)
+
+func _cargar_destino(ruta: String) -> void:
+	_transicion(func(): PantallaCarga.ir_a(get_tree(), ruta))
 
 func _salir() -> void:
 	_transicion(func(): get_tree().quit())
@@ -281,6 +372,9 @@ func _transicion(accion: Callable) -> void:
 	for b in _botones.get_children():
 		(b as Button).disabled = true
 	_fundido.mouse_filter = Control.MOUSE_FILTER_STOP
-	var tw := create_tween()
-	tw.tween_property(_fundido, "color:a", 1.0, 0.55)
-	tw.tween_callback(accion)
+	if _tween_fundido != null and _tween_fundido.is_valid():
+		_tween_fundido.kill()
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_fundido, "color:a", 1.0, 0.46)
+	tw.tween_property(_portada, "position:x", -18.0, 0.38)
+	tw.chain().tween_callback(accion)

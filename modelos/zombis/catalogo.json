@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 7,
   "presupuesto_triangulos": 16000,
   "unidades": "studs",
   "rig": "R15 Motor6D",
@@ -34,86 +34,86 @@
     {
       "id": "civil",
       "nombre": "Civil / camisa",
-      "cerebro_visible": true,
-      "sha256": "2a0e0520a0392a56e8578ba5879f68e48585f8b74178aeb2d832f3d36fe115fc",
-      "bytes": 2677636
+      "cerebro_visible": false,
+      "sha256": "d377a67515478b2c175380fe92aa0b500de0add4ed9d4fbeeb841ab3e20927a3",
+      "bytes": 96644
     },
     {
       "id": "sanitario",
       "nombre": "Sanitario",
-      "cerebro_visible": true,
-      "sha256": "8681e6226153252c4363d80b1d48a4ab5b36e230c42315783ee99bcb0a3346f8",
-      "bytes": 2693076
+      "cerebro_visible": false,
+      "sha256": "3c9448c8d70d92e25982ac32a56ecf943004fcd288576d204b1f934108a6132f",
+      "bytes": 98404
     },
     {
       "id": "obrero",
       "nombre": "Obrero",
       "cerebro_visible": false,
-      "sha256": "d8c0f263fe87737453ea8a62e8e5f010c23234580175d4ab54898081d216efc9",
-      "bytes": 2614276
+      "sha256": "eb114a01b3614a91282a71336dffd0af559880db3ed56e67fcdec7cfa7fa585d",
+      "bytes": 97500
     },
     {
       "id": "mecanico",
       "nombre": "Mecánico",
       "cerebro_visible": false,
-      "sha256": "42f6166a7d3d163fab243370c654fd5436beb08eb78758056bc78be1b58699fb",
-      "bytes": 2665608
+      "sha256": "58707b77349f4c488ccc2524d155e1706e4e13d6966961fcf2927b430cdd7839",
+      "bytes": 96632
     },
     {
       "id": "policia",
       "nombre": "Policía",
       "cerebro_visible": false,
-      "sha256": "5d20d26364519bee14fa31d77de7db359613d845939f6eb21cd77b0e0497c5b8",
-      "bytes": 2637000
+      "sha256": "3fe00ce3ff249414319faec93fae2d1dd293d6b3badf040392562db09941674c",
+      "bytes": 98004
     },
     {
       "id": "bombero",
       "nombre": "Bombero",
       "cerebro_visible": false,
-      "sha256": "73778df7854aa29fc7480f9248464598a496d0a04f6f8fb479946ac08bd0d599",
-      "bytes": 2628116
+      "sha256": "c1cd5f00770e31386c948d7d76be841f046fd636340c232468dc1678e67264cd",
+      "bytes": 97448
     },
     {
       "id": "excursionista",
       "nombre": "Excursionista",
       "cerebro_visible": false,
-      "sha256": "bf2d14a8d09a9c324420597a534a4116143d8f288b2ca22c10baba67406b0c5d",
-      "bytes": 2652096
+      "sha256": "9cd1e247c1207432f28eae537b49ec45894304c153510aab22ca6b8a49a590f4",
+      "bytes": 98148
     },
     {
       "id": "oficinista",
       "nombre": "Oficinista",
       "cerebro_visible": false,
-      "sha256": "342098a7f10f2c153b27604c494c980a0349f9150dff6933cdab28644cac9b3e",
-      "bytes": 2636372
+      "sha256": "8a88ba7c7db7e29ea8061f4b6b2347799c404d6701cca55efeadbd0da86c2903",
+      "bytes": 96532
     },
     {
       "id": "repartidor",
       "nombre": "Repartidor",
       "cerebro_visible": false,
-      "sha256": "badcd3d9ceba73444a77bfbb15250f7c896e4091b26dc98c7f8ae55f3011ce91",
-      "bytes": 2649848
+      "sha256": "bb61dbc4b5db92fb2e69a0478d8ce3731a61f7481d83b0952f635c43458f7853",
+      "bytes": 94772
     },
     {
       "id": "paciente",
       "nombre": "Paciente",
-      "cerebro_visible": true,
-      "sha256": "928180feedf0c3acb7ea2888f47327064c5dac35afaeb5bd12d7a3d89eb76afb",
-      "bytes": 2716236
+      "cerebro_visible": false,
+      "sha256": "c62e30c76466c6805b12f68f30ea7ad6318f4d947f972f4c120a85f44d1f3764",
+      "bytes": 96400
     },
     {
       "id": "granjero",
       "nombre": "Granjero",
       "cerebro_visible": false,
-      "sha256": "ee322c9c83a16fa0d31a6d42a9025146cdd8b2a65720f72f166a76955bdd421b",
-      "bytes": 2641844
+      "sha256": "832484b8ed101584c002bfc88b0853835935ee1ab3dc5b41ccd12d71178dc9e7",
+      "bytes": 101000
     },
     {
       "id": "vagabundo",
       "nombre": "Vagabundo",
       "cerebro_visible": false,
-      "sha256": "5414f3bfa63270c2ceeb14f80fdaebcb8c7f35df3b78de4d1414b1ba762d32a4",
-      "bytes": 2628260
+      "sha256": "ad8034953e3b2f109218fff0bcddf53947d148713edca93996681fc3b2b99c0c",
+      "bytes": 95140
     }
   ]
 }

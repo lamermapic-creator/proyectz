@@ -1,6 +1,6 @@
 # Sonidos del juego (`sonidos/`)
 
-Todos son **CC0 (dominio público)** de [Freesound](https://freesound.org): se pueden usar, cambiar y vender sin pedir
+Las grabaciones son **CC0 (dominio público)** de [Freesound](https://freesound.org): se pueden usar, cambiar y vender sin pedir
 permiso ni citar al autor. Aun así se apuntan aquí por orden y por si alguien quiere el original.
 Recortados, pasados a mono, nivelados por volumen y guardados en OGG con `/home/claude/sfx/proc.py` (sesión de Claude).
 
@@ -39,3 +39,37 @@ variantes basta con poner `Tipo_<n+1>.ogg` en la carpeta. Si un tipo no tiene ar
 | Land_2.ogg | [Jump Landing](https://freesound.org/s/172960/) | qubodup |
 | BodyFall_1.ogg | [Body fall](https://freesound.org/s/417994/) | DylanTheFish |
 | BodyFall_2.ogg | [BODY FALL - V HVY - DIRT](https://freesound.org/s/504626/) | leonelmail |
+
+
+## Impactos de 0.6V
+
+Cada familia tiene dos variantes OGG mono. Las mezclas recortan y combinan las grabaciones CC0 de la tabla. El audio se reproduce en el punto del contacto y, en los ataques físicos, el volumen sigue la fuerza del impacto.
+
+| Familia | Grabaciones base |
+|---|---|
+| Punch | Blunt_1 y Flesh_2 |
+| Kick | Flesh_2 y Land_1 |
+| Stomp | Land_1 y BodyFall_2 |
+| Block | Blunt_1 y Step_8 |
+| Blade | Recortes secos de Flesh_1 y Flesh_2 |
+| BatHit | Recortes secos de Flesh_2 y Land_1 |
+| BulletBody | Flesh_2 y Flesh_1 |
+| BulletSurface | Step_8 e Impact_1 |
+| Crash | BodyFall_1 e Impact_1 |
+
+
+## Propagación en el nivel
+
+Godot atenúa los emisores 3D según su distancia a la cámara, incluida la diferencia de altura. Los efectos, voces y sonidos de moto comprueban si hay una superficie estática entre el emisor y la cámara. Una pared resta hasta 11 dB y baja el corte a 1450 Hz. Un piso o techo resta hasta 16 dB y baja el corte a 850 Hz. El roce del neumático aumenta según el deslizamiento y la velocidad. Los impactos conservan la intensidad de la colisión que los produce.
+
+
+## Acciones y superficies
+
+El script `herramientas/generar_audio_acciones.py` exporta dos variantes de cada acción a partir de las grabaciones CC0 ya incluidas. Los pasos cambian en madera, tierra o metal según el suelo. Las acciones de movimiento, parkour, equipo, moto, interfaz y cortes tienen eventos independientes. El Barrio del Canal y la Zona de pruebas tienen dos ambientes de viento sintético, generados localmente con FFmpeg.
+
+
+## Selección por material y fuerza
+
+`herramientas/generar_audio_superficies.py` mezcla grabaciones CC0 ya incluidas con resonancias y ruido granular. Exporta 100 pisadas y 80 impactos de bala para hormigón, asfalto, ladrillo, baldosa, madera, tierra, metal, plástico, vidrio y goma.
+
+La propiedad `metadata/superficie_audio` se puede añadir a un cuerpo o a una forma de colisión. La forma tiene prioridad. Los materiales del escenario también se reconocen por su acabado de shader, transparencia o brillo metálico. El tono y el volumen acompañan la fuerza e incidencia, y cada familia agota sus clips en orden aleatorio antes de iniciar otra ronda. La escopeta reproduce hasta tres impactos audibles por disparo.
