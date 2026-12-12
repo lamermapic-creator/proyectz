@@ -611,26 +611,17 @@ func _paso_recoger() -> void:
 
 ## ---------------------------------------------------------------- entrada
 func _unhandled_input(e: InputEvent) -> void:
+	var botones := {JOY_BUTTON_X: KEY_R, JOY_BUTTON_Y: KEY_F}
+	if J.moto == null:
+		botones[JOY_BUTTON_DPAD_DOWN] = KEY_X
+		botones[JOY_BUTTON_RIGHT_STICK] = KEY_G
+	e = Mando.tecla_equivalente(e, botones)
 	if interfaz.abierto() or not cambio_mochila.is_empty():
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
-		if e.pressed:
-			var w := cfg()
-			if w.is_empty():
-				punetazo()
-				return
-			if w.Kind == "Gun":
-				J.firing = true
-				shoot()
-			else:
-				if J.stance == 2:
-					J.notify("No puedes golpear tumbado")
-				else:
-					melee()
-		else:
-			J.firing = false
+		accion_primaria(e.pressed)
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_R: reload()
@@ -648,6 +639,24 @@ func _unhandled_input(e: InputEvent) -> void:
 					return
 				balas_infinitas = not balas_infinitas
 				J.notify("Balas infinitas: " + ("SÍ" if balas_infinitas else "NO"))
+
+
+func accion_primaria(presionada: bool) -> void:
+	if not presionada:
+		J.firing = false
+		return
+	if J.health <= 0.0 or J.ragdoll != null or interfaz.abierto() or not cambio_mochila.is_empty():
+		return
+	var w := cfg()
+	if w.is_empty():
+		punetazo()
+	elif w.Kind == "Gun":
+		J.firing = true
+		shoot()
+	elif J.stance == 2:
+		J.notify("No puedes golpear tumbado")
+	else:
+		melee()
 
 
 ## ---------------------------------------------------------------- recarga
@@ -898,7 +907,7 @@ func end_rest() -> void:
 		return
 	rest = null
 	# se sigue apuntando solo si se mantiene el clic derecho
-	J.aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	J.aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or J._mando_apuntando
 
 
 func set_rest(on: bool) -> void:
@@ -1397,7 +1406,7 @@ func _blanco_caido() -> bool:
 
 func patada() -> void:
 	# Comprobar también la entrada actual: G puede llegar antes de actualizar L.sprinting.
-	if J.L.sprinting or (Input.is_physical_key_pressed(KEY_SHIFT) and J._leer_movimiento().length() > 0.1 and not J.aiming and not J.firing and not J.exhausted):
+	if J.L.sprinting or ((Input.is_physical_key_pressed(KEY_SHIFT) or J._correr_mando) and J._leer_movimiento().length() > 0.1 and not J.aiming and not J.firing and not J.exhausted):
 		return
 	if not cc_puede(true):
 		return

@@ -58,7 +58,7 @@ func _cerrar() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if visible and e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
+	if visible and e.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_cerrar()
 

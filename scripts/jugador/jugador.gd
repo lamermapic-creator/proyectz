@@ -141,6 +141,7 @@ func ahora() -> float:
 
 
 func _ready() -> void:
+	Mando.configurar_interfaz()
 	add_to_group("jugador") # así lo encuentran los zombis (y sus ruidos llevan esta marca)
 	# el superviviente hecho en Blender (el Rig de la escena se construye con el muñeco clásico; se rehace aquí, antes
 	# de que el animador lea sus piezas)
@@ -390,6 +391,17 @@ func _input(e: InputEvent) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton and e.button_index == JOY_BUTTON_LEFT_STICK and e.pressed and moto == null \
+			and not arsenal.interfaz.abierto() and not aiming:
+		_correr_mando = not _correr_mando
+		get_viewport().set_input_as_handled()
+		return
+	var botones := {JOY_BUTTON_A: KEY_SPACE, JOY_BUTTON_B: KEY_C, JOY_BUTTON_Y: KEY_F,
+		JOY_BUTTON_DPAD_UP: KEY_Z, JOY_BUTTON_RIGHT_STICK: KEY_G, JOY_BUTTON_RIGHT_SHOULDER: KEY_V}
+	if moto != null:
+		botones[JOY_BUTTON_RIGHT_STICK] = KEY_L
+		botones.erase(JOY_BUTTON_RIGHT_SHOULDER)
+	e = Mando.tecla_equivalente(e, botones)
 	if arsenal.interfaz.abierto() or not arsenal.cambio_mochila.is_empty():
 		return
 	if e is InputEventMouseButton:
@@ -471,6 +483,27 @@ func _unhandled_input(e: InputEvent) -> void:
 				arsenal.cc_espacio(false)
 
 var _mouse_delta := Vector2.ZERO
+var _mando_apuntando := false
+var _mando_atacando := false
+var _correr_mando := false
+
+
+func _gatillos_mando() -> void:
+	var habilitado: bool = health > 0.0 and ragdoll == null and not free_mouse and not arsenal.interfaz.abierto() and arsenal.cambio_mochila.is_empty()
+	var apunta := (Mando.gatillo(JOY_AXIS_TRIGGER_LEFT) > (0.12 if _mando_apuntando else 0.24) if moto == null else Mando.pulsado(JOY_BUTTON_LEFT_STICK))
+	var ataca := (Mando.gatillo(JOY_AXIS_TRIGGER_RIGHT) > (0.12 if _mando_atacando else 0.24) if moto == null else Mando.pulsado(JOY_BUTTON_RIGHT_SHOULDER))
+	if not habilitado or apunta:
+		_correr_mando = false
+	if apunta != _mando_apuntando:
+		_mando_apuntando = apunta
+		if habilitado:
+			_apuntar_pedido = apunta or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+			aiming = _apuntar_pedido and ahora() >= _carrera_hasta
+	if ataca != _mando_atacando:
+		_mando_atacando = ataca
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and (habilitado or not ataca):
+			arsenal.accion_primaria(ataca)
+
 
 
 func _leer_movimiento() -> Vector3:
@@ -483,7 +516,8 @@ func _leer_movimiento() -> Vector3:
 	if Input.is_physical_key_pressed(KEY_D): r += 1
 	if Input.is_physical_key_pressed(KEY_A): r -= 1
 	if f == 0 and r == 0:
-		return Vector3.ZERO
+		var eje := Mando.palanca(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
+		return Vector3(cos(yaw), 0, -sin(yaw)) * eje.x - Vector3(-sin(yaw), 0, -cos(yaw)) * eje.y
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
 	var der := Vector3(cos(yaw), 0, -sin(yaw))
 	return (fwd * f + der * r).normalized()
@@ -801,11 +835,12 @@ func jump_or_vault() -> void:
 		return
 	if not en_suelo or ahora() - jump_prep_t < 0.3:
 		return
-	var izquierda := Input.is_physical_key_pressed(KEY_A)
-	var derecha := Input.is_physical_key_pressed(KEY_D)
+	var eje_mando := Mando.palanca(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
+	var izquierda := Input.is_physical_key_pressed(KEY_A) or eje_mando.x < -0.35
+	var derecha := Input.is_physical_key_pressed(KEY_D) or eje_mando.x > 0.35
 	var lateral := int(derecha) - int(izquierda)
-	var adelante := Input.is_physical_key_pressed(KEY_W)
-	var atras := Input.is_physical_key_pressed(KEY_S)
+	var adelante := Input.is_physical_key_pressed(KEY_W) or eje_mando.y < -0.35
+	var atras := Input.is_physical_key_pressed(KEY_S) or eje_mando.y > 0.35
 	var armado := arsenal.armado()
 	var eje := Vector2(lateral, int(adelante) - int(atras))
 	if armado and adelante and atras:
@@ -1123,7 +1158,9 @@ func step_colgado(dt: float) -> void:
 	if cg.giro == null and free_mouse == false:
 		if Input.is_physical_key_pressed(KEY_D): lat += 1.0
 		if Input.is_physical_key_pressed(KEY_A): lat -= 1.0
-		var quiere_subir := Input.is_physical_key_pressed(KEY_W)
+		var palanca := Mando.palanca(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
+		lat = clampf(lat + palanca.x, -1.0, 1.0)
+		var quiere_subir := Input.is_physical_key_pressed(KEY_W) or palanca.y < -0.6
 		if quiere_subir and not cg.get("intento_subida", false):
 			cg.intento_subida = true
 			trepar_cornisa()
@@ -1131,7 +1168,7 @@ func step_colgado(dt: float) -> void:
 				return
 		elif not quiere_subir:
 			cg.intento_subida = false
-		if Input.is_physical_key_pressed(KEY_S):
+		if Input.is_physical_key_pressed(KEY_S) or palanca.y > 0.6:
 			soltar_cornisa()
 			return
 	var manos = null
@@ -1158,7 +1195,7 @@ func step_colgado(dt: float) -> void:
 		var r := (-n).cross(Vector3.UP).normalized()
 		var a := r * lat
 		# con Shift se desplaza más rápido (y gasta más estamina)
-		cg.rapido = Input.is_physical_key_pressed(KEY_SHIFT) and stamina > 0.0
+		cg.rapido = (Input.is_physical_key_pressed(KEY_SHIFT) or _correr_mando) and stamina > 0.0
 		var paso := COLGAR_VEL * (COLGAR_RAPIDO if cg.rapido else 1.0) * dt
 		# ¿esquina interior? (otra pared justo delante, en la dirección del movimiento)
 		var wi := raycast(edge + n * 0.6 + Vector3(0, -0.4, 0), a * 1.0)
@@ -1226,6 +1263,7 @@ func step_colgado(dt: float) -> void:
 
 ## ---------------------------------------------------------------- bucle principal
 func _physics_process(dt: float) -> void:
+	_gatillos_mando()
 	reloj += dt
 	if ragdoll != null:
 		arsenal.cancelar_mochila()
@@ -1459,7 +1497,7 @@ func update_character(dt: float) -> void:
 		step_colgado(dt)
 
 	# Una pulsación nueva de Shift levanta; mantenerlo al tirarse no cancela la caída.
-	var shift_postura := Input.is_physical_key_pressed(KEY_SHIFT)
+	var shift_postura := (Input.is_physical_key_pressed(KEY_SHIFT) or _correr_mando)
 	if shift_postura and not _shift_postura_previo and stance == 2:
 		_pedir_levantarse_carrera = true
 	_shift_postura_previo = shift_postura
@@ -1476,7 +1514,7 @@ func update_character(dt: float) -> void:
 	var moving := move_direction.length() > 0.1
 	if _apuntar_pedido:
 		aiming = ahora() >= _carrera_hasta and (arsenal.cfg().get("Kind", "") == "Gun" or Rbx.flat(vel_real).length() <= C.PLAYER.WalkSpeed * 1.1)
-	var want_sprint: bool = Input.is_physical_key_pressed(KEY_SHIFT) and moving and not aiming and not _apuntar_pedido and ahora() >= _frenar_combate_hasta and (not firing or arsenal.cfg().get("Slot", "") == "Corta")
+	var want_sprint: bool = (Input.is_physical_key_pressed(KEY_SHIFT) or _correr_mando) and moving and not aiming and not _apuntar_pedido and ahora() >= _frenar_combate_hasta and (not firing or arsenal.cfg().get("Slot", "") == "Corta")
 	if arsenal.cc.accion != null and arsenal.cc.accion.tipo in ["patada", "pisoton"]:
 		want_sprint = false
 	# tumbado: Shift = reptar rápido (solo boca abajo y ya tumbado); agachado se corre agachado
@@ -1580,8 +1618,8 @@ func update_character(dt: float) -> void:
 	# una pared en ese lado limita cuánto te puedes asomar
 	var lean_in := 0.0
 	if stance != 2 and not sprinting and not L.knocked and not free_mouse:
-		if Input.is_physical_key_pressed(KEY_Q): lean_in -= 1
-		if Input.is_physical_key_pressed(KEY_E): lean_in += 1
+		if Input.is_physical_key_pressed(KEY_Q) or Mando.pulsado(JOY_BUTTON_DPAD_LEFT): lean_in -= 1
+		if Input.is_physical_key_pressed(KEY_E) or Mando.pulsado(JOY_BUTTON_DPAD_RIGHT): lean_in += 1
 	if lean_in != 0:
 		var chest := global_position + Vector3(0, 1.2, 0)
 		var dir_r := Rbx.right(Rbx.ang(0, yaw, 0)) * lean_in
@@ -1982,6 +2020,14 @@ const REST_CAM_FOV := 50.0          # zoom (con el campo de visión de las opcio
 func update_camera(dt: float) -> void:
 	var now_t := ahora()
 	var alive := health > 0
+	if alive and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not arsenal.interfaz.abierto():
+		var giro := Mando.palanca(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
+		if Opciones.invertir_y:
+			giro.y = -giro.y
+		var rapidez := (1.65 if aiming else 3.55) * Opciones.sensibilidad
+		if mira_tele:
+			rapidez *= cam_fov / 62.0
+		_mouse_delta += giro * Vector2(1.0, 0.78) * rapidez * dt
 	if _mouse_delta.length() > 0.0005:
 		_moto_raton_t = now_t
 	if alive and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -2341,7 +2387,11 @@ func _paso_moto(dt: float) -> void:
 		var giro := 0.0
 		if Input.is_physical_key_pressed(KEY_D): giro += 1.0
 		if Input.is_physical_key_pressed(KEY_A): giro -= 1.0
-		mandos = {"gas": g, "freno": f, "giro": giro, "freno_mano": Input.is_physical_key_pressed(KEY_SPACE)}
+		g = maxf(g, Mando.gatillo(JOY_AXIS_TRIGGER_RIGHT))
+		f = maxf(f, Mando.gatillo(JOY_AXIS_TRIGGER_LEFT))
+		if is_zero_approx(giro):
+			giro = Mando.palanca(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y).x
+		mandos = {"gas": g, "freno": f, "giro": giro, "freno_mano": Input.is_physical_key_pressed(KEY_SPACE) or Mando.pulsado(JOY_BUTTON_A)}
 	m.paso(dt, mandos)
 	if moto == null:
 		return # se ha caído en este paso (expulsar_moto ya lo ha colocado)
@@ -2429,8 +2479,8 @@ func _estado_moto(k_subir: float) -> Dictionary:
 ## para la moto en el aire (Moto._cabeceo_aire): Shift = cuerpo atrás (morro arriba), Ctrl = adelante
 func _mando_inclinar() -> float:
 	var v := 0.0
-	if Input.is_physical_key_pressed(KEY_SHIFT): v += 1.0
-	if Input.is_physical_key_pressed(KEY_CTRL): v -= 1.0
+	if Input.is_physical_key_pressed(KEY_SHIFT) or Mando.pulsado(JOY_BUTTON_DPAD_UP): v += 1.0
+	if Input.is_physical_key_pressed(KEY_CTRL) or Mando.pulsado(JOY_BUTTON_DPAD_DOWN): v -= 1.0
 	return v
 
 

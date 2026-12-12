@@ -43,6 +43,7 @@ var _tween_fundido: Tween
 var _cerrando := false
 
 func _ready() -> void:
+	Mando.configurar_interfaz()
 	Opciones.cargar()
 	get_window().title = "Proyecto Z · %s" % str(ProjectSettings.get_setting("application/config/version", "?"))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -287,6 +288,10 @@ func _panel_controles() -> PanelContainer:
 		accion.text = fila[1]
 		grid.add_child(accion)
 	col.add_child(grid)
+	var mando := Label.new()
+	mando.text = "Xbox / PlayStation · Palancas: movimiento y cámara · L3: correr\nA / ✕: saltar · B / ○: postura · X / □: recargar · Y / △: interactuar\nLT / L2: apuntar · RT / R2: atacar · LB / L1: rueda · Menu / Options: pausa"
+	mando.add_theme_font_size_override("font_size", 15)
+	col.add_child(mando)
 	var pie := HBoxContainer.new()
 	pie.alignment = BoxContainer.ALIGNMENT_END
 	var volver := EstiloUI.boton("Volver", _volver)

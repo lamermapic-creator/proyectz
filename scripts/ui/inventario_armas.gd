@@ -41,7 +41,21 @@ func _ready() -> void:
 	_centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
+var _sector_mando := -1
+var _disco_mando: Control
+
+
 func _input(evento: InputEvent) -> void:
+	if evento is InputEventJoypadButton and evento.pressed:
+		if abierto() and evento.button_index in [JOY_BUTTON_B, JOY_BUTTON_START]:
+			_cerrar()
+			get_viewport().set_input_as_handled()
+			return
+		if abierto() and _rueda and evento.button_index == JOY_BUTTON_A and _sector_mando >= 0:
+			_elegir(_indices_rueda[_sector_mando])
+			get_viewport().set_input_as_handled()
+			return
+	evento = Mando.tecla_equivalente(evento, {JOY_BUTTON_LEFT_SHOULDER: KEY_TAB, JOY_BUTTON_BACK: KEY_I})
 	if not evento is InputEventKey or not evento.pressed or evento.echo:
 		return
 	var tecla: int = evento.physical_keycode
@@ -64,6 +78,12 @@ func abierto() -> bool:
 
 
 func _process(_dt: float) -> void:
+	if abierto() and _rueda and is_instance_valid(_disco_mando):
+		var eje := Mando.palanca(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
+		var sector := _sector(eje.normalized() * (RADIO_INTERIOR + RADIO_EXTERIOR) * 0.5) if eje.length() > 0.28 else -1
+		if sector != _sector_mando:
+			_sector_mando = sector
+			_disco_mando.queue_redraw()
 	if abierto() and (arsenal.J.health <= 0 or get_tree().paused):
 		_cerrar()
 
@@ -74,6 +94,7 @@ func _exit_tree() -> void:
 
 
 func _mostrar(rueda: bool) -> void:
+	_sector_mando = -1
 	if not _raiz.visible:
 		_raton_anterior = Input.mouse_mode
 		arsenal.J.firing = false
@@ -122,6 +143,8 @@ func _mostrar(rueda: bool) -> void:
 	var cerrar := EstiloUI.boton("Cerrar · Esc", _cerrar)
 	cerrar.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pila.add_child(cerrar)
+	if Mando.dispositivo() >= 0:
+		cerrar.grab_focus()
 
 
 func _animar_filtro(visible_filtro: bool) -> void:
@@ -146,12 +169,13 @@ func _crear_rueda(pila: VBoxContainer) -> void:
 		if arsenal.mochila_puesta or Armas.SLOTS[i].Id in ["Corta", "Corta2", "Larga"]:
 			_indices_rueda.append(i)
 	var disco := Control.new()
+	_disco_mando = disco
 	disco.custom_minimum_size = Vector2.ONE * (RADIO_EXTERIOR * 2.0 + 8.0)
 	disco.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pila.add_child(disco)
 	var centro := disco.custom_minimum_size / 2.0
 	disco.draw.connect(func():
-		var resaltado := _sector(disco.get_local_mouse_position() - centro)
+		var resaltado := _sector_mando if _sector_mando >= 0 else _sector(disco.get_local_mouse_position() - centro)
 		for i in _indices_rueda.size():
 			var nombre := arsenal.arma_en_hueco(Armas.SLOTS[_indices_rueda[i]].Id)
 			var color := Color("24343d") if not nombre.is_empty() else Color("182027")

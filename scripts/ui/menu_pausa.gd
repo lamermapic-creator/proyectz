@@ -85,7 +85,8 @@ func _al_menu() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
+	var inicio: bool = e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START
+	if inicio or (e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE) or (_raiz.visible and e.is_action_pressed("ui_cancel")):
 		if _opciones.visible:
 			return # lo cierra el propio panel
 		get_viewport().set_input_as_handled()

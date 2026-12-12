@@ -1,3 +1,8 @@
+## Soporte para mando Xbox y PlayStation
+
+- Se añaden movimiento y dirección analógicos, cámara con zona muerta y sensibilidad reducida al apuntar, gatillos analógicos y controles para combate, parkour y moto.
+- Los menús, el inventario y la rueda de armas se pueden manejar desde el mando. El panel de controles muestra la asignación básica.
+
 ## 2026-12-01 — Nuevo ciclo lateral con arma
 
 - Se rehacen en Blender las curvas del pie guía, el paso de recogida y el paso cruzado. Cada vuelo parte del apoyo anterior, y las correcciones de anchura y dirección se incorporan gradualmente para evitar saltos al cambiar de pie.

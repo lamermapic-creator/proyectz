@@ -21,6 +21,23 @@ X apoyar el arma · F recoger · V cambiar de hombro · Colgado: A/D moverse, Es
 Solo en el editor: F1 menú de trucos, F4 estamina infinita, F5 balas infinitas, F6 ver el ruido y el estado de los zombis,
 F7 zombis sordos, F8 zombis ciegos.
 
+### Mando Xbox / PlayStation
+
+| Acción | Xbox | PlayStation |
+|---|---|---|
+| Movimiento / cámara | Palancas izquierda / derecha | Palancas izquierda / derecha |
+| Alternar carrera | Clic en palanca izquierda | L3 |
+| Saltar, trepar o bloquear en guardia | A | Cruz |
+| Agacharse o soltar cornisa | B | Círculo |
+| Recargar / interactuar | X / Y | Cuadrado / Triángulo |
+| Apuntar o guardia / disparar o golpear | LT / RT | L2 / R2 |
+| Rueda de armas / inventario | LB / Vista | L1 / Crear o Compartir |
+| Hombro de cámara / patada | RB / clic en palanca derecha | R1 / R3 |
+| Tumbarse / apoyar arma / asomarse | Cruceta arriba / abajo / lados | Cruceta arriba / abajo / lados |
+| Pausa | Menú | Options |
+
+En la rueda, apunta a una ranura con la palanca izquierda y confirma con A o Cruz. En la moto, RT/R2 acelera, LT/L2 frena o retrocede, A/Cruz activa el freno de mano y Y/Triángulo baja. Pulsa L3 para apuntar, R1/RB para atacar, R3 para las luces y usa la cruceta arriba o abajo para inclinarte en el aire.
+
 ## Pruebas automáticas
 `tests/ejecutar_pruebas.sh <ruta a Godot 4.7.2>` importa el proyecto, compila todos los scripts, pasa las
 29 pruebas de ruido, vista y zombis, las de moto, combate, ragdoll, balística y manejo (105 comprobaciones en total) y arranca
