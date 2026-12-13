@@ -17,6 +17,14 @@ const CONSEJOS := [
 	"Tumbado (Z) apenas te oyen; con Shift reptas más rápido.",
 ]
 
+# Mantener el script raíz durante la carga evita inicializar clases de
+# GDScript en el hilo de recursos y dejarlas pendientes al cerrar.
+const CODIGO := {
+	"res://escenas/pruebas_movimiento.tscn": "res://scripts/nivel/nivel_pruebas.gd",
+	"res://escenas/barrio_canal.tscn": "res://scripts/nivel/barrio_canal.gd",
+	"res://escenas/menu_principal.tscn": "res://scripts/ui/menu_principal.gd",
+}
+var _codigo: Resource
 var ruta := ""
 var _fase := 0          # 0 cargando archivo, 1 cambiando de escena, 2 esperando al nivel, 3 saliendo
 var _progreso := 0.0
@@ -83,6 +91,8 @@ func _ready() -> void:
 	_barra.color = EstiloUI.ACENTO
 	_barra.size = Vector2(0, 6)
 	_barra_fondo.add_child(_barra)
+	if CODIGO.has(ruta):
+		_codigo = load(CODIGO[ruta])
 	if ResourceLoader.load_threaded_request(ruta) != OK:
 		# si no se puede cargar en segundo plano, se carga de golpe
 		_fase = 1

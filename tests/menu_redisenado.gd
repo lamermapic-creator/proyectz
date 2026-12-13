@@ -132,6 +132,9 @@ func probar() -> void:
 	comprobar(current_scene != null and current_scene.scene_file_path == ("res://escenas/barrio_canal.tscn" if "--barrio" in OS.get_cmdline_user_args() else "res://escenas/pruebas_movimiento.tscn"), "Jugar llega al destino elegido")
 	var cargas := root.get_children().filter(func(n): return n is PantallaCarga)
 	comprobar(cargas.size() <= 1, "Enter repetido no duplica la carga")
+	# Verificar que el nivel queda jugable tras el fundido completo.
+	await esperar(120)
+	comprobar(not root.get_children().any(func(n): return n is PantallaCarga), "La carga libera la pantalla")
 	if tenia_config:
 		var archivo := FileAccess.open(Opciones.RUTA, FileAccess.WRITE)
 		archivo.store_buffer(config)

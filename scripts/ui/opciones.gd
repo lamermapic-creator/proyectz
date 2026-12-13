@@ -25,7 +25,7 @@ static func cargar() -> void:
 	invertir_y = cf.get_value("control", "invertir_y", invertir_y)
 	fov = cf.get_value("video", "fov", fov)
 	volumen = cf.get_value("audio", "volumen", volumen)
-	calidad = cf.get_value("video", "calidad", calidad)
+	calidad = clampi(int(cf.get_value("video", "calidad", calidad)), 0, CALIDADES.size() - 1)
 	pantalla_completa = cf.get_value("video", "pantalla_completa", pantalla_completa)
 	vsync = cf.get_value("video", "vsync", vsync)
 
@@ -68,10 +68,10 @@ static func aplicar_calidad(arbol: SceneTree) -> void:
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 			vp.scaling_3d_scale = 1.0
 		_:
-			vp.msaa_3d = Viewport.MSAA_4X
+			vp.msaa_3d = Viewport.MSAA_2X
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 			vp.scaling_3d_scale = 1.0
-	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][calidad], true)
+	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][calidad], true)
 	var escena := arbol.current_scene
 	if escena == null:
 		return
@@ -83,5 +83,8 @@ static func aplicar_calidad(arbol: SceneTree) -> void:
 	for n in escena.find_children("*", "DirectionalLight3D", true, false):
 		var l := n as DirectionalLight3D
 		l.shadow_enabled = true
-		l.directional_shadow_max_distance = [80.0, 150.0, 250.0][calidad]
-		l.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if calidad == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		l.directional_shadow_max_distance = [55.0, 85.0, 115.0][calidad]
+		l.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if calidad == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	for n in escena.find_children("*", "OmniLight3D", true, false):
+		if n.name == &"LuzInterior":
+			n.shadow_enabled = calidad > 0

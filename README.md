@@ -3,7 +3,7 @@
 Versión actual de Proyecto Z: **V0.7.2**.
 
 Juego de zombis en tercera persona, realista y de sigilo, hecho en **Godot 4.7.2** (empezó en Roblox).
-Estado: prototipo de movimiento, combate y zombis que te oyen y te ven (nivel de pruebas; aún sin mapa).
+Desde **Jugar** puedes entrar en la Zona de pruebas o en el **Barrio del Canal**. En el barrio, entra en las cuatro casas en cualquier orden y llega a la salida norte. El indicador señala la casa pendiente más cercana. Registrar una casa hace ruido y puede atraer a los zombis.
 Todo lo que haces suena y se ve: agachado y quieto cuesta descubrirte; corriendo o disparando, te descubren enseguida.
 Ver `docs/RUIDO_Y_ZOMBIS.md`.
 
@@ -40,7 +40,7 @@ En la rueda, apunta a una ranura con la palanca izquierda y confirma con A o Cru
 
 ## Pruebas automáticas
 `tests/ejecutar_pruebas.sh <ruta a Godot 4.7.2>` importa el proyecto, compila todos los scripts, pasa las
-29 pruebas de ruido, vista y zombis, las de moto, combate, ragdoll, balística y manejo (105 comprobaciones en total) y arranca
+29 pruebas de ruido, vista y zombis, las de moto, combate, ragdoll, balística y manejo (110 comprobaciones en total) y arranca
 el menú y el nivel buscando errores (~6-7 minutos, sin ventana). En Windows se ejecuta con Git Bash. Detalle
 en `docs/RUIDO_Y_ZOMBIS.md`, sección "Pruebas".
 

@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- 2026-12-13 · El Barrio del Canal se inicializa en scripts/nivel/barrio_canal.gd. No consultar el punto de navegación más cercano en _ready antes de sincronizar el mapa. Las casas se registran al entrar y la patrulla se reinicia con la escena.
+
 - 2026-12-13 · Las poses lejanas se escalonan sin reducir la frecuencia de física. Para regenerar las voces y mezclas, ver docs/SONIDOS.md. El director alterna los flancos y la predicción usa solo el movimiento observado.
 
 - 2026-12-13 · En A/D la altura la corrige la IK de apoyo. No sumar otra bajada al cruzar. Probar tests/marcha_armada.gd a 30, 60 y 120 Hz. La prueba de levantar entre bloques da un paso si el asiento queda fuera de alcance.
@@ -378,7 +380,7 @@ Responder SIEMPRE en español. Presupuesto 0 $: solo recursos gratuitos.
 5. No borrar ni reescribir código del otro sin hablarlo. Si algo suyo falla, anotarlo en "Problemas conocidos".
 6. Todo el juego usa **studs** (1 stud ≈ 0.31 m) y gravedad 35, como el original de Roblox.
 7. Probar antes de subir: abrir el juego desde el editor (F5) y comprobar que no hay errores en la Salida.
-   Además, si se puede ejecutar Godot por consola: `tests/ejecutar_pruebas.sh <ruta a Godot>` (105 comprobaciones
+   Además, si se puede ejecutar Godot por consola: `tests/ejecutar_pruebas.sh <ruta a Godot>` (110 comprobaciones
    automáticas, ~6-7 min; en Windows con Git Bash). Si añades algo importante, añade su prueba.
 
 8. Lee también **`AUDITORIA.md`** (2026-10-23): revisión técnica con fallos comprobados, deuda técnica,

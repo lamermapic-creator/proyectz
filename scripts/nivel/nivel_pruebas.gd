@@ -28,6 +28,9 @@ func _ready() -> void:
 		_crear_zombis()
 	if not Engine.is_editor_hint() and not has_meta("sin_motos"):
 		_crear_motos()
+	if not Engine.is_editor_hint():
+		# El jugador aplica opciones antes de que exista el sol del nivel.
+		Opciones.aplicar_calidad(get_tree())
 
 
 ## motos (v0.4, scripts/vehiculos/moto.gd): una junto al inicio (mirando a -X, hacia campo abierto) y dos

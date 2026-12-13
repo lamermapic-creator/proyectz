@@ -1,3 +1,9 @@
+## 2026-12-13 — Patrulla del Canal y rendimiento gráfico
+
+- El Barrio del Canal incorpora navegación, doce zombis y una moto. La patrulla propone entrar en las cuatro casas en cualquier orden y llegar a la salida norte. Cada registro produce ruido. Se puede continuar explorando después de completar el recorrido.
+- Se agrupan cristales, montantes y marcas viales. Las luces interiores se atenúan a distancia. Se ajustan el atlas de sombras, las cascadas y el antialiasing según la calidad. Forward+ calcula las nubes a media resolución y OpenGL conserva su pasada compatible.
+- La carga desde el menú prepara el script principal antes de solicitar la escena en segundo plano. Se verifica que el fundido termine en ambos destinos. La batería general incluye la patrulla.
+
 ## 2026-12-13 — Persecución y 88 sonidos
 
 - Los zombis con contacto visual anticipan la trayectoria y se reparten entre el centro y los flancos cuando hay espacio. Al perder al jugador siguen su último rastro. Se distribuyen los chequeos de visión y se reduce la frecuencia de las poses lejanas.

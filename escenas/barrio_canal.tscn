@@ -1,5 +1,6 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://scripts/nivel/barrio_canal.gd" id="Barrio"]
 [ext_resource type="Shader" path="res://scripts/nivel/superficie_barrio.gdshader" id="Superficie"]
 
 [ext_resource type="PackedScene" path="res://escenas/jugador.tscn" id="Jugador"]
@@ -328,6 +329,7 @@ adjustment_brightness = 0.96
 adjustment_contrast = 1.04
 
 [node name="BarrioCanal" type="Node3D"]
+script = ExtResource("Barrio")
 
 
 [node name="Calzada" type="MeshInstance3D" parent="."]

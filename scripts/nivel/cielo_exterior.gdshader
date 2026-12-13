@@ -1,4 +1,7 @@
 shader_type sky;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+render_mode use_half_res_pass;
+#endif
 
 uniform vec4 cenit : source_color = vec4(0.23, 0.39, 0.59, 1.0);
 uniform vec4 horizonte : source_color = vec4(0.72, 0.71, 0.66, 1.0);
@@ -30,11 +33,20 @@ void sky() {
 	float hacia_sol = max(dot(EYEDIR, sol), 0.0);
 	float contraluz = pow(hacia_sol, 12.0);
 	color += vec3(0.24, 0.15, 0.065) * contraluz;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// OpenGL no implementa las pasadas de cielo a resolución reducida.
 	if (LIGHT0_ENABLED && !AT_CUBEMAP_PASS) {
 		color += LIGHT0_COLOR * 0.82 * smoothstep(0.9988, 0.9997, hacia_sol);
 	}
-
-	// Integra dispersion y extinción a través de una capa con espesor.
+#else
+	if (!AT_HALF_RES_PASS && !AT_CUBEMAP_PASS) {
+		// Nubes suaves a media resolución y disco solar a resolución nativa.
+		COLOR = HALF_RES_COLOR.rgb;
+		if (LIGHT0_ENABLED) {
+			COLOR += LIGHT0_COLOR * 0.82 * smoothstep(0.9988, 0.9997, hacia_sol) * HALF_RES_COLOR.a;
+		}
+	} else
+#endif
 	if (altura > 0.09) {
 		vec3 inicio = EYEDIR * (BASE_NUBE / altura);
 		float profundidad = min((TECHO_NUBE - BASE_NUBE) / altura, 6.4);
@@ -64,7 +76,9 @@ void sky() {
 			}
 		}
 		COLOR = mix(color, color * transmitancia + luz, visibilidad);
+		ALPHA = mix(1.0, transmitancia, visibilidad);
 	} else {
 		COLOR = color;
+		ALPHA = 1.0;
 	}
 }
