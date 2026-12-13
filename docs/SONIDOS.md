@@ -73,3 +73,9 @@ El script `herramientas/generar_audio_acciones.py` exporta dos variantes de cada
 `herramientas/generar_audio_superficies.py` mezcla grabaciones CC0 ya incluidas con resonancias y ruido granular. Exporta 100 pisadas y 80 impactos de bala para hormigón, asfalto, ladrillo, baldosa, madera, tierra, metal, plástico, vidrio y goma.
 
 La propiedad `metadata/superficie_audio` se puede añadir a un cuerpo o a una forma de colisión. La forma tiene prioridad. Los materiales del escenario también se reconocen por su acabado de shader, transparencia o brillo metálico. El tono y el volumen acompañan la fuerza e incidencia, y cada familia agota sus clips en orden aleatorio antes de iniciar otra ronda. La escopeta reproduce hasta tres impactos audibles por disparo.
+
+## Voces y acciones del Canal
+
+- `python3 herramientas/generar_voces.py` produce 48 voces originales en mono a 24 kHz. Requiere NumPy, SciPy y FFmpeg. Cada estado tiene ocho clips con distintas envolventes, registros y resonancias. Se distinguen reposo, alerta, búsqueda, ataque, dolor y caída.
+- `python3 herramientas/variantes_movimiento.py` usa FFmpeg y las grabaciones CC0 del proyecto para crear 40 mezclas adicionales. Conserva las dos variantes iniciales de cada acción. Ropa, salto, cuerpo a tierra, agarres, mochila, recogida, montaje y levantamiento de moto cuentan con seis variantes por familia.
+- Los OGG y sus archivos de importación se incluyen en el repositorio. Los generadores solo se necesitan para editar los sonidos. La prueba `tests/audio_superficies.gd` comprueba la carga, duración y rotación de cada banco.

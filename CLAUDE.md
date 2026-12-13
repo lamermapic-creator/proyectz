@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- 2026-12-13 · Las poses lejanas se escalonan sin reducir la frecuencia de física. Para regenerar las voces y mezclas, ver docs/SONIDOS.md. El director alterna los flancos y la predicción usa solo el movimiento observado.
+
 - 2026-12-13 · En A/D la altura la corrige la IK de apoyo. No sumar otra bajada al cruzar. Probar tests/marcha_armada.gd a 30, 60 y 120 Hz. La prueba de levantar entre bloques da un paso si el asiento queda fuera de alcance.
 
 - Al anunciar una versión nueva del prototipo, añadir su resumen para jugadores a `NOVEDADES` en `scripts/ui/menu_principal.gd`. El botón cuadrado junto a la versión muestra la entrada correspondiente a `application/config/version`.

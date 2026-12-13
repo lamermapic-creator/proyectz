@@ -225,7 +225,7 @@ herido de lejos sin haberte oído ni visto ──► INVESTIGAR hacia donde vino
   como pared (`_no_tapan`); una moto aparcada sí.
 - **Gruñidos:** al empezar a perseguir (con `GrunidoCada` de espera) emite un ruido `GRUNIDO`; los demás
   zombis lo oyen como un ruido **que no es del jugador**, así que van a mirar sin "saber" dónde está él.
-  Deambulando gime de vez en cuando (solo ambiente: no emite ruido). Voces sintetizadas (no hay audios aún).
+  Deambulando gime de vez en cuando (solo ambiente: no emite ruido). Las voces se eligen de los seis bancos descritos en [Sonidos](SONIDOS.md).
 - **Daño:** cumple el [contrato de objetivo](#8-contrato-de-objetivo). Recibir un golpe le pone en alerta
   máxima, pero el golpe solo le dice **de qué lado vino** (`_notar_golpe`, desde el 2026-11-10; el impulso
   lleva la dirección de la bala o del arma):
@@ -484,9 +484,8 @@ Limitaciones:
   no la tiene. Una moto sin piloto que se salga del mapa no está cubierta (es de KangooG).
 - **Herido de lejos, adivina la distancia:** avanza siempre `HeridaRastro` studs por golpe, esté el tirador a
   50 o a 500.
-- **Superficie:** todas las pisadas suenan igual (falta hierba/asfalto/metal: bastaría un multiplicador en
-  `radio_paso` según el material del suelo).
-- **Voces y sonidos sintetizados:** placeholders hasta tener audios reales (Freesound, CC0).
+- Las pisadas cambian de sonido según la superficie. El radio de detección aún depende de la fuerza del paso y la oclusión.
+- Las voces son síntesis original. Solo el gruñido de alerta avisa al grupo.
 - **Avisos al cerrar:** si al cerrar el juego está sonando un sonido, Godot avisa de recursos "leaked". Pasa
   también con el código original (comprobado con un disparo): es del motor y no afecta al juego.
 - **Jolt:** una vez, con la CPU del contenedor saturada, salió un aviso interno de Jolt (`CreateJob`). No se
@@ -555,3 +554,13 @@ conserva postura y velocidad: caída por gravedad e impulso en el punto real, si
 de agonía prefijada. La revisión posterior añade caídas aleatorias y contracciones articulares
 breves y decrecientes: véase `FISICA_Y_MANEJO.md`. No cambia la selección de objetivos de la IA ni cuándo causa daño.
 Implementación, pruebas, límites y capturas: [Física y manejo](FISICA_Y_MANEJO.md).
+
+## Persecución y patrulla del Canal
+
+El director asigna a cada zombi un rumbo central o lateral por turnos. Tras confirmar al jugador, el zombi proyecta el movimiento observado hasta 0,48 s y busca un punto navegable a un lado de su trayectoria. Si una pared corta esa vía o cambia la planta, persigue la posición observada. La separación se reduce al acercarse y desaparece a 4 studs. La pista original conserva el lugar y la hora de la percepción. Al perder al jugador se aplica la búsqueda por última posición y velocidad conocidas.
+
+El Canal tiene doce puntos de aparición, sin reaparición durante la patrulla. Al entrar en cada casa por primera vez se emite un impacto de radio 38. El objetivo final está al norte. Al morir se reinicia la escena y el progreso de la patrulla.
+
+Los intervalos de visión tienen fases distintas. A partir de 32 y 80 studs la pose se actualiza a unos 30 y 15 Hz, respectivamente. La física y los ataques siguen a su frecuencia habitual. La expresión facial se omite a más de 48 studs. F6 permite inspeccionar las poses a frecuencia completa.
+
+Ejecuta `godot --headless --fixed-fps 60 -s tests/coste_horda.gd` para medir 480 cuadros de simulación tras 120 de calentamiento con 45 zombis. Compara los percentiles en el mismo equipo y con carga equivalente. Esta prueba excluye el renderizado. `tests/barrio_interiores.gd` comprueba aparición, flancos, rutas, entradas y final de la patrulla.

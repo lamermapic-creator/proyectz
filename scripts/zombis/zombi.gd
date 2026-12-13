@@ -108,6 +108,10 @@ var _visto := false             # le está viendo ahora mismo (sospecha llena)
 var _ultima_vista_t := -99.0
 var _ultima_vista_pos := Vector3.ZERO
 var _ultima_vista_vel := Vector3.ZERO
+var flanco := 0 # asignado por el director: centro, izquierda o derecha
+var _anim_acumulada := 0.0
+var _proxima_pose := 0.0
+var _voz_hasta := 0.0
 var _vista_t := 0.0             # próxima comprobación de vista
 var _vislumbre_t := -99.0       # última vez que "le pareció ver algo"
 var _reaccion_hasta := 0.0      # girándose hacia lo que ha oído/visto antes de moverse
@@ -132,6 +136,8 @@ var S := {
 func _ready() -> void:
 	_rng.randomize()
 	_var = _rng.randf() * TAU
+	_vista_t = _rng.randf() * float(C.ZOMBI.VistaIntervalo)
+	_pausa_hasta = _rng.randf_range(0.15, 0.85)
 	oido = float(C.ZOMBI.Oido) * _rng.randf_range(0.85, 1.15)
 	add_to_group("zombis")
 	add_to_group("objetivos")       # blanco de las armas
@@ -244,6 +250,8 @@ func recibir_danio(cantidad: float, pieza: String, impulso: Vector3) -> bool:
 	if health <= 0.0:
 		_morir(dir)
 		return true
+	if cantidad > 0.0:
+		_vocalizar("ZDolor", -3.0)
 	if pierna and cantidad >= 32.0 and en_pie():
 		derribar(impulso, 2.0)
 	# nota de qué lado le han dado (y, si lo tiene cerca o ya lo había notado, quién ha sido)
@@ -336,11 +344,38 @@ func _percibir(pos: Vector3, fuerza: float, del_jugador: bool) -> void:
 		# (un ruido fuerte del entorno, como una bala contra una pared, puede distraerle del jugador)
 		pista = Pista.new(pos, reloj, fuerza, del_jugador)
 		if estado == Estado.INVESTIGAR or estado == Estado.PERSEGUIR:
-			_ir_a_si_cambia(pos)
+			var meta := pos
+			if del_jugador and _visto and estado == Estado.PERSEGUIR and reloj - _ultima_vista_t < 0.15:
+				meta = _interceptar(_ultima_vista_pos, _ultima_vista_vel)
+			_ir_a_si_cambia(meta)
 	if estado == Estado.DEAMBULAR or estado == Estado.BUSCAR:
 		_cambiar(Estado.INVESTIGAR)
 	if estado == Estado.INVESTIGAR and _toca_perseguir():
 		_cambiar(Estado.PERSEGUIR)
+
+
+## El rastro permanece en la posición observada. Solo el destino de navegación
+## anticipa la trayectoria. Cerca del jugador todos convergen para atacar.
+func _interceptar(pos: Vector3, velocidad: Vector3) -> Vector3:
+	var delta := Rbx.flat(pos - global_position)
+	var distancia := delta.length()
+	var peso := smoothstep(4.0, 13.0, distancia)
+	if peso <= 0.0:
+		return pos
+	var avance := Rbx.flat(velocidad).limit_length(14.0) * minf(0.48, distancia * 0.024)
+	var eje := delta.normalized()
+	if avance.length_squared() > 0.25:
+		eje = avance.normalized()
+	var lado := eje.cross(Vector3.UP) * float(flanco)
+	var meta := pos + (avance + lado * 3.8) * peso
+	# No dirigir la pinza al otro lado de una fachada ni a otra planta.
+	if meta.distance_squared_to(pos) < 0.04:
+		return pos
+	var consulta := PhysicsRayQueryParameters3D.create(pos, meta, 1)
+	if not get_world_3d().direct_space_state.intersect_ray(consulta).is_empty():
+		return pos
+	var piso := _punto_navegable(meta - Vector3.UP * CENTRO)
+	return piso if absf(piso.y + CENTRO - pos.y) < 1.5 and Rbx.flat(piso - meta).length() < 1.6 else pos
 
 
 func _toca_perseguir() -> bool:
@@ -584,6 +619,7 @@ func _cambiar(nuevo: Estado) -> void:
 	var antes := estado
 	estado = nuevo
 	if nuevo == Estado.ATACAR:
+		_vocalizar("ZAtaque", -2.0)
 		_ataque_animado = (_ataque_animado + 1) % (2 * Variaciones.ESTILOS.size())
 	_estado_t = reloj
 	_atascos = 0
@@ -608,6 +644,7 @@ func _cambiar(nuevo: Estado) -> void:
 				_grunir(true)
 		Estado.BUSCAR:
 			_destino = null
+			_vocalizar("ZBusca", -7.0)
 			_preparar_busqueda()
 		Estado.ATACAR:
 			_destino = null
@@ -896,7 +933,12 @@ func _punto_navegable(p: Vector3) -> Vector3:
 	var mapa := get_world_3d().navigation_map
 	if NavigationServer3D.map_get_iteration_id(mapa) == 0:
 		return p
-	return NavigationServer3D.map_get_closest_point(mapa, p)
+	var cercano := NavigationServer3D.map_get_closest_point(mapa, p)
+	# Durante la sincronización inicial el servidor devuelve el origen
+	# aunque aún no exista una región navegable.
+	if cercano == Vector3.ZERO and not NavigationServer3D.map_get_closest_point_owner(mapa, p).is_valid():
+		return p
+	return cercano
 
 
 ## ---------------------------------------------------------------- caer, morir, levantarse
@@ -920,6 +962,7 @@ func _caer(dir: Vector3, dur: float) -> void:
 
 
 func _morir(dir: Vector3) -> void:
+	_vocalizar("ZCaida", -3.0, true)
 	_caer(dir, 1e9)
 	if _ragdoll != null and is_instance_valid(_ragdoll):
 		_ragdoll.morir(not _bala.is_empty())
@@ -968,7 +1011,25 @@ func _paso_caida(dt: float) -> void:
 ## Sin IK: ángulos directos por fase de zancada. La fase avanza con la distancia recorrida para que los
 ## pies apenas resbalen. Brazos al frente cuando está alerta (el clásico), colgando cuando deambula.
 func _process(dt: float) -> void:
-	dt = minf(dt, 0.1)
+	# Escalonar solo la pose lejana. El cerebro, contactos y ragdoll
+	# conservan la frecuencia de física y la marcha acumula todo el tiempo.
+	var jugador := _jugador()
+	_anim_acumulada += dt
+	if jugador != null and en_pie() and not Ruido.ver and estado != Estado.ATACAR:
+		var d2 := global_position.distance_squared_to(jugador.global_position)
+		var intervalo := 1.0 / 15.0 if d2 > 80.0 * 80.0 else (1.0 / 30.0 if d2 > 32.0 * 32.0 else 0.0)
+		_proxima_pose -= dt
+		if intervalo > 0.0 and _proxima_pose > 0.00001:
+			return
+		# Distribuir las poses de una horda entre fotogramas.
+		if intervalo == 0.0:
+			_proxima_pose = 0.0
+		elif _proxima_pose <= -dt:
+			_proxima_pose = intervalo * (0.5 + _var / TAU)
+		else:
+			_proxima_pose += intervalo
+	dt = minf(_anim_acumulada, 0.1)
+	_anim_acumulada = 0.0
 	var M := rig.M
 	var t := reloj + _var
 	var vh := Vector2(velocity.x, velocity.z).length() if en_pie() else 0.0
@@ -1037,6 +1098,10 @@ func _process(dt: float) -> void:
 			var consulta := PhysicsRayQueryParameters3D.create(pie.global_position + Vector3.UP * 0.4, pie.global_position + Vector3.DOWN * 0.8, 1)
 			var piso := get_world_3d().direct_space_state.intersect_ray(consulta)
 			Efectos.paso(self, pie.global_position, piso.get("collider"), 0.22 + minf(vh * 0.02, 0.21), 0.79, int(piso.get("shape", -1)))
+	if jugador != null and global_position.distance_squared_to(jugador.global_position) > 48.0 * 48.0 and not Ruido.ver:
+		_etiqueta.visible = false
+		_dibujar_cono()
+		return
 	var dolor := clampf(absf(hh) * 0.20 + absf(hp) * 0.12, 0.0, 1.0)
 	var gruñido := maxf(maxf(atk, lanza), alerta * (0.22 + 0.16 * sin(t * 3.5)))
 	if vivo():
@@ -1161,60 +1226,17 @@ func _grunir(fuerte: bool) -> void:
 			return
 		_grunido_t = reloj
 		Ruido.emitir(self, global_position + Vector3(0, 1.9, 0), C.RUIDO.Grunido, Ruido.GRUNIDO, self)
-	_voz.stream = _voz_sintetica(_rng.randi() % 3)
-	_voz.pitch_scale = _rng.randf_range(0.85, 1.1)
-	_voz.nivel_fuente_db = 4.0 if fuerte else -6.0
+	_vocalizar("ZAlerta" if fuerte else "ZReposo", 2.0 if fuerte else -7.0, fuerte)
+
+
+func _vocalizar(tipo: String, db: float, prioridad := false) -> void:
+	if DisplayServer.get_name() == "headless" or (not prioridad and reloj < _voz_hasta):
+		return
+	_voz_hasta = reloj + 0.42
+	_voz.stream = Efectos._stream(tipo)[0]
+	_voz.pitch_scale = 0.92 + _var * 0.025
+	_voz.nivel_fuente_db = db
 	_voz.reproducir()
-
-
-static var _voces: Array[AudioStreamWAV] = []
-static var _en_escena := 0 # zombis vivos en el árbol: el último que sale vacía la caché de voces
-
-
-func _enter_tree() -> void:
-	_en_escena += 1
-
-
-func _exit_tree() -> void:
-	_en_escena -= 1
-	if _en_escena <= 0:
-		_voces.clear() # si no, Godot avisa de recursos "perdidos" al cerrar
-
-
-## no hay archivos de audio todavía: gruñido sintetizado (grave, áspero, con vibrato)
-static func _voz_sintetica(i: int) -> AudioStreamWAV:
-	if _voces.is_empty():
-		for k in 3:
-			_voces.append(_sintetizar(k))
-	return _voces[i % _voces.size()]
-
-
-static func _sintetizar(semilla: int) -> AudioStreamWAV:
-	const RATE := 22050
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7919 + semilla
-	var dur := 1.1 + 0.25 * semilla
-	var n := int(dur * RATE)
-	var bytes := PackedByteArray()
-	bytes.resize(n * 2)
-	var f0 := 68.0 + 11.0 * semilla
-	var ph := 0.0
-	var lp := 0.0
-	for i in n:
-		var t := float(i) / RATE
-		var env := pow(sin(PI * t / dur), 0.6)
-		var f := f0 + sin(TAU * 5.3 * t) * 5.0 + sin(TAU * 0.8 * t) * 12.0
-		ph += TAU * f / RATE
-		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.08
-		var v := (sin(ph) + 0.55 * sin(2.0 * ph + 0.3) + 0.3 * sin(3.0 * ph + 1.1)) * 0.3 + lp * 0.9
-		v *= env * (0.8 + 0.2 * sin(TAU * 13.0 * t))
-		bytes.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 30000.0))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.stereo = false
-	w.data = bytes
-	return w
 
 
 ## ---------------------------------------------------------------- depuración (F6)

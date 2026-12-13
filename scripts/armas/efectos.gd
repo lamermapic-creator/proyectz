@@ -631,9 +631,16 @@ static func _grabados(tipo: String) -> Array:
 	return _variantes[tipo]
 
 
+const VOCES := ["ZReposo", "ZAlerta", "ZAtaque", "ZBusca", "ZDolor", "ZCaida"]
+const MOVIMIENTO := ["Cloth", "Prone", "JumpCloth", "VaultGrip", "LedgeGrip",
+	"PackBuckle", "PackDrop", "PickupGear", "BikeMount", "BikeStand"]
+
+
 ## carga (o genera) de antemano todos los sonidos: el primer disparo ya no da un tirón
 static func precargar() -> void:
 	if DisplayServer.get_name() != "headless":
+		for tipo in VOCES + MOVIMIENTO:
+			_grabados(tipo)
 		for superficie in AudioSuperficies.SUPERFICIES:
 			for tipo in ["Paso" + superficie + "Suave", "Paso" + superficie + "Firme",
 					"Bala" + superficie + "Leve", "Bala" + superficie + "Fuerte"]:

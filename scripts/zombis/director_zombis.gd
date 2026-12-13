@@ -22,6 +22,7 @@ const ALTO_CELDA := 0.25
 @export var reaparecer := true
 @export var reaparecer_tras := 20.0
 
+var _turno := 0
 var region: NavigationRegion3D
 var tiempo_horneado_ms := 0.0
 
@@ -61,6 +62,8 @@ func crear_zombi(pies: Vector3, giro_grados := 0.0, deambula := true) -> Zombi:
 	var z := Zombi.new()
 	z.name = "Zombi_%d" % get_child_count()
 	z.deambula = deambula
+	z.flanco = [0, -1, 1][_turno % 3]
+	_turno += 1
 	z.position = pies + Vector3(0, Zombi.CENTRO, 0) - global_position
 	z.rotation.y = deg_to_rad(giro_grados)
 	add_child(z)

@@ -34,6 +34,10 @@ func comprobar_familia(tipo: String, cantidad: int) -> void:
 
 
 func probar() -> void:
+	for tipo in Efectos.VOCES:
+		comprobar_familia(tipo, 8)
+	for tipo in Efectos.MOVIMIENTO:
+		comprobar_familia(tipo, 6)
 	for material in Superficies.SUPERFICIES:
 		comprobar_familia(Superficies.pisada(material, 0.35), 5)
 		comprobar_familia(Superficies.pisada(material, 0.85), 5)

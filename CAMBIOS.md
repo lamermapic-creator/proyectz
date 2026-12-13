@@ -1,3 +1,9 @@
+## 2026-12-13 — Persecución y 88 sonidos
+
+- Los zombis con contacto visual anticipan la trayectoria y se reparten entre el centro y los flancos cuando hay espacio. Al perder al jugador siguen su último rastro. Se distribuyen los chequeos de visión y se reduce la frecuencia de las poses lejanas.
+- Se añaden 48 vocalizaciones originales en seis estados y 40 mezclas de ropa, salto, agarres, mochila, recogida y moto. El selector agota las variantes de cada familia antes de repetirlas.
+- Nueva medición reproducible de simulación con 45 zombis en `tests/coste_horda.gd`.
+
 ## 2026-12-13 — Movimiento lateral, moto y caídas
 
 - A y D mantienen la pelvis más alta al caminar y al cambiar de dirección. La bota se recoge progresivamente al despegar. Se conservan el paso cruzado con el arma baja y el paso sin cruce al apuntar.
