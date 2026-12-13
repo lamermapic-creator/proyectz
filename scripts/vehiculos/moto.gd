@@ -1197,6 +1197,7 @@ func _barrer_morro(inicio: Vector3, fin: Vector3) -> Dictionary:
 
 var _cil_rueda: CylinderShape3D
 var _q_rueda: PhysicsShapeQueryParameters3D
+var _tick_exclusiones := -1
 
 
 ## baja el cilindro de una rueda (de canto, en la dirección de la moto) por la vertical de xz, de la altura y_ini a
@@ -1210,16 +1211,19 @@ func _tantear(xz: Vector3, y_ini: float, y_fin: float) -> Dictionary:
 		_q_rueda.shape = _cil_rueda
 		_q_rueda.collision_mask = 1
 	# las ruedas pisan el escenario: ni personas ni otras motos (con esas chocan las formas de la moto)
-	var ex: Array[RID] = []
-	if is_instance_valid(_fisica):
-		ex.append(_fisica.get_rid())
-	for g in [GRUPO, "jugador"]:
-		for o in get_tree().get_nodes_in_group(g):
-			if o is CollisionObject3D:
-				ex.append((o as CollisionObject3D).get_rid())
-	if piloto != null and piloto is CollisionObject3D:
-		ex.append((piloto as CollisionObject3D).get_rid())
-	_q_rueda.exclude = ex
+	# Ambas ruedas y las alternativas de apoyo comparten el mismo paso físico.
+	if _tick_exclusiones != Engine.get_physics_frames():
+		_tick_exclusiones = Engine.get_physics_frames()
+		var ex: Array[RID] = []
+		if is_instance_valid(_fisica):
+			ex.append(_fisica.get_rid())
+		for g in [GRUPO, "jugador"]:
+			for o in get_tree().get_nodes_in_group(g):
+				if o is CollisionObject3D:
+					ex.append((o as CollisionObject3D).get_rid())
+		if piloto != null and piloto is CollisionObject3D:
+			ex.append((piloto as CollisionObject3D).get_rid())
+		_q_rueda.exclude = ex
 	var b := Basis(Vector3.UP, rumbo) * Basis(Vector3.BACK, PI * 0.5)
 	_q_rueda.transform = Transform3D(b, Vector3(xz.x, y_ini, xz.z))
 	_q_rueda.motion = Vector3.ZERO
@@ -1423,6 +1427,7 @@ func _neumatico(neu, sup: Dictionary) -> void:
 const RATE := 22050
 
 
+static var _bucle_motor: AudioStreamWAV
 static var _bucle_neumatico: AudioStreamWAV
 
 
@@ -1462,6 +1467,8 @@ static func _wav_bucle(datos: PackedFloat32Array) -> AudioStreamWAV:
 ## motor monocilíndrico: una explosión por ciclo (golpe grave con armónicos) + algo de ruido mecánico.
 ## Se repite exactamente (bucle sin cortes) y el tono se sube con pitch_scale según las revoluciones.
 static func _sonido_motor() -> AudioStreamWAV:
+	if _bucle_motor != null:
+		return _bucle_motor
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var ciclo := 1.0 / 38.0 # 38 explosiones por segundo al tono base
@@ -1481,7 +1488,8 @@ static func _sonido_motor() -> AudioStreamWAV:
 		v += lp * golpe * 0.9 + lp * 0.08
 		v = clampf(v * 1.1, -1.0, 1.0)
 		out[i] = v * 0.8
-	return _wav_bucle(out)
+	_bucle_motor = _wav_bucle(out)
+	return _bucle_motor
 
 
 ## ---------------------------------------------------------------- caída con física
@@ -1578,11 +1586,11 @@ func _pose_de_pie(permitir_reubicar := true) -> Array:
 	# hueco entre dos bloques, se ponía de pie con una rueda dentro del bloque, daba vueltas y atravesaba el suelo
 	var rumbo0 := rumbo
 	var mejor := []
-	for dg in ([0.0, 0.35, -0.35, 0.7, -0.7, PI * 0.5, -PI * 0.5, PI] if permitir_reubicar else [0.0]):
+	for dg in ([0.0, 0.35, -0.35, 0.7, -0.7, PI * 0.5, -PI * 0.5, PI] if permitir_reubicar else [0.0, 0.18, -0.18, 0.35, -0.35]):
 		var g2: float = giro + dg
 		rumbo = g2
 		var f2 := Vector3(-sin(g2), 0, -cos(g2))
-		for dd in ([0.0, 0.8, -0.8, 1.6, -1.6, 2.6, -2.6] if permitir_reubicar else [0.0, 0.35, -0.35]):
+		for dd in ([0.0, 0.8, -0.8, 1.6, -1.6, 2.6, -2.6] if permitir_reubicar else [0.0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]):
 			var c := p + f2 * float(dd)
 			var hd := _tantear(c + f2 * (BATALLA * 0.5), p.y + 3.0, p.y - 4.0)
 			var ht := _tantear(c - f2 * (BATALLA * 0.5), p.y + 3.0, p.y - 4.0)

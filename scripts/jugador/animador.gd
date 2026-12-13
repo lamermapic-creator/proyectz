@@ -56,7 +56,6 @@ var _recogida_cerca := 0.0
 var agache_techo := 0.0 # agachado bajo un techo bajo: cuánto más se agacha
 var _transferencia_lateral := 0.0
 var _flexion_lateral := 0.0
-var _flexion_cruce := 0.0
 var _torso_lateral := 0.0
 var lat_k := 0.0 # 0-1: cuánto se anda de lado (pasos laterales)
 var prev_lv := Vector3.ZERO
@@ -1263,7 +1262,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 					var apoyo: Vector3 = otro.pos if otro.get("anim_lock") == null else otro.anim_lock
 					var guia := float(f.side) * direccion > 0.0
 					var futuro := frame.origin + vel_h * (fr * ritmo_periodo * 0.90)
-					var fin := futuro + frame.basis * Vector3(float(f.side) * (0.57 if guia else 0.32), 0.0, -0.26 if guia else -0.05)
+					var fin := futuro + frame.basis * Vector3(float(f.side) * (0.49 if guia else 0.32), 0.0, 0.08 if guia else -0.05)
 					var ancho := (fin - apoyo).dot(frame.basis.x) * float(f.side)
 					fin -= frame.basis.x * float(f.side) * (ancho - clampf(ancho, 0.62, 1.25))
 					# Con el arma baja, el pie que recoge puede pasar por delante del de apoyo.
@@ -1271,7 +1270,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 						and absf(jugador.pendiente) < 0.12 and not bool(otro.get("cruce", false)) \
 						and vel_h.dot(jugador.move_direction) > 2.25
 					if cruce:
-						var candidato := apoyo + frame.basis.x * (-float(f.side) * 0.12) - frame.basis.z * 0.88
+						var candidato := apoyo + frame.basis.x * (-float(f.side) * 0.12) - frame.basis.z * 0.79
 						var frente := (candidato - futuro).dot(-frame.basis.z)
 						var piso_cruce := _suelo_pie(candidato, body_gy)
 						if frente < 1.35 and absf(float(piso_cruce[0]) - anterior.y) < 0.22:
@@ -1334,9 +1333,22 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		var apoyo_de_cruce := not en_paso and bool(contrario.get("cruce", false))
 		if not f.get("cruce", false) and not apoyo_de_cruce:
 			pos = pos.lerp(_pie_en_su_lado(frame, pos, f.side, min_foot_x), progresion_lateral if lateral_armado > 0.05 else 1.0)
+		# Al invertir A/D el apoyo anterior puede quedar muy lejos detrás
+		# del cuerpo. Recogerlo dentro del radio de la pierna en vez de
+		# hundir la pelvis para alcanzar una huella que ya quedó atrás.
+		if lateral_armado > 0.01 and absf(pos.y - body_gy) < 0.25:
+			var base_pie := frame.origin + frame.basis.x * float(f.side) * hip_x
+			var radial := Rbx.flat(pos - base_pie)
+			var radio := 0.86 if f.get("cruce", false) else 0.78
+			pos += (radial.limit_length(radio) - radial) * smoothstep(0.1, 0.55, lateral_armado)
 		if w < 1.0:
 			pos = (f.anim_pos0 as Vector3).lerp(pos, w)
 			roll = lerpf(float(f.anim_roll0), roll, w)
+		# Al invertir el eje en pleno vuelo, la nueva huella puede quedar
+		# al otro lado del pie. Limitar la corrección horizontal por tiempo.
+		if en_paso and lateral_armado > 0.35 and f.get("cur") != null:
+			var correccion := Rbx.flat(pos - (f.cur as Vector3))
+			pos += correccion.limit_length(11.5 * dt) - correccion
 		f.anim = true
 		f.cur = pos
 		f.pos = pos
@@ -2773,15 +2785,12 @@ func update_rig(dt: float) -> void:
 		if speed < 0.5:
 			pelvis_roll += sin(now * 0.45 + breath_t * 0.1) * 0.025
 
-		# de lado: rodillas algo dobladas (ver update_feet)
-		crouch += (0.095 if J.arsenal.armado() else 0.3) * lat_k
-		# Cargar el peso sobre una rodilla flexionada y recuperar altura durante el apoyo.
-		var cruce_activo := bool(feet.L.get("cruce", false)) or bool(feet.R.get("cruce", false))
-		_flexion_cruce = Rbx.damp(_flexion_cruce, lateral_flex if cruce_activo else 0.0, 12.0, dt)
-		crouch += 0.14 * lateral_flex + 0.18 * _flexion_cruce + 0.085 * _flexion_lateral
-		cic_x += 0.13 * _transferencia_lateral
-		pelvis_roll -= 0.065 * _transferencia_lateral
-		waistR += 0.037 * _transferencia_lateral
+		# La IK ya baja la pelvis para alcanzar el apoyo. Absorber solo la carga
+		# de la pisada, sin sumar otro agache al cruzar ni al invertir el rumbo.
+		crouch += 0.075 * lat_k + 0.032 * _flexion_lateral
+		cic_x += 0.075 * _transferencia_lateral
+		pelvis_roll -= 0.036 * _transferencia_lateral
+		waistR += 0.024 * _transferencia_lateral
 		# agachado bajo un techo bajo (túnel): se agacha un poco más para que la cabeza no lo atraviese
 		var techo_t := 0.0
 		if grounded and stance == 1 and va == null:
@@ -3098,7 +3107,12 @@ func update_rig(dt: float) -> void:
 			if grounded and va == null and pb < 0.01 and f.swing != null and f.get("u") != null and s != kick_s:
 				var hip_w := (pelvis_cf * Lg.top.c0).origin
 				var final_paso := lerpf(0.99, 0.965, _cambio_ritmo if esc_fondo <= 0.0 else 0.0)
-				var lim := leg_len * lerpf(0.86, final_paso, Rbx.smooth((f.u - 0.6) / 0.4))
+				# El primer cuadro de vuelo conserva la extensión del apoyo.
+				# Acortar de golpe al 86 % hacía saltar la bota al despegar.
+				var inicio_vuelo := float(f.get("anim_u0", 0.0)) if f.get("anim", false) else 0.0
+				var vuelo := clampf((float(f.u) - inicio_vuelo) / maxf(1.0 - inicio_vuelo, 0.05), 0.0, 1.0)
+				var recoge := smoothstep(0.0, 0.40, vuelo) * (1.0 - smoothstep(0.53, 1.0, vuelo))
+				var lim := leg_len * lerpf(final_paso, lerpf(0.86, 0.91, lateral_flex), recoge)
 				var off := target - hip_w
 				if off.length() > lim:
 					target = hip_w + off.normalized() * lim
@@ -3111,6 +3125,10 @@ func update_rig(dt: float) -> void:
 					peso = smoothstep(float(f.get("anim_u0", 0.0)), 0.66, float(f.u))
 				target = target.lerp(_pie_en_su_lado(marco_paso, target, f.side, min_foot_x * 0.83), peso)
 				pole = _pie_en_su_lado(marco_paso, pole, f.side, hip_x)
+			if lateral_flex > 0.01 and kick_s == "":
+				var origen := (pelvis_cf * Lg.top.c0).origin
+				var limite := leg_len * lerpf(1.0, 0.987, smoothstep(0.1, 0.60, lateral_flex))
+				target = origen + (target - origen).limit_length(limite)
 			var res := solve(Lg, pelvis_cf, target, pole)
 			# la pierna en el aire no atraviesa muros ni mesas: si la rodilla, la espinilla o la
 			# punta del pie chocan con una superficie vertical, el pie se retrasa hasta quedar fuera
@@ -3727,6 +3745,16 @@ func update_rig(dt: float) -> void:
 		else:
 			rest_alza = 0.0
 			rest_baja = Rbx.damp(rest_baja, 0.0, 6.0, dt)
+		# Desde el asiento, el brazo derecho describe un arco exterior.
+		# Entrar y salir por la pose normal, sin soltar el manillar izquierdo.
+		if mt != null and mel_t >= 0.0 and kind == "Melee":
+			var fase := (now - float(melee_st.start)) / float(melee_st.dur)
+			var peso := smoothstep(0.0, 0.20, fase) * (1.0 - smoothstep(0.34, 0.68, fase))
+			var barrido := smoothstep(0.10, 0.44, fase)
+			var giro := lerpf(-0.86, -2.22, barrido)
+			var mano := Vector3(2.45, lerpf(0.58, -0.84, barrido), lerpf(-1.35, 0.4, barrido))
+			var arco := chest_yaw_base * Rbx.cfp(mano) * Rbx.ang(-0.3, giro, 0)
+			handle_cf = handle_cf.interpolate_with(arco, peso)
 		# mano derecha: la que sostiene el arma
 		var hand_cf: Transform3D = handle_cf * Armas.grip(tool) * Armas.grip_att().affine_inverse()
 		# codo: de pie hacia abajo y atrás; tumbado hacia fuera y delante

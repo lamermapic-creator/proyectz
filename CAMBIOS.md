@@ -1,3 +1,10 @@
+## 2026-12-13 — Movimiento lateral, moto y caídas
+
+- A y D mantienen la pelvis más alta al caminar y al cambiar de dirección. La bota se recoge progresivamente al despegar. Se conservan el paso cruzado con el arma baja y el paso sin cruce al apuntar.
+- La moto busca un apoyo estable cercano al levantarla entre bloques. Las ruedas comparten las exclusiones de colisión durante el paso físico. Se reutiliza el sonido del motor.
+- El golpe desde el asiento recorre un arco lateral y verifica el contacto durante el movimiento. Las pruebas de contacto a pie ejecutan la animación con el equipo visible.
+- Se normaliza la rotación objetivo de las articulaciones del ragdoll antes de calcular el error angular. Esto corrige errores intermitentes del depurador al morir.
+
 ## Soporte para mando Xbox y PlayStation
 
 - Se añaden movimiento y dirección analógicos, cámara con zona muerta y sensibilidad reducida al apuntar, gatillos analógicos y controles para combate, parkour y moto.

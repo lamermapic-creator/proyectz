@@ -1563,7 +1563,7 @@ func _cc_blancos(alcance: float) -> Array:
 						punto = nd.global_position
 		var off: Vector3 = punto - root.origin
 		var flat := Rbx.flat(off)
-		if flat.length() < alcance and absf(off.y) < 5.0 and (flat.length() < 1.6 or flat.normalized().dot(look) > CC_CONO):
+		if flat.length() < alcance and absf(off.y) < 5.0 and (J.moto != null or flat.length() < 1.6 or flat.normalized().dot(look) > CC_CONO):
 			if not J.raycast(pecho, punto + Vector3(0, 0.6, 0) - pecho).is_empty():
 				continue
 			res.append([flat.length(), man])
@@ -1842,9 +1842,10 @@ func actualizar(dt: float) -> void:
 			if J.moto == null:
 				J.empuje += Rbx.look(J.root_cf()) * fuerza
 		if now >= g[0]:
-			golpes_pendientes.erase(g)
-			if equipado == g[1]:
-				_resolver_golpe(g[1])
+			# En movimiento la ventana cubre el barrido, con un solo impacto.
+			var contacto: bool = equipado == g[1] and _resolver_golpe(g[1])
+			if contacto or J.moto == null or now >= g[0] + 0.12 or equipado != g[1]:
+				golpes_pendientes.erase(g)
 	var w := cfg()
 	var moving := J.move_direction.length() > 0.1
 	# arma apoyada: se suelta al moverse, cambiar de postura o de arma, caer...

@@ -492,9 +492,17 @@ func _process(dt: float) -> void:
 				_key(KEY_F, true)
 			if _una("F_lh2", t > 1.6):
 				_key(KEY_F, false)
-			if _una("F_lh3", t > 4.0):
-				_key(KEY_F, true)
-			if _una("F_lh4", t > 4.1):
+			# La moto se endereza en el primer apoyo libre. Si el asiento
+			# se ha alejado, dar un paso hasta él antes de volver a pulsar F.
+			if t > 3.6 and not moto.caida and not en and not notas.has("intento"):
+				var hacia := moto.asiento_cf().origin - j.global_position
+				j.yaw = atan2(-hacia.x, -hacia.z)
+				var cerca := j._al_alcance_moto(moto)
+				_key(KEY_W, not cerca)
+				if cerca:
+					notas.intento = t
+					_key(KEY_F, true)
+			if notas.has("intento") and t > float(notas.intento) + 0.1:
 				_key(KEY_F, false)
 			if en:
 				notas.subio = true
@@ -567,7 +575,8 @@ func _process(dt: float) -> void:
 		"atropello", "zombi":
 			_key(KEY_W, t > 1.2 and t < 5.0)
 		"bajada":
-			_key(KEY_W, t > 1.2 and t < 1.6)
+			# Alcanzar el borde de la plataforma y soltar antes de la cuesta.
+			_key(KEY_W, t > 1.2 and moto.global_position.z < -19.15 * M)
 			var zr2 := -12.0 * M
 			var p2 := moto.global_position
 			if en and not moto.en_aire and p2.z > zr2 - 6.0 * M * cos(deg_to_rad(30.0)) + 3.0 and p2.z < zr2 - 3.0:
@@ -758,7 +767,10 @@ func _process(dt: float) -> void:
 			if _una("machete", t > 0.2):
 				j.arsenal.dar_arma("Machete", true)
 			if _una("sacar", t > 1.0):
-				j.arsenal.select_slot(3)
+				for i in Armas.SLOTS.size():
+					if j.arsenal.arma_en_hueco(Armas.SLOTS[i].Id) == "Machete":
+						j.arsenal.select_slot(i)
+						break
 			_key(KEY_W, t > 1.4 and t < 3.4)
 			if en and man:
 				var d := man.centro() - moto.global_position

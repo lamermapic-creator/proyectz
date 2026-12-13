@@ -418,6 +418,18 @@ func _regeneracion() -> void:
 	_comprobar(J.health > 70.0, "pasado RegenDelay regenera (vida %.1f)" % J.health)
 
 
+func _preparar_bate() -> void:
+	J.arsenal.dar_arma("Bate", false)
+	J.arsenal._equipar("Bate")
+	await _esperar(1.2)
+
+
+func _bate() -> void:
+	J.arsenal.melee()
+	_comprobar(J.arsenal.cc.accion != null, "se inicia el golpe animado")
+	await _esperar(0.9)
+
+
 func _danio_zombi() -> void:
 	await _cargar()
 	var adelante := Rbx.look(J.root_cf())
@@ -453,30 +465,33 @@ func _danio_zombi() -> void:
 	J.aiming = false
 	await _esperar(1.0)
 	# golpe con el bate
-	var z2 := _zombi_a(adelante, 5.0)
+	await _preparar_bate()
+	adelante = Rbx.look(J.root_cf())
+	var z2 := _zombi_a(adelante, 3.6)
 	await _esperar(0.3)
-	J.arsenal._resolver_golpe("Bate")
+	await _bate()
 	_comprobar(z2.health < 100.0, "el bate le golpea (vida %.0f)" % z2.health)
 	z2.queue_free()
 	await _esperar(0.3)
 	# con una pared en medio, el golpe no pasa (AUDITORIA §7.1)
-	var z3 := _zombi_a(adelante, 5.0)
-	_pared(_pies() + adelante * 2.5 + Vector3(0, 5, 0), Vector3(10, 10, 0.5), adelante)
+	var z3 := _zombi_a(adelante, 3.6)
+	_pared(_pies() + adelante * 1.8 + Vector3(0, 5, 0), Vector3(10, 10, 0.5), adelante)
 	await _esperar(0.3)
-	J.arsenal._resolver_golpe("Bate")
+	await _bate()
 	_comprobar(is_equal_approx(z3.health, 100.0), "a través de una pared no le golpea (vida %.0f)" % z3.health)
 
 
 func _maniqui() -> void:
 	await _cargar()
+	await _preparar_bate()
 	var adelante := Rbx.look(J.root_cf())
 	var m := Maniqui.new()
-	m.position = _pies() + adelante * 5.0
+	m.position = _pies() + adelante * 3.6
 	nivel.add_child(m)
 	await _esperar(0.3)
 	var zona := m.get_node("Rig").find_children("Zona_Head", "StaticBody3D", true, false)
 	_comprobar(not zona.is_empty() and zona[0].has_meta("objetivo"), "las zonas del maniquí cumplen el contrato de objetivo")
-	J.arsenal._resolver_golpe("Bate")
+	await _bate()
 	_comprobar(m.health < 100.0, "el bate golpea al maniquí (vida %.0f)" % m.health)
 
 

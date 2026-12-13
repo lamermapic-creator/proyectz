@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- 2026-12-13 · En A/D la altura la corrige la IK de apoyo. No sumar otra bajada al cruzar. Probar tests/marcha_armada.gd a 30, 60 y 120 Hz. La prueba de levantar entre bloques da un paso si el asiento queda fuera de alcance.
+
 - Al anunciar una versión nueva del prototipo, añadir su resumen para jugadores a `NOVEDADES` en `scripts/ui/menu_principal.gd`. El botón cuadrado junto a la versión muestra la entrada correspondiente a `application/config/version`.
 
 - El bodegón se construye en `scripts/ui/mesa_menu.gd`. La veta y el acabado húmedo están en `scripts/ui/tablero_menu.gdshader` y la cubierta ilustrada en `assets/menu/cuaderno.png`.

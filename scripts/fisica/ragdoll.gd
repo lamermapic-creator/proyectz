@@ -695,7 +695,10 @@ func _physics_process(dt: float) -> void:
 		var rc := hi.global_transform.basis.orthonormalized()
 		var actual := rp.inverse() * rc
 		var obj: Basis = pose.get(mn, Basis.IDENTITY)
-		var err := Quaternion(obj * actual.inverse())
+		# Las poses mezcladas pueden contener escala residual. Jolt y el
+		# cuaternión de error necesitan rotaciones puras.
+		obj = obj.orthonormalized()
+		var err := (obj * actual.transposed()).get_rotation_quaternion()
 		if err.w < 0.0:
 			err = -err
 		var ang := 2.0 * acos(clampf(err.w, -1.0, 1.0))
