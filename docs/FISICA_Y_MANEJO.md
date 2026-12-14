@@ -173,3 +173,15 @@ reales; el objetivo es una respuesta física coherente y controlable dentro de e
   OK con 15,14 studs de retroceso; pasada final completa OK. Sin cambiar aserciones antiguas.
 - Revisión visual: seis caídas bajo Jolt capturadas en Godot y conducción con giro, frenada y
   marcha atrás grabada en el nivel real. Los GIF proceden de esas capturas, sin redibujar modelos.
+
+## Suspensión y contacto de la moto · 14 de diciembre de 2026
+
+Durante la conducción, el chasis cinemático usa las sondas de las ruedas para seguir el terreno. Al caer, se conserva la simulación de cuerpo rígido con Jolt. El centro de masas se estima a 1,9 studs de altura.
+
+Cada eje tiene su propia compresión y velocidad de extensión. La integración semiimplícita divide cada cuadro en pasos de hasta 1/240 s. La carga aumenta en el eje delantero al frenar y en el trasero al acelerar. El último cuarto de los 0,6 studs de recorrido tiene un tope progresivo. Los valores de carga limitan la tracción del siguiente paso. Una rueda sin contacto gira libremente y pierde su carga.
+
+El dibujo del neumático sigue el giro de su rueda. La huella de frenada usa un MultiMesh de hasta 160 segmentos por moto que se crea al primer arrastre y se reutiliza. El trazo se corta al cambiar bruscamente de nivel, perder el apoyo o caer.
+
+- `tests/suspension_dinamica.gd` simula carga, aceleración, frenado y caída desde 6 studs con pasos de 30, 60 y 120 Hz.
+- `tests/detalles_moto.gd` comprueba la relación entre muelle y basculante, las luces independientes, el sonido y las marcas de frenada.
+- `tests/manejo_moto.gd` comprueba dirección, pendientes, marcha atrás y distancia de frenado.

@@ -1,3 +1,10 @@
+## 2026-12-14 — Suspensión, neumáticos y frenada
+
+- La carga de cada eje cambia con la aceleración, el frenado, el terreno y la inclinación. La compresión y la extensión tienen distinta amortiguación y el recorrido termina en un tope progresivo.
+- En el aire cada rueda conserva su propio giro. Se ajustan la tracción de la trasera, el apoyo de la delantera y el agarre al recuperar contacto.
+- Muelles helicoidales, vástagos, goma deformable, luz de freno, maneta, pedal y aguja de revoluciones responden a la simulación. Se añaden soportes al guardabarros, matrícula, intermitentes y reloj.
+- La rodadura y el arrastre cambian de sonido según la velocidad y la carga. La rueda trasera deja marcas al deslizar y corta el trazo al perder contacto.
+
 ## 2026-12-14 — Movimiento y transiciones a pie
 
 - De pie, la marcha pasa de 4,8 a 5,1 studs/s y la carrera de 14 a 14,9. El personaje acelera y frena antes. Se mantienen las velocidades de apuntado, agachado y cuerpo a tierra. Las duraciones de salto de barrera y trepa se multiplican por 0,95.

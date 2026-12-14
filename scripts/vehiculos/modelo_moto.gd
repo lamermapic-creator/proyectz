@@ -210,6 +210,7 @@ render_mode cull_disabled;
 uniform vec4 plano = vec4(0.0, 1.0, 0.0, -100000.0); // suelo bajo la rueda: normal (xyz) y distancia (w)
 uniform float giro = 0.0;                           // ángulo de la rueda (rad)
 uniform float r_ext = 1.0;
+uniform float carga = 0.0;
 uniform vec3 goma : source_color = vec3(0.075, 0.075, 0.08);
 varying vec3 v_loc;
 
@@ -221,7 +222,11 @@ void vertex() {
 	vec3 n = plano.xyz;
 	float h = dot(n, w) - plano.w;
 	float hc = dot(n, c) - plano.w;
-	float aplasta = clamp(r_ext - hc, 0.0, 0.35);
+	// Bajo carga se ensancha la huella. La llanta no cambia de radio.
+	float deformacion = 0.044 * carga * (1.0 - smoothstep(0.0, 0.16, h));
+	float aplasta = clamp(r_ext - hc + deformacion, 0.0, 0.22);
+	h -= deformacion;
+	w -= n * deformacion;
 	if (h < 0.0) {
 		w -= n * h;
 		NORMAL = mix(NORMAL, (inverse(MODEL_MATRIX) * vec4(-n, 0.0)).xyz, 0.6);
@@ -229,7 +234,8 @@ void vertex() {
 	// el flanco se abomba cerca del apoyo (más cuanto más aplastada)
 	float cerca = clamp(1.0 - max(h, 0.0) / (0.25 + aplasta * 2.0), 0.0, 1.0);
 	float lado = dot(w - c, eje);
-	w += eje * sign(lado) * aplasta * 0.55 * cerca * cerca;
+	// La expansión lateral no debe volver a atravesar el plano en una curva.
+	w += (eje - n * dot(eje, n)) * sign(lado) * aplasta * 0.55 * cerca * cerca;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
 }
 
@@ -239,11 +245,14 @@ void fragment() {
 	float lat = v_loc.x;
 	vec3 col = goma;
 	float rough = 0.88;
+	// Atenuar el dibujo cuando más de un surco cae en el mismo píxel.
+	float densidad = length(fwidth(v_loc.yz));
 	if (rr > r_ext - 0.075) {
 		// banda de rodadura: surcos en V y uno central
 		float ch = fract(ang * 22.0 / 6.2831853 + abs(lat) * 2.6);
 		float surco = smoothstep(0.66, 0.7, ch) * (1.0 - smoothstep(0.9, 0.94, ch)) * step(abs(lat), 0.19);
 		surco = max(surco, 1.0 - smoothstep(0.012, 0.02, abs(lat)));
+		surco = mix(surco, 0.3, smoothstep(0.04, 0.19, densidad));
 		col *= mix(1.0, 0.35, surco);
 		rough = mix(0.82, 1.0, surco);
 	} else {
@@ -251,6 +260,7 @@ void fragment() {
 		float anillo = smoothstep(0.865, 0.875, rr) * (1.0 - smoothstep(0.89, 0.9, rr));
 		float banda = smoothstep(0.75, 0.76, rr) * (1.0 - smoothstep(0.82, 0.83, rr));
 		float letras = step(0.45, fract(ang * 46.0 / 6.2831853)) * step(0.35, fract(ang * 5.0 / 6.2831853));
+		letras = mix(letras, 0.35, smoothstep(0.018, 0.09, densidad));
 		col = mix(col, vec3(0.16), max(anillo * 0.7, banda * letras * 0.75));
 	}
 	ALBEDO = col;
@@ -265,6 +275,77 @@ static func _shader_neumatico() -> Shader:
 		_sh_neu = Shader.new()
 		_sh_neu.code = NEUMATICO_SHADER
 	return _sh_neu
+
+
+## Malla única para todas las suspensiones. Solo cambia la separación
+## entre espiras al comprimir el amortiguador, sin reconstruir vértices.
+static var _espiral: ArrayMesh
+
+
+static func _muelle() -> ArrayMesh:
+	if _espiral != null:
+		return _espiral
+	const VUELTAS := 8
+	const PASOS := VUELTAS * 16
+	const LADOS := 6
+	var puntos := PackedVector3Array()
+	var normales := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for i in PASOS + 1:
+		var t := float(i) / PASOS
+		var ang := TAU * VUELTAS * t
+		var radial := Vector3(cos(ang), 0, sin(ang))
+		var centro := radial * 0.111 + Vector3.UP * (t - 0.5)
+		var tangente := Vector3(-sin(ang), 1.0 / (TAU * VUELTAS * 0.111), cos(ang)).normalized()
+		var transversal := tangente.cross(radial)
+		for j in LADOS:
+			var arco := TAU * j / LADOS
+			var normal := radial * cos(arco) + transversal * sin(arco)
+			puntos.append(centro + normal * 0.019)
+			normales.append(normal)
+			if i < PASOS:
+				var a := i * LADOS + j
+				var b := i * LADOS + (j + 1) % LADOS
+				indices.append_array(PackedInt32Array([a, a + LADOS, b, b, a + LADOS, b + LADOS]))
+	var datos := []
+	datos.resize(Mesh.ARRAY_MAX)
+	datos[Mesh.ARRAY_VERTEX] = puntos
+	datos[Mesh.ARRAY_NORMAL] = normales
+	datos[Mesh.ARRAY_INDEX] = indices
+	_espiral = ArrayMesh.new()
+	_espiral.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, datos)
+	return _espiral
+
+
+## Las ópticas se regulan por moto, sin alterar los materiales compartidos.
+static func _lente(pieza: MeshInstance3D, color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color.darkened(0.48)
+	mat.roughness = 0.23
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 0.0
+	pieza.material_override = mat
+	return mat
+
+
+static func mandos_visuales(n: Dictionary, encendida: bool, luces: bool, freno: float, derrape: float, rpm: float) -> void:
+	n.aguja.rotation.y = deg_to_rad(125.0 - 250.0 * clampf(rpm, 0.0, 1.0))
+	var carga := clampf(maxf(freno, derrape), 0.0, 1.0) if encendida else 0.0
+	var faro := encendida and luces
+	if n.ultima_carga == carga and n.faro_activo == faro and n.contacto == encendida:
+		return
+	n.ultima_carga = carga
+	n.faro_activo = faro
+	n.contacto = encendida
+	n.lente_del.emission_energy_multiplier = 2.0 if faro else 0.0
+	n.lente_tras.emission_energy_multiplier = (0.45 if encendida else 0.0) + 3.2 * smoothstep(0.0, 0.35, carga)
+	# Girar alrededor del tornillo interior, manteniendo el extremo junto a la bomba.
+	var ang := deg_to_rad(15.0 - 17.0 * carga)
+	var leva: Node3D = n.leva
+	leva.rotation.y = ang
+	leva.position = Vector3(0.563, 0.45, 0.078) + leva.basis.x * 0.225
+	n.pedal.rotation.x = deg_to_rad(10.0 - 15.0 * carga)
 
 
 ## construye la moto dentro de "raiz"; devuelve los nodos que se mueven
@@ -329,22 +410,29 @@ static func construir(raiz: Node3D) -> Dictionary:
 		cuerpo.add_child(am)
 		cil(am, "Cuerpo", 0.16, 1.0, Vector3.ZERO, "y", ALUMINIO, "Steel")
 		cil(am, "Vastago", 0.07, 1.0, Vector3.ZERO, "y", CROMO, "Steel")
-		cil(am, "Muelle", 0.2, 1.0, Vector3.ZERO, "y", AMARILLO, "Metal")
+		_mi(am, "Muelle", _muelle(), Transform3D.IDENTITY, AMARILLO, "Metal")
+		cil(am, "AsientoInferior", 0.28, 0.05, Vector3(0, 0.115, 0), "y", ACERO, "Steel")
+		cil(am, "AsientoSuperior", 0.28, 0.05, Vector3.ZERO, "y", ACERO, "Steel")
+		cil(am, "Anclaje", 0.135, 0.22, Vector3.ZERO, "x", ALUMINIO, "Steel")
 		am.set_meta("arriba", Vector3(0.36 * lado, 2.35, 1.2))
 		am.set_meta("abajo_basc", Vector3(0.36 * lado, 1.15, 1.95) - PIVOTE_BASC)
 		amorts.append(am)
 		caja(cuerpo, "Estribo" + nombre, Vector3(0.36, 0.08, 0.14), Vector3(ESTRIBO.x * lado, ESTRIBO.y, ESTRIBO.z), Z(), NEGRO, "Rubber")
 		tubo(cuerpo, "SoporteEstribo" + nombre, Vector3(0.28 * lado, 1.15, 0.45), Vector3(0.48 * lado, 1.25, 0.45), 0.08, ALUMINIO, "Steel")
-	caja(cuerpo, "PedalFreno", Vector3(0.06, 0.06, 0.45), Vector3(0.55, 1.2, 0.15), Vector3(10, 0, 0), ALUMINIO, "Steel")
+	var pedal := caja(cuerpo, "PedalFreno", Vector3(0.06, 0.06, 0.45), Vector3(0.55, 1.2, 0.15), Vector3(10, 0, 0), ALUMINIO, "Steel")
 	caja(cuerpo, "PedalCambio", Vector3(0.06, 0.06, 0.4), Vector3(-0.55, 1.25, 0.1), Vector3(-8, 0, 0), ALUMINIO, "Steel")
 	# --- guardabarros trasero, piloto y matrícula
 	caja(cuerpo, "GuardabarrosTras", Vector3(0.52, 0.06, 1.3), Vector3(0, 2.25, 2.55), Vector3(-18, 0, 0), PINTURA, "Metal")
 	caja(cuerpo, "Colin", Vector3(0.7, 0.25, 0.6), Vector3(0, 2.6, 1.85), Vector3(-6, 0, 0), PINTURA, "Metal")
-	caja(cuerpo, "Piloto", Vector3(0.32, 0.12, 0.08), Vector3(0, 2.48, 3.1), Z(), Color8(255, 30, 20), "Glow")
+	# El guardabarros y el portamatrícula se unen al subchasis, no al eje móvil.
+	tubo(cuerpo, "PuenteColin", Vector3(0, 2.44, 1.77), Vector3(0, 2.14, 2.18), 0.20, NEGRO, "Metal", false)
+	tubo(cuerpo, "SoportePlaca", Vector3(0, 2.41, 3.03), Vector3(0, 1.95, 3.18), 0.095, NEGRO, "Metal", false)
+	cil(cuerpo, "SoporteIntermitentes", 0.066, 0.7, Vector3(0, 2.3, 2.95), "x", NEGRO, "Metal")
+	var piloto := caja(cuerpo, "Piloto", Vector3(0.32, 0.12, 0.08), Vector3(0, 2.48, 3.1), Z(), Color8(255, 30, 20), "Glow")
 	caja(cuerpo, "Matricula", Vector3(0.5, 0.34, 0.03), Vector3(0, 1.95, 3.2), Vector3(-10, 0, 0), Color8(235, 230, 200), "Plastic")
 	caja(cuerpo, "MatriculaNum", Vector3(0.4, 0.1, 0.035), Vector3(0, 1.95, 3.2), Vector3(-10, 0, 0), NEGRO, "Plastic")
 	for lado2 in [-1.0, 1.0]:
-		caja(cuerpo, "Intermitente%s" % ("L" if lado2 < 0 else "R"), Vector3(0.16, 0.08, 0.08), Vector3(0.36 * lado2, 2.3, 2.95), Z(), Color8(255, 150, 20), "Glow")
+		caja(cuerpo, "Intermitente%s" % ("L" if lado2 < 0 else "R"), Vector3(0.16, 0.08, 0.08), Vector3(0.36 * lado2, 2.3, 2.95), Z(), Color8(255, 150, 20), "Plastic")
 	# --- pata de cabra (lado izquierdo; se ve cuando está aparcada)
 	var pata := tubo(cuerpo, "PataCabra", Vector3(-0.35, 1.15, 0.2), Vector3(-0.85, 0.05, 0.45), 0.08, NEGRO, "Metal")
 	# --- rueda trasera
@@ -377,7 +465,7 @@ static func construir(raiz: Node3D) -> Dictionary:
 	tubo(giro, "TorreR", Vector3(0.15, 0.12, 0.0), Vector3(0.15, 0.42, 0.18), 0.08, NEGRO, "Metal")
 	cil(giro, "PunoL", 0.14, 0.32, Vector3(-0.85, 0.42, 0.2), "x", CAUCHO, "Rubber")
 	cil(giro, "PunoR", 0.14, 0.32, Vector3(0.85, 0.42, 0.2), "x", CAUCHO, "Rubber")
-	caja(giro, "LevaFreno", Vector3(0.45, 0.04, 0.06), Vector3(0.78, 0.45, 0.02), Vector3(0, 15, 0), ALUMINIO, "Steel")
+	var leva := caja(giro, "LevaFreno", Vector3(0.45, 0.04, 0.06), Vector3(0.78, 0.45, 0.02), Vector3(0, 15, 0), ALUMINIO, "Steel")
 	caja(giro, "LevaEmbrague", Vector3(0.45, 0.04, 0.06), Vector3(-0.78, 0.45, 0.02), Vector3(0, -15, 0), ALUMINIO, "Steel")
 	cil(giro, "BombaFreno", 0.12, 0.18, Vector3(0.5, 0.48, 0.2), "x", NEGRO, "Metal")
 	for lado4 in [-1.0, 1.0]:
@@ -386,11 +474,17 @@ static func construir(raiz: Node3D) -> Dictionary:
 		cil(giro, "Espejo" + n4, 0.24, 0.05, Vector3(0.74 * lado4, 0.9, 0.07), "z", NEGRO, "Metal")
 		cil(giro, "Cristal" + n4, 0.2, 0.01, Vector3(0.74 * lado4, 0.9, 0.1), "z", Color8(150, 170, 190), "Glass")
 	# relojes
+	tubo(giro, "SoporteReloj", Vector3(0, 0.42, 0.2), Vector3(0, 0.58, 0.05), 0.1, NEGRO, "Metal")
 	cil(giro, "Reloj", 0.36, 0.14, Vector3(0, 0.62, 0.05), "y", NEGRO, "Metal")
 	cil(giro, "RelojCara", 0.3, 0.02, Vector3(0, 0.7, 0.05), "y", Color8(230, 230, 220), "Glow")
+	var aguja := Node3D.new()
+	aguja.name = "Indicador"
+	giro.add_child(aguja)
+	aguja.position = Vector3(0, 0.714, 0.05)
+	caja(aguja, "Aguja", Vector3(0.016, 0.007, 0.14), Vector3(0, 0, -0.05), Z(), Color8(204, 35, 24), "Plastic")
 	# faro (con luz) y guardabarros delantero
 	var faro := cil(giro, "Faro", 0.55, 0.35, Vector3(0, -0.12, -0.4), "z", NEGRO, "Metal", 0.4)
-	cil(giro, "FaroCristal", 0.48, 0.02, Vector3(0, -0.12, -0.58), "z", Color8(255, 245, 210), "Glow")
+	var cristal := cil(giro, "FaroCristal", 0.48, 0.02, Vector3(0, -0.12, -0.6), "z", Color8(255, 245, 210), "Glow")
 	cil(giro, "FaroAro", 0.56, 0.05, Vector3(0, -0.12, -0.57), "z", CROMO, "Steel")
 	var luz := SpotLight3D.new()
 	luz.name = "Luz"
@@ -424,6 +518,8 @@ static func construir(raiz: Node3D) -> Dictionary:
 	return {"cuerpo": cuerpo, "giro": giro, "horquilla": horq, "rueda_tras": rueda_tras, "rueda_del": rueda_del,
 		"basculante": basc, "deslizante": desl, "amortiguadores": amorts,
 		"neu_tras": rueda_tras.get_parent().get_meta("neumatico"), "neu_del": rueda_del.get_parent().get_meta("neumatico"),
+		"lente_del": _lente(cristal, Color8(255, 245, 210)), "lente_tras": _lente(piloto, Color8(255, 30, 20)),
+		"ultima_carga": -1.0, "contacto": false, "faro_activo": false, "leva": leva, "pedal": pedal, "aguja": aguja,
 		"luz": luz, "faro": faro, "pata": pata, "cartel": cartel}
 
 
@@ -446,6 +542,7 @@ static func amortiguador(am: Node3D, basc: Node3D) -> void:
 	var va := am.get_node("Vastago") as MeshInstance3D
 	va.scale = Vector3(1, largo * 0.75, 1)
 	va.position = Vector3(0, largo * 0.375, 0)
+	(am.get_node("AsientoSuperior") as Node3D).position.y = largo - 0.255
 	var mu := am.get_node("Muelle") as MeshInstance3D
 	mu.scale = Vector3(1, maxf(0.2, largo - 0.42), 1)
 	mu.position = Vector3(0, 0.14 + (largo - 0.42) * 0.5, 0)

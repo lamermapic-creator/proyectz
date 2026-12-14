@@ -54,7 +54,7 @@ done
 
 if [ ${#SOLO[@]} -eq 0 ]; then
 	# Balística, variedad física de muertes y manejo de moto.
-	for prueba in balistica:BALISTICA manejo_moto:MANEJO_MOTO variedad_ragdoll:VARIEDAD_RAGDOLL cornisa_bucle:CORNISA marcha_armada:MARCHA_ARMADA audio_superficies:AUDIO_SUPERFICIES mando:MANDO rueda_combate:RUEDA acceso_moto:ACCESO_MOTO barrio_interiores:BARRIO; do
+	for prueba in balistica:BALISTICA manejo_moto:MANEJO_MOTO suspension_dinamica:SUSPENSION_DINAMICA detalles_moto:DETALLES_MOTO variedad_ragdoll:VARIEDAD_RAGDOLL cornisa_bucle:CORNISA marcha_armada:MARCHA_ARMADA peso_marcha:PESO_MARCHA audio_superficies:AUDIO_SUPERFICIES mando:MANDO rueda_combate:RUEDA acceso_moto:ACCESO_MOTO barrio_interiores:BARRIO; do
 		archivo="${prueba%%:*}"; marca="${prueba##*:}"
 		salida="$("$GODOT" --headless --path "$RAIZ" --fixed-fps 60 -s "res://tests/$archivo.gd" 2>&1)"
 		grep -E "^($marca|MANEJO |VARIEDAD |MAL )" <<<"$salida"
