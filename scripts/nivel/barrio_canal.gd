@@ -1,94 +1,83 @@
-extends Node3D
-## Patrulla del Canal. La misión es opcional y se reinicia con la escena.
+extends "res://scripts/nivel/mapa_libre.gd"
+## Mapa de pruebas libre. Ninguna casa activa una misión ni emite ruido al entrar.
 const RONDAS := [
 	Vector3(-6, 0, 3), Vector3(9, 0, -12), Vector3(-30, 0, 0),
 	Vector3(49, 0, 4), Vector3(-4, 0, -62), Vector3(8, 0, -90),
 	Vector3(-52, 0, 108), Vector3(45, 0, 111), Vector3(-82, 0, 53),
 	Vector3(84, 0, -65), Vector3(-38, 0, -112), Vector3(30, 0, -107)
 ]
-const SALIDA := Vector3(0, 0, -140)
-@onready var jugador: Jugador = $Jugador
-var pendientes: Array[Node3D] = []
-var completada := false
-var _aviso := Label.new()
-var _marca := Label.new()
-var _siguiente := 0.0
-var _objetivo := Vector3.ZERO
-var _metros := 0
+const EQUIPO_CASAS := ["Revolver", "Subfusil", "Escopeta", "Francotirador"]
 
 
 func _ready() -> void:
-	_agrupar_detalles(self, ["Paso", "Marca"])
+	_zona_obras()
+	_agrupar_detalles(self, ["Paso", "Marca", "Reflectante", "Nervio", "Fleje", "Cierre"])
 	for i in 4:
 		_agrupar_detalles(get_node("Bloque%d" % i), ["Cristal", "Montante"])
-	var director := DirectorZombis.new()
-	director.name = "Zombis"
-	director.reaparecer = false
-	add_child(director)
-	director.preparar(self)
-	# Los puntos están en el asfalto. El servidor aún no tiene la región
-	# sincronizada en _ready, por lo que consultarla aquí devuelve el origen.
-	for i in RONDAS.size():
-		director.crear_zombi(RONDAS[i], fmod(i * 137.5, 360.0))
-	var moto := Moto.new()
-	moto.position = Vector3(7, 0, 80)
-	add_child(moto)
 	for i in 4:
 		var casa := get_node("Casa%d" % i) as Node3D
-		pendientes.append(casa)
 		var luz := casa.get_node("LuzInterior") as OmniLight3D
 		luz.distance_fade_enabled = true
 		luz.distance_fade_begin = 60.0
 		luz.distance_fade_shadow = 38.0
 		luz.distance_fade_length = 16.0
-	Opciones.aplicar_calidad(get_tree())
-	var capa := CanvasLayer.new()
-	add_child(capa)
-	capa.add_child(_aviso)
-	_aviso.position = Vector2(24, 70)
-	_aviso.add_theme_font_size_override("font_size", 15)
-	Jugador._contorno(_aviso, 4)
-	_aviso.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_marca.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_marca.add_theme_font_size_override("font_size", 15)
-	Jugador._contorno(_marca, 4)
-	_marca.modulate = Color("ffdc91")
-	capa.add_child(_marca)
+	preparar_mapa(RONDAS, [Vector3(7, 0, 80), Vector3(-8, 0, -131)])
+	for i in 4:
+		var casa := get_node("Casa%d" % i) as Node3D
+		dejar_equipo(EQUIPO_CASAS[i], casa.to_global(Vector3(1, 0.30, 5)), casa.rotation.y + 0.45)
+	dejar_equipo("Hacha", Vector3(9, 0, 51), 0.65)
+	dejar_equipo("Palanca", Vector3(-10, 0, 62), -0.5)
 
 
-func _physics_process(dt: float) -> void:
-	if completada or jugador.health <= 0:
-		return
-	_siguiente -= dt
-	if _siguiente > 0:
-		return
-	_siguiente = 0.1
-	var posicion := jugador.global_position
-	var destino := SALIDA
-	var distancia := INF
-	for casa in pendientes:
-		var local := casa.to_local(posicion)
-		if absf(local.x) < 13 and absf(local.z) < 9 and local.y > 0 and local.y < 8:
-			pendientes.erase(casa)
-			Efectos.sonido(self, "PickupGear", posicion, 0.55)
-			Ruido.emitir(self, posicion, 38.0, Ruido.IMPACTO, jugador)
-			break
-	for casa in pendientes:
-		var entrada := casa.to_global(Vector3(0, 0, 8))
-		if posicion.distance_squared_to(entrada) < distancia:
-			distancia = posicion.distance_squared_to(entrada)
-			destino = entrada
-	_metros = ceili(Rbx.flat(destino - posicion).length() * 0.31)
-	_objetivo = destino + Vector3.UP * 5.5
-	if not pendientes.is_empty():
-		_aviso.text = "CANAL   ·   Registra las casas   %d/4" % (4 - pendientes.size())
-	elif posicion.distance_to(SALIDA) > 7:
-		_aviso.text = "CANAL   ·   Llega a la salida norte"
+## Un carril despejado en el centro permite circular en ambos sentidos.
+func _zona_obras() -> void:
+	var hormigon := Color("817f73")
+	var chapa := Color("405c64")
+	var borde := Color("263a41")
+	var aviso := Color("eca641")
+	_bloque("Barrera", Vector3(-10, 1.55, 57), Vector3(9, 3.1, 1.4), hormigon)
+	_bloque("Pretil", Vector3(-10, 1.8, 39), Vector3(9, 3.6, 1.4), hormigon)
+	for z in [57, 39]:
+		for x in [-13, -10, -7]:
+			_bloque("Reflectante", Vector3(x, 2.45, z + 0.71), Vector3(1.5, 0.5, 0.04), aviso, false)
+	_bloque("Contenedor", Vector3(10, 4, 34), Vector3(9, 8, 16), chapa, true, "Metal")
+	for i in 10:
+		_bloque("Nervio", Vector3(5.48, 4, 27 + i * 1.55), Vector3(0.15, 7.7, 0.24), borde, false)
+	for x in [6, 9.9, 14]:
+		_bloque("Cierre", Vector3(x, 4, 42.05), Vector3(0.15, 7.9, 0.15), borde, false)
+	_bloque("Caja", Vector3(12, 1.4, 47), Vector3(4, 2.8, 4), Color("957352"), true, "Wood")
+	for x in [10.6, 13.4]:
+		_bloque("Fleje", Vector3(x, 1.4, 47), Vector3(0.19, 2.84, 4.05), borde, false)
+
+
+var _mallas := {}
+
+
+func _bloque(id: String, pos: Vector3, tam: Vector3, color: Color, solido := true, material := "Concrete") -> void:
+	var pieza := MeshInstance3D.new()
+	pieza.name = id
+	pieza.position = pos
+	if not _mallas.has(id):
+		var caja := BoxMesh.new()
+		caja.size = tam
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.roughness = 0.82
+		caja.material = mat
+		_mallas[id] = caja
+	pieza.mesh = _mallas[id]
+	add_child(pieza)
+	if solido:
+		var cuerpo := StaticBody3D.new()
+		cuerpo.set_meta("superficie_audio", material)
+		pieza.add_child(cuerpo)
+		var col := CollisionShape3D.new()
+		var forma := BoxShape3D.new()
+		forma.size = tam
+		col.shape = forma
+		cuerpo.add_child(col)
 	else:
-		completada = true
-		_marca.visible = false
-		_aviso.text = "CANAL   ·   Patrulla completada"
-		Efectos.sonido(self, "UiOpen", null, 0.65)
+		pieza.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Agrupar por fachada conserva el descarte por visibilidad de cada edificio.
@@ -117,26 +106,3 @@ func _agrupar_detalles(padre: Node3D, prefijos: Array) -> void:
 		detalle.multimesh = lote
 		detalle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		padre.add_child(detalle)
-
-
-func _process(_dt: float) -> void:
-	_marca.visible = not completada and _metros > 2 and jugador.health > 0 and not jugador.arsenal.interfaz.abierto()
-	_aviso.visible = jugador.health > 0 and not jugador.arsenal.interfaz.abierto()
-	if not _marca.visible:
-		return
-	var cam := jugador.camara
-	var pantalla := get_viewport().get_visible_rect().size
-	var punto := cam.unproject_position(_objetivo)
-	if cam.is_position_behind(_objetivo):
-		var derecha := cam.to_local(_objetivo).x > 0
-		punto = Vector2(pantalla.x if derecha else 0.0, pantalla.y * 0.5)
-	var margen := Vector2(52, 42)
-	var centro := punto.clamp(margen, pantalla - margen)
-	var icono := "◆"
-	if punto.x < margen.x:
-		icono = "◀"
-	elif punto.x > pantalla.x - margen.x:
-		icono = "▶"
-	_marca.text = "%s  %d m" % [icono, _metros]
-	_marca.reset_size()
-	_marca.position = (centro - _marca.size * 0.5).round()

@@ -18,7 +18,7 @@ func _probar() -> void:
 	var posiciones := {}
 	for z in director.zombis():
 		posiciones[z.global_position.round()] = true
-	if posiciones.size() != 12 or get_first_node_in_group(Moto.GRUPO) == null:
+	if posiciones.size() != 12 or get_nodes_in_group(Moto.GRUPO).size() != 2:
 		printerr("MAL población del Canal")
 		quit(1)
 		return
@@ -53,11 +53,56 @@ func _probar() -> void:
 		Input.parse_input_event(tecla)
 		var local := casa.to_local(j.global_position)
 		print("Casa ",i," interior ",local)
-		if current_scene.pendientes.size() != 3 - i or local.z >= 12 or local.z < -13 or local.y < 0:
+		if local.z >= 12 or local.z < -13 or local.y < 0:
 			quit(1)
 			return
-	j.teletransportar(current_scene.SALIDA, 0)
+		var hallado := false
+		for item in j.arsenal.suelo:
+			if item.name == current_scene.EQUIPO_CASAS[i] and casa.to_local(item.nodo.global_position).length() < 8:
+				hallado = true
+		if not hallado:
+			printerr("MAL equipo casa ", i)
+			quit(1)
+			return
+	var disponibles := {}
+	for item in j.arsenal.suelo:
+		disponibles[item.name] = true
+	for item in j.arsenal.inventario.values():
+		disponibles[item.name] = true
+	var fallos := 0
+	for nombre in Armas.WEAPONS:
+		if not disponibles.has(nombre):
+			printerr("MAL falta ", nombre)
+			fallos += 1
+	for xz in [Vector2(-10, 57), Vector2(-10, 39), Vector2(10, 34), Vector2(12, 47)]:
+		var hit := j.raycast(Vector3(xz.x, 12, xz.y), Vector3.DOWN * 14)
+		if hit.is_empty() or hit.position.y < 2.7:
+			fallos += 1
+	# Verificar las funciones del jugador en el propio mapa, además de las formas.
+	j.teletransportar(Vector3(-10, 0, 59.3), 0)
 	for i in 12:
 		await physics_frame
-	print("BARRIO completada=", current_scene.completada, " fallos=", 0 if current_scene.completada else 1)
-	quit(0 if current_scene.completada else 1)
+	var salto = j.find_vault()
+	if salto == null or not j.start_vault(salto):
+		printerr("MAL inicio de salto sobre la barrera")
+		fallos += 1
+	for i in 90:
+		await physics_frame
+	if j.vaulting != null or j.global_position.z >= 56.3:
+		printerr("MAL fin del salto ", j.global_position)
+		fallos += 1
+	j.teletransportar(Vector3(-10, 0, 41.0), 0)
+	j.arsenal.select_slot(1)
+	for i in 70:
+		await physics_frame
+	j.arsenal.set_rest(true)
+	if j.arsenal.rest == null:
+		printerr("MAL apoyo en pretil ", j.arsenal.rest_motivo)
+		fallos += 1
+	j.arsenal.end_rest()
+	for x in [-3, 0, 3]:
+		if not j.raycast(Vector3(x, 1.5, 81), Vector3(0, 0, -60)).is_empty():
+			printerr("MAL carril central ", x)
+			fallos += 1
+	print("BARRIO casas=4 equipo=", disponibles.size(), " fallos=", fallos)
+	quit(int(fallos > 0))

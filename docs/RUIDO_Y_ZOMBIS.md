@@ -555,12 +555,12 @@ de agonía prefijada. La revisión posterior añade caídas aleatorias y contrac
 breves y decrecientes: véase `FISICA_Y_MANEJO.md`. No cambia la selección de objetivos de la IA ni cuándo causa daño.
 Implementación, pruebas, límites y capturas: [Física y manejo](FISICA_Y_MANEJO.md).
 
-## Persecución y patrulla del Canal
+## Persecución y pruebas libres en el Canal
 
 El director asigna a cada zombi un rumbo central o lateral por turnos. Tras confirmar al jugador, el zombi proyecta el movimiento observado hasta 0,48 s y busca un punto navegable a un lado de su trayectoria. Si una pared corta esa vía o cambia la planta, persigue la posición observada. La separación se reduce al acercarse y desaparece a 4 studs. La pista original conserva el lugar y la hora de la percepción. Al perder al jugador se aplica la búsqueda por última posición y velocidad conocidas.
 
-El Canal tiene doce puntos de aparición, sin reaparición durante la patrulla. Al entrar en cada casa por primera vez se emite un impacto de radio 38. El objetivo final está al norte. Al morir se reinicia la escena y el progreso de la patrulla.
+El Canal tiene doce puntos de aparición. Los zombis vuelven al reiniciar la escena. En las casas se oyen las acciones del jugador, sin sonidos automáticos por cruzar la entrada.
 
 Los intervalos de visión tienen fases distintas. A partir de 32 y 80 studs la pose se actualiza a unos 30 y 15 Hz, respectivamente. La física y los ataques siguen a su frecuencia habitual. La expresión facial se omite a más de 48 studs. F6 permite inspeccionar las poses a frecuencia completa.
 
-Ejecuta `godot --headless --fixed-fps 60 -s tests/coste_horda.gd` para medir 480 cuadros de simulación tras 120 de calentamiento con 45 zombis. Compara los percentiles en el mismo equipo y con carga equivalente. Esta prueba excluye el renderizado. `tests/barrio_interiores.gd` comprueba aparición, flancos, rutas, entradas y final de la patrulla.
+Ejecuta `godot --headless --fixed-fps 60 -s tests/coste_horda.gd` para medir 480 cuadros de simulación tras 120 de calentamiento con 45 zombis. Compara los percentiles en el mismo equipo y con carga equivalente. Esta prueba excluye el renderizado. `tests/barrio_interiores.gd` comprueba aparición, flancos, rutas, entradas, equipo, obstáculos, salto y apoyo.

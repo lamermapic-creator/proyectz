@@ -1,3 +1,9 @@
+## 2026-12-14 — Barrio del Canal como mapa de pruebas libre
+
+- Se retiran la patrulla, el marcador de salida y el ruido automático al entrar en una casa. El jugador puede recorrer el barrio en cualquier orden.
+- Hay dos motos y doce zombis. El equipo inicial y los objetos de las cuatro casas y de las obras permiten probar las once armas. En la calle central hay barreras, una caja y un contenedor para probar coberturas y parkour.
+- La inicialización de navegación, población, vehículos y equipo se comparte desde `scripts/nivel/mapa_libre.gd`. Se comprueban el salto sobre la barrera, el apoyo en el pretil y el acceso a la moto por ambos lados.
+
 ## 2026-12-14 — Conducción, transiciones y rueda de armas
 
 - La dirección responde con más precisión cerca del centro y se recupera antes al contravirar. El cálculo de agarre distingue la pendiente y la resistencia del aire. Las ruedas giran por separado durante el derrape.
