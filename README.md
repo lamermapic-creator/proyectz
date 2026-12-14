@@ -15,7 +15,7 @@ Ver `docs/RUIDO_Y_ZOMBIS.md`.
 
 ## Controles
 WASD moverse · Shift correr (tumbado: reptar rápido) · Espacio saltar/sortear/trepar · C o Ctrl agacharse ·
-Z cuerpo a tierra · Q/E asomarse · Rueda acercar/alejar cámara · 1-4 armas · Clic der. apuntar (arma de fuego) o guardia (arma blanca o
+Z cuerpo a tierra · Q/E asomarse · Rueda acercar/alejar cámara · Tab rueda de armas · I inventario · Clic der. apuntar (arma de fuego) o guardia (arma blanca o
 sin arma) · Clic izq. disparar/golpear (sin arma: puñetazos) · Clic der. + Espacio bloquear (justo a tiempo: parada) · Clic der. + doble Espacio empujón · G patada (al que está en el suelo: pisotón; con otros de pie cerca, mirando hacia abajo) · R recargar ·
 X apoyar el arma · F recoger · V cambiar de hombro · Colgado: A/D moverse, Espacio subir, S soltarse · Esc pausa.
 Solo en el editor: F1 menú de trucos, F4 estamina infinita, F5 balas infinitas, F6 ver el ruido y el estado de los zombis,
@@ -36,11 +36,13 @@ F7 zombis sordos, F8 zombis ciegos.
 | Tumbarse / apoyar arma / asomarse | Cruceta arriba / abajo / lados | Cruceta arriba / abajo / lados |
 | Pausa | Menú | Options |
 
-En la rueda, apunta a una ranura con la palanca izquierda y confirma con A o Cruz. En la moto, RT/R2 acelera, LT/L2 frena o retrocede, A/Cruz activa el freno de mano y Y/Triángulo baja. Pulsa L3 para apuntar, R1/RB para atacar, R3 para las luces y usa la cruceta arriba o abajo para inclinarte en el aire.
+En la [rueda de armas](docs/capturas/rueda-armas.png), selecciona con la palanca izquierda o la cruceta y confirma con A/Cruz. X/Cuadrado guarda y B/Círculo cancela. Con ratón, pulsa un sector o el centro para guardar. Con teclado, usa las flechas e Intro, Espacio para guardar y Esc para cancelar.
+
+En la moto, RT/R2 acelera, LT/L2 frena o retrocede, A/Cruz activa el freno de mano y Y/Triángulo baja. Pulsa L3 para apuntar, R1/RB para atacar, R3 para las luces y usa la cruceta arriba o abajo para inclinarte en el aire.
 
 ## Pruebas automáticas
 `tests/ejecutar_pruebas.sh <ruta a Godot 4.7.2>` importa el proyecto, compila todos los scripts, pasa las
-29 pruebas de ruido, vista y zombis, las de moto, combate, ragdoll, balística y manejo (110 comprobaciones en total) y arranca
+29 pruebas de ruido, vista y zombis, las de moto, combate, ragdoll, balística y manejo (111 comprobaciones en total) y arranca
 el menú y el nivel buscando errores (~6-7 minutos, sin ventana). En Windows se ejecuta con Git Bash. Detalle
 en `docs/RUIDO_Y_ZOMBIS.md`, sección "Pruebas".
 

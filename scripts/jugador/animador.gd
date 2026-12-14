@@ -190,6 +190,7 @@ var tool_shown := true
 var was_hang := false
 var swing_arma := 0.0
 var levantarse = null     # tras un ragdoll: {t0, arriba} (ver Jugador._ragdoll_levantarse)
+var _carga_moto := 0.0
 var pie_moto := 0.0      # en la moto, parado: el pie izquierdo baja al suelo (0-1)
 var moto_de_pie := 0.0   # en la moto, en el aire: se levanta sobre los estribos
 var correr_libre := false
@@ -1901,6 +1902,9 @@ func _paso_cc(now: float, dt: float) -> void:
 	var a: Dictionary = ar.cc_anim(ac)
 	var pose_golpe := CombateCC.pose(a, u)
 	var e := _cc_env(u)
+	# Mezclar los canales según su contribución real a la pose final.
+	# La guardia parcial no debe sustituir de golpe la trayectoria del brazo.
+	var mezcla := e / maxf(0.0001, lerpf(base_w, 1.0, e))
 	cc_rapido = true
 	var brazos_accion := false
 	for k in pose_golpe:
@@ -1914,7 +1918,7 @@ func _paso_cc(now: float, dt: float) -> void:
 			cc_pose[k] = lerpf(float(cc_pose.get(k, 0.0)), v, e)
 		else:
 			brazos_accion = true
-			cc_pose[k] = lerpf(float(cc_pose.get(k, v)), v, e) if base_w > 0.01 else v
+			cc_pose[k] = lerpf(float(cc_pose.get(k, v)), v, mezcla)
 	if brazos_accion:
 		cc_w = lerpf(base_w, 1.0, e)
 	if ac.tipo == "patada" or ac.tipo == "pisoton":
@@ -2136,7 +2140,7 @@ func _process(dt: float) -> void:
 	if rig == null or feet.is_empty():
 		return
 	dt = minf(dt, 0.1)
-	if jugador.health <= 0 or jugador.L.knocked or jugador.moto != null:
+	if jugador.health <= 0 or jugador.L.knocked or jugador.ragdoll != null:
 		_modo_pose = Vector3i(-1, -1, -1)
 		_pose_anterior.clear()
 	else:
@@ -2160,11 +2164,21 @@ func _preparar_transicion_pose() -> void:
 		maniobra = 1
 	elif l.get("hang") != null:
 		maniobra = 2
-	var modo := Vector3i(int(l.stance == 2), int(float(l.proneP) > 0.001), maniobra)
+	elif l.get("moto") != null:
+		maniobra = 3
+	elif jugador.levantando_moto != null:
+		maniobra = 4
+	var modo := Vector3i(int(l.stance), int(float(l.proneP) > 0.001), maniobra)
 	var accion = jugador.arsenal.cc.accion
 	var golpe := float(accion.t0) if accion != null else -1.0
 	if _modo_pose.x >= 0 and (_modo_pose != modo or _accion_pose != golpe):
+		# Al cambiar de apoyo se conserva el último fotograma dibujado, incluso
+		# si la transición anterior no llegó a completarse.
 		_mezcla_pose_dur = 0.14 if _modo_pose != modo else 0.08
+		if _modo_pose.z != maniobra and (maniobra >= 3 or _modo_pose.z >= 3):
+			_mezcla_pose_dur = 0.16
+		elif accion != null:
+			_mezcla_pose_dur = minf(_mezcla_pose_dur, float(accion.dur) * 0.22)
 		_mezcla_pose_t = 0.0
 		for nombre in rig.M:
 			_pose_anterior[nombre] = (rig.M[nombre] as RigPersonaje.Motor).transform
@@ -2271,6 +2285,10 @@ func update_rig(dt: float) -> void:
 	# EN LA MOTO (L.moto, ver Jugador._estado_moto): el cuerpo va sentado; la velocidad es de la moto,
 	# no de las piernas (nada de pasos, carrera ni balanceos de andar)
 	var mt = L.get("moto")
+	if mt == null:
+		_carga_moto = 0.0
+		pie_moto = 0.0
+		moto_de_pie = 0.0
 	if mt != null:
 		speed = 0.0
 	acc = acc.lerp((lv - prev_lv) / maxf(dt, 1e-3), minf(1, dt * 6))
@@ -2449,16 +2467,16 @@ func update_rig(dt: float) -> void:
 		## mete un poco más que la moto con la cabeza recta; en el aire se levanta sobre los estribos.
 		var cpo: Transform3D = mt.cuerpo
 		var v_m: float = mt.vel
-		var tuck := clampf((absf(v_m) - 25.0) / 40.0, 0.0, 1.0)
+		var tuck := smoothstep(25.0, 65.0, absf(v_m))
 		var k_sub: float = mt.subir
-		pie_moto = Rbx.damp(pie_moto, 1.0 if (mt.parada and k_sub >= 1.0) else 0.0, 5.0, dt)
+		pie_moto = Rbx.damp(pie_moto, smoothstep(0.78, 1.0, k_sub) if mt.parada and not mt.aire else 0.0, 8.0, dt)
 		moto_de_pie = Rbx.damp(moto_de_pie, 0.35 if mt.aire else 0.0, 6.0, dt)
 		var incl_m: float = mt.incl
 		Mr.transform = Rbx.cf(0, moto_de_pie, 0.05) * Rbx.ang(-0.16 - 0.08 * tuck, 0, incl_m * 0.18 - pie_moto * 0.06)
 		smooth_j(Mr, "Root", 12, dt)
 		pelvis_cf = fk(root_cf, Mr)
-		var acel_m: float = mt.acel
-		waistP -= (0.42 + 0.3 * tuck - clampf(acel_m * 0.006, -0.15, 0.12) - moto_de_pie * 0.4) * smoothstep(0.15, 0.85, k_sub)
+		_carga_moto = Rbx.damp(_carga_moto, clampf(mt.acel * 0.006, -0.15, 0.12) if not mt.aire else 0.0, 12.0, dt)
+		waistP -= (0.42 + 0.3 * tuck - _carga_moto - moto_de_pie * 0.4) * smoothstep(0.15, 0.85, k_sub)
 		neckP += (0.36 + 0.3 * tuck) * smoothstep(0.15, 0.85, k_sub)
 		var carga_lateral := sin(PI * smoothstep(0.0, 0.8, k_sub)) * float(mt.get("lado", -1.0))
 		waistR -= incl_m * 0.12 + carga_lateral * 0.24
@@ -2473,9 +2491,12 @@ func update_rig(dt: float) -> void:
 				t_m = t_m.lerp((mt.pie_suelo as Vector3) + Vector3(0, 0.32, 0), Rbx.smooth(pie_moto))
 			if k_sub < 1.0:
 				# Parte de ambos pies de pie. El interior cruza primero; el exterior se apoya hasta sentarse.
-				var suelo: Vector3 = (mt.pie_suelo as Vector3) + Vector3.UP * 0.32 + cpo.basis.x * (sgn * hip_x)
+				var suelo: Vector3 = (mt.pie_acceso as Vector3) + Vector3.UP * 0.32 + cpo.basis.x * (sgn * hip_x)
 				if sgn != float(mt.get("lado", -1.0)):
-					var cruce := smoothstep(0.0 if mt.get("montaje_rapido", false) else 0.04, 0.82, k_sub)
+					# k_sub ya entra y sale suavemente. Otra curva completa acelera
+					# demasiado la bota justo cuando pasa por encima del asiento.
+					var avance := clampf(k_sub / 0.94, 0.0, 1.0)
+					var cruce := lerpf(avance, Rbx.smooth(avance), 0.25)
 					t_m = suelo.lerp(t_m, cruce)
 					t_m += cpo.basis.y * (sin(PI * cruce) * 2.15) + cpo.basis.z * (sin(PI * cruce) * 0.65)
 				else:
@@ -3869,7 +3890,7 @@ func update_rig(dt: float) -> void:
 		var r_m := cpo2.basis.x
 		var d_m := (-cpo2.basis.z - cpo2.basis.y * 0.6).normalized()
 		var rot_m := Basis(r_m, -d_m, r_m.cross(-d_m)).orthonormalized()
-		var w_m := clampf((float(mt.subir) - 0.35) / 0.5, 0.0, 1.0)
+		var w_m := smoothstep(0.26, 0.86, float(mt.subir))
 		for s in ["L", "R"]:
 			if (s == "L" and not left_free) or (s == "R" and (not right_free or hand_ik.has("R"))):
 				continue

@@ -1,9 +1,9 @@
 extends CanvasLayer
 ## Dos vistas del inventario del Arsenal con una escala de tiempo compartida.
 const FACTOR_TIEMPO := 0.2
-const RADIO_INTERIOR := 60.0
-const RADIO_EXTERIOR := 164.0
-const SEPARACION := 0.065
+const RADIO_INTERIOR := 76.0
+const RADIO_EXTERIOR := 204.0
+const SEPARACION := 0.035
 var _indices_rueda: Array[int] = []
 
 var _filtro: ColorRect
@@ -43,22 +43,87 @@ func _ready() -> void:
 
 var _sector_mando := -1
 var _disco_mando: Control
+var _aviso := ""
+var _stick_activo := false
+var _con_mando := false
+var _ultima_arma := ""
+
+
+func _resaltar(i: int) -> void:
+	if i != _sector_mando:
+		_sector_mando = i
+		_aviso = ""
+		_disco_mando.queue_redraw()
+
+
+func _recorrer(sentido: int) -> void:
+	var n := _indices_rueda.size()
+	var i := _sector_mando
+	if i == -1 and sentido < 0:
+		i = 0
+	for paso in n:
+		i = posmod(i + sentido, n)
+		if not arsenal.arma_en_hueco(Armas.SLOTS[_indices_rueda[i]].Id).is_empty():
+			_resaltar(i)
+			return
+
+
+func _entrada_rueda(e: InputEvent) -> bool:
+	var boton := -1
+	var tecla := -1
+	if e is InputEventJoypadButton and e.pressed:
+		boton = e.button_index
+		_con_mando = true
+	elif e is InputEventKey and e.pressed and not e.echo:
+		tecla = e.physical_keycode if e.physical_keycode else e.keycode
+		_con_mando = false
+	elif e is InputEventMouseMotion or e is InputEventMouseButton:
+		_con_mando = false
+		if e is InputEventMouseButton and e.pressed:
+			if e.button_index == MOUSE_BUTTON_RIGHT:
+				_cerrar()
+			elif e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				_recorrer(1 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+			elif e.button_index == MOUSE_BUTTON_LEFT:
+				var delta := _desplazamiento(e.position)
+				_resaltar(_sector(delta))
+				if delta.length() < RADIO_INTERIOR:
+					_guardar()
+				elif _sector_mando >= 0:
+					_elegir(_indices_rueda[_sector_mando])
+		elif e is InputEventMouseMotion:
+			_resaltar(_sector(_desplazamiento(e.position)))
+		return true
+	else:
+		return false
+	_disco_mando.queue_redraw()
+	if boton in [JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN] or tecla in [KEY_RIGHT, KEY_DOWN]:
+		_recorrer(1)
+	elif boton in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_UP] or tecla in [KEY_LEFT, KEY_UP]:
+		_recorrer(-1)
+	elif boton == JOY_BUTTON_A or tecla in [KEY_ENTER, KEY_KP_ENTER]:
+		if _sector_mando >= 0:
+			_elegir(_indices_rueda[_sector_mando])
+	elif boton == JOY_BUTTON_X or tecla == KEY_SPACE:
+		_guardar()
+	else:
+		return false
+	return true
 
 
 func _input(evento: InputEvent) -> void:
+	if abierto() and _rueda and _entrada_rueda(evento):
+		get_viewport().set_input_as_handled()
+		return
 	if evento is InputEventJoypadButton and evento.pressed:
 		if abierto() and evento.button_index in [JOY_BUTTON_B, JOY_BUTTON_START]:
 			_cerrar()
 			get_viewport().set_input_as_handled()
 			return
-		if abierto() and _rueda and evento.button_index == JOY_BUTTON_A and _sector_mando >= 0:
-			_elegir(_indices_rueda[_sector_mando])
-			get_viewport().set_input_as_handled()
-			return
 	evento = Mando.tecla_equivalente(evento, {JOY_BUTTON_LEFT_SHOULDER: KEY_TAB, JOY_BUTTON_BACK: KEY_I})
 	if not evento is InputEventKey or not evento.pressed or evento.echo:
 		return
-	var tecla: int = evento.physical_keycode
+	var tecla: int = evento.physical_keycode if evento.physical_keycode else evento.keycode
 	if _raiz.visible:
 		if tecla == KEY_ESCAPE or tecla == (KEY_TAB if _rueda else KEY_I):
 			_cerrar()
@@ -79,11 +144,17 @@ func abierto() -> bool:
 
 func _process(_dt: float) -> void:
 	if abierto() and _rueda and is_instance_valid(_disco_mando):
-		var eje := Mando.palanca(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
-		var sector := _sector(eje.normalized() * (RADIO_INTERIOR + RADIO_EXTERIOR) * 0.5) if eje.length() > 0.28 else -1
-		if sector != _sector_mando:
-			_sector_mando = sector
+		if _ultima_arma != arsenal.equipado or (_aviso == "Recarga en curso" and arsenal.recargando <= 0.0):
+			_ultima_arma = arsenal.equipado
+			_aviso = ""
 			_disco_mando.queue_redraw()
+		var eje := Mando.palanca(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
+		if eje.length() < 0.22:
+			_stick_activo = false
+		elif eje.length() > 0.42 or _stick_activo:
+			_stick_activo = true
+			_con_mando = true
+			_resaltar(_sector_palanca(eje))
 	if abierto() and (arsenal.J.health <= 0 or get_tree().paused):
 		_cerrar()
 
@@ -93,9 +164,22 @@ func _exit_tree() -> void:
 		_cerrar(false)
 
 
+func _retirar_disco() -> void:
+	if is_instance_valid(_disco_mando):
+		_disco_mando.hide()
+		_disco_mando.queue_free()
+		_disco_mando = null
+
+
 func _mostrar(rueda: bool) -> void:
+	_retirar_disco()
+	_aviso = ""
+	_stick_activo = false
+	_con_mando = Mando.dispositivo() >= 0
+	arsenal.cancelar_pedidos()
 	_sector_mando = -1
 	if not _raiz.visible:
+		arsenal.cc_espacio(false)
 		_raton_anterior = Input.mouse_mode
 		arsenal.J.firing = false
 		arsenal.J.aiming = false
@@ -114,32 +198,32 @@ func _mostrar(rueda: bool) -> void:
 	for hijo in _centro.get_children():
 		_centro.remove_child(hijo)
 		hijo.queue_free()
+	if rueda:
+		_crear_rueda()
+		return
 	var pila := VBoxContainer.new()
 	pila.add_theme_constant_override("separation", 12)
 	_centro.add_child(pila)
-	var titulo := EstiloUI.titulo("RUEDA DE ARMAS" if rueda else "INVENTARIO", 26)
+	var titulo := EstiloUI.titulo("INVENTARIO", 26)
 	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pila.add_child(titulo)
-	if rueda:
-		_crear_rueda(pila)
-	else:
-		var capacidad := Label.new()
-		capacidad.text = "%d / %d armas · %s" % [arsenal.inventario.size(), arsenal.capacidad(), "Mochila puesta" if arsenal.mochila_puesta else "Sin mochila"]
-		pila.add_child(capacidad)
-		for i in Armas.SLOTS.size():
-			var id: String = Armas.SLOTS[i].Id
-			if not arsenal.mochila_puesta and id in ["Corta3", "BlancaLarga"]:
-				continue
-			var fila := Label.new()
-			fila.text = _texto_hueco(i, true)
-			pila.add_child(fila)
-		var accion := "Quitar mochila · dejar el excedente en el suelo" if arsenal.mochila_puesta else "Ponerse la mochila"
-		var boton_mochila := EstiloUI.boton(accion, func():
-			_cerrar()
-			arsenal.solicitar_mochila()
-		)
-		boton_mochila.disabled = not arsenal.mochila_puesta and not arsenal.mochila_al_alcance()
-		pila.add_child(boton_mochila)
+	var capacidad := Label.new()
+	capacidad.text = "%d / %d armas · %s" % [arsenal.inventario.size(), arsenal.capacidad(), "Mochila puesta" if arsenal.mochila_puesta else "Sin mochila"]
+	pila.add_child(capacidad)
+	for i in Armas.SLOTS.size():
+		var id: String = Armas.SLOTS[i].Id
+		if not arsenal.mochila_puesta and id in ["Corta3", "BlancaLarga"]:
+			continue
+		var fila := Label.new()
+		fila.text = _texto_hueco(i, true)
+		pila.add_child(fila)
+	var accion := "Quitar mochila · dejar el excedente en el suelo" if arsenal.mochila_puesta else "Ponerse la mochila"
+	var boton_mochila := EstiloUI.boton(accion, func():
+		_cerrar()
+		arsenal.solicitar_mochila()
+	)
+	boton_mochila.disabled = not arsenal.mochila_puesta and not arsenal.mochila_al_alcance()
+	pila.add_child(boton_mochila)
 	var cerrar := EstiloUI.boton("Cerrar · Esc", _cerrar)
 	cerrar.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pila.add_child(cerrar)
@@ -163,56 +247,77 @@ func _animar_filtro(visible_filtro: bool) -> void:
 		_transicion.tween_callback(_filtro.hide)
 
 
-func _crear_rueda(pila: VBoxContainer) -> void:
+func _crear_rueda() -> void:
+	_ultima_arma = arsenal.equipado
 	_indices_rueda.clear()
 	for i in Armas.SLOTS.size():
 		if arsenal.mochila_puesta or Armas.SLOTS[i].Id in ["Corta", "Corta2", "Larga"]:
 			_indices_rueda.append(i)
-	var disco := Control.new()
-	_disco_mando = disco
-	disco.custom_minimum_size = Vector2.ONE * (RADIO_EXTERIOR * 2.0 + 8.0)
-	disco.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	pila.add_child(disco)
-	var centro := disco.custom_minimum_size / 2.0
-	disco.draw.connect(func():
-		var resaltado := _sector_mando if _sector_mando >= 0 else _sector(disco.get_local_mouse_position() - centro)
-		for i in _indices_rueda.size():
-			var nombre := arsenal.arma_en_hueco(Armas.SLOTS[_indices_rueda[i]].Id)
-			var color := Color("24343d") if not nombre.is_empty() else Color("182027")
-			if not nombre.is_empty() and i == resaltado:
-				color = Color("406e80")
-			var poligono := _poligono_sector(centro, i)
-			disco.draw_colored_polygon(poligono, color)
-			poligono.append(poligono[0])
-			var equipado := not nombre.is_empty() and nombre == arsenal.equipado
-			disco.draw_polyline(poligono, Color("e7ab75") if equipado else Color("658492"), 1.5, true)
-	)
-	disco.mouse_exited.connect(disco.queue_redraw)
-	disco.gui_input.connect(func(evento: InputEvent):
-		if evento is InputEventMouseMotion:
-			disco.queue_redraw()
-		elif evento is InputEventMouseButton and evento.button_index == MOUSE_BUTTON_LEFT and evento.pressed:
-			var i := _sector(evento.position - centro)
-			if i >= 0:
-				_elegir(_indices_rueda[i])
-	)
+	_disco_mando = Control.new()
+	_disco_mando.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_raiz.add_child(_disco_mando)
+	_disco_mando.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_disco_mando.draw.connect(_dibujar_rueda)
+	_disco_mando.resized.connect(_disco_mando.queue_redraw)
+
+
+func _escala() -> float:
+	var tam := _disco_mando.size
+	return clampf(minf(tam.x / 480.0, tam.y / 520.0), 0.1, 1.6)
+
+
+func _desplazamiento(pos: Vector2) -> Vector2:
+	return (pos - _disco_mando.size * 0.5) / _escala()
+
+
+func _rotulo(texto: String, pos: Vector2, tam: int, color: Color, ancho: float) -> void:
+	var fuente := _disco_mando.get_theme_default_font()
+	while tam > 10 and fuente.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > ancho:
+		tam -= 1
+	_disco_mando.draw_string(fuente, pos + Vector2(-ancho * 0.5, tam * 0.34), texto, HORIZONTAL_ALIGNMENT_CENTER, ancho, tam, color)
+
+
+func _dibujar_rueda() -> void:
+	var d := _disco_mando
+	d.draw_set_transform(d.size / 2.0, 0.0, Vector2.ONE * _escala())
+	var oro := Color("ffc269")
+	var gris := Color("a7b6bd")
+	var blanco := Color("faf6ed")
+	var paso := TAU / _indices_rueda.size()
+	var accion := "GUARDAR" if arsenal.armado() else "SIN ARMA"
+	var destino := arsenal.equipado if arsenal.armado() else "Manos libres"
+	_rotulo("E Q U I P O", Vector2(0,-232), 17, blanco, 220)
 	for i in _indices_rueda.size():
-		var rotacion := -PI / 2.0 + i * TAU / _indices_rueda.size()
-		var rotulo := Label.new()
-		rotulo.text = _texto_hueco(_indices_rueda[i], false)
-		rotulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		rotulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		rotulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		disco.add_child(rotulo)
-		rotulo.size = Vector2(104, 38)
-		rotulo.position = centro + Vector2.from_angle(rotacion) * 112.0 - rotulo.size / 2.0
-	var guardar := EstiloUI.boton("Guardar", _guardar)
-	guardar.custom_minimum_size = Vector2.ZERO
-	guardar.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	disco.add_child(guardar)
-	guardar.size = Vector2(92, 40)
-	guardar.position = centro - guardar.size / 2.0
-	guardar.disabled = arsenal.equipado.is_empty()
+		var id: String = Armas.SLOTS[_indices_rueda[i]].Id
+		var nombre := arsenal.arma_en_hueco(id)
+		var vacio := nombre.is_empty()
+		var activo := not vacio and nombre == arsenal.equipado
+		var foco := i == _sector_mando
+		var ang := -PI / 2.0 + i * paso
+		var pos := Vector2.from_angle(ang) * 139.0
+		var pol := _poligono_sector(Vector2.ZERO, i)
+		var fondo := Color("10171dea") if not vacio else Color("10171dbd")
+		d.draw_colored_polygon(pol, Color("634522f5") if foco else fondo)
+		pol.append(pol[0])
+		d.draw_polyline(pol, oro if foco else Color("62717a"), 1.5, true)
+		if activo or foco:
+			var arco := paso * 0.5 - SEPARACION
+			d.draw_arc(Vector2.ZERO, RADIO_EXTERIOR - 4, ang - arco, ang + arco, 48, oro if activo else blanco, 5.0, true)
+		var categoria := "CORTA" if id.begins_with("Corta") else "LARGA"
+		_rotulo("EN MANO" if activo else categoria, pos - Vector2(0,21), 12, oro if activo else gris, 96)
+		_rotulo(nombre if not vacio else "Vacío", pos, 19, blanco if not vacio else gris, 105)
+		if not vacio:
+			var detalle := _texto_hueco(_indices_rueda[i], false).split("\n")
+			_rotulo(detalle[1] if detalle.size() > 1 else "CONTACTO", pos + Vector2(0,22), 13, gris, 94)
+		if foco:
+			destino = categoria if vacio else nombre
+			accion = "VACÍO" if vacio else ("GUARDAR" if activo else "EQUIPAR")
+	d.draw_circle(Vector2.ZERO, 68, Color("0c1116f5"), true, -1, true)
+	d.draw_arc(Vector2.ZERO, 68, 0, TAU, 80, oro, 1.5, true)
+	_rotulo(accion, Vector2(0,-10), 16, oro, 112)
+	_rotulo(destino, Vector2(0,12), 13, blanco, 108)
+	var ayuda := "Cruceta / stick   ·   A / × elegir   ·   X / □ guardar   ·   B / ○ cerrar" if _con_mando else "Clic / Intro elegir   ·   Espacio guardar   ·   Esc cerrar"
+	_rotulo(_aviso if _aviso else ayuda, Vector2(0,232), 15, oro if _aviso else blanco, 452)
 
 
 func _poligono_sector(centro: Vector2, indice: int) -> PackedVector2Array:
@@ -226,6 +331,16 @@ func _poligono_sector(centro: Vector2, indice: int) -> PackedVector2Array:
 		var direccion := Vector2.from_angle(angulo + lerpf(-semi, semi, paso / 20.0))
 		puntos.append(centro + direccion * RADIO_INTERIOR)
 	return puntos
+
+
+# Las separaciones son decorativas para la palanca. Al apuntar justo hacia
+# abajo entre dos sectores conservar el contiguo, nunca uno del otro lado.
+func _sector_palanca(eje: Vector2) -> int:
+	var paso := TAU / _indices_rueda.size()
+	var angulo := eje.angle() + PI / 2.0
+	if _sector_mando >= 0 and absf(wrapf(angulo - _sector_mando * paso, -PI, PI)) <= paso * 0.5 + 0.07:
+		return _sector_mando
+	return posmod(roundi(angulo / paso), _indices_rueda.size())
 
 
 func _sector(desde_centro: Vector2) -> int:
@@ -256,8 +371,17 @@ func _texto_hueco(i: int, detalle: bool) -> String:
 func _elegir(i: int) -> void:
 	if arsenal.arma_en_hueco(Armas.SLOTS[i].Id).is_empty():
 		return
-	_cerrar()
-	arsenal.select_slot(i)
+	if arsenal.select_slot(i):
+		_cerrar()
+	else:
+		_aviso = "Espera a terminar la acción"
+		if arsenal.recargando > 0.0:
+			_aviso = "Recarga en curso"
+		elif arsenal.J.moto != null and not Armas.en_moto(arsenal.arma_en_hueco(Armas.SLOTS[i].Id)):
+			_aviso = "En moto solo puedes equipar armas de una mano"
+		elif arsenal.J.stance == 2:
+			_aviso = "No disponible en esta postura"
+		_disco_mando.queue_redraw()
 
 
 func _guardar() -> void:
@@ -268,6 +392,9 @@ func _guardar() -> void:
 
 
 func _cerrar(animar := true) -> void:
+	if not abierto():
+		return
+	_retirar_disco()
 	if _raiz.visible and animar:
 		Efectos.sonido(self, "UiClose", null, 0.29)
 	_raiz.hide()

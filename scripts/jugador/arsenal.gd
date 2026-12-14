@@ -464,24 +464,24 @@ func guardar_ya() -> void:
 	end_rest()
 
 
-func select_slot(i: int) -> void:
+func select_slot(i: int) -> bool:
 	if recogiendo != null or not cambio_mochila.is_empty():
-		return
+		return false
 	if i < 0 or i >= Armas.SLOTS.size() or switching != null or J.health <= 0 or J.colgado != null:
-		return
+		return false
 	if J.L.knocked or J.L.gettingUp or J.vaulting != null:
-		return
-	if recargando > 0.0:
-		return
+		return false
+	if recargando > 0.0 or cc.accion != null or J.ragdoll != null or J.levantando_moto != null:
+		return false
 	var target := arma_en_hueco(Armas.SLOTS[i].Id)
 	# en la moto solo armas de una mano (la otra va en el manillar)
 	if J.moto != null and target != "" and target != equipado and not Armas.en_moto(target):
 		J.notify("En la moto solo puedes usar armas de una mano")
-		return
+		return false
 	# tumbado solo se puede sacar el cuchillo como arma blanca
 	if target != "" and target != equipado and (J.stance == 2 or J.prone_p > 0.001) and Armas.es_larga_blanca(target):
 		J.notify("Tumbado solo puedes usar el arma blanca corta")
-		return
+		return false
 	if armado():
 		if target == equipado:
 			target = ""
@@ -490,6 +490,7 @@ func select_slot(i: int) -> void:
 		J.firing = false
 	elif target != "":
 		_equipar(target)
+	return true
 
 
 ## al tirarse al suelo con un arma blanca larga en la mano, se guarda primero
@@ -1149,6 +1150,15 @@ func _esperar_frenada(tipo: String) -> bool:
 	return false
 
 
+var _siguiente_golpe := ""
+const VENTANA_COMBO := 0.18
+
+func cancelar_pedidos() -> void:
+	_siguiente_golpe = ""
+	_golpe_tras_frenar = ""
+	_puno_pedido = -9.0
+
+
 func melee() -> void:
 	if _esperar_frenada("arma"):
 		return
@@ -1157,11 +1167,19 @@ func melee() -> void:
 	var w := cfg()
 	if w.is_empty() or w.Kind != "Melee" or J.health <= 0 or J.vaulting != null or J.ragdoll != null or J.L.gettingUp:
 		return
-	if switching != null or ahora() < draw_until or cc.accion != null:
+	if switching != null or ahora() < draw_until:
 		return
 	var now := ahora()
-	if now - last_melee < w.Cooldown:
+	var disponible := last_melee + float(w.Cooldown)
+	if cc.accion != null:
+		if cc.accion.tipo != "golpe":
+			return
+		disponible = maxf(disponible, float(cc.accion.t0) + float(cc.accion.dur))
+	if now < disponible or cc.accion != null:
+		if disponible - now <= VENTANA_COMBO and cc_puede():
+			_siguiente_golpe = equipado
 		return
+	_siguiente_golpe = ""
 	if J.stamina < w.Stamina * 0.5 and not J.estamina_infinita:
 		J.notify("Estás agotado")
 		return
@@ -1508,6 +1526,9 @@ func _cc_paso(dt: float) -> void:
 		var u := (now - float(ac.t0)) / float(ac.dur)
 		if u >= 1.0 or not cc_puede(ac.tipo == "patada" or ac.tipo == "pisoton"):
 			cc.accion = null
+			cc_golpes.clear()
+			if u < 1.0 or not cc_puede():
+				cancelar_pedidos()
 			# puñetazo pedido mientras daba el anterior: sale ya (combinación)
 			if ac.tipo == "puno" and now - _puno_pedido < 0.4:
 				_puno_pedido = -9.0
@@ -1818,6 +1839,13 @@ func actualizar(dt: float) -> void:
 				if pedido == "arma": melee()
 				else: punetazo()
 	_cc_paso(dt)
+	if _siguiente_golpe != "":
+		if equipado != _siguiente_golpe or not cc_puede() or interfaz.abierto() or not cambio_mochila.is_empty():
+			_siguiente_golpe = ""
+		elif cc.accion == null and now >= last_melee + float(cfg().Cooldown):
+			melee()
+	if J.health <= 0 or J.ragdoll != null or switching != null or J.vaulting != null or J.L.gettingUp:
+		golpes_pendientes.clear()
 	if recogiendo != null:
 		_paso_recoger()
 	# terminar de guardar el arma y sacar la siguiente

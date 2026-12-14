@@ -44,6 +44,16 @@ func probar() -> void:
 		prueba._paso_direccion(1.0 / 60.0, 1.0, false, 30.0, 0.0, 30.0)
 		max_lateral = maxf(max_lateral, absf(prueba.yaw_rate * 30.0))
 	comprobar(max_lateral <= lateral + 0.01, "frenar y girar comparten el agarre")
+	var giro_inicial := prueba.yaw_rate
+	for i in 12:
+		prueba._paso_direccion(1.0 / 60.0, -1.0, false, 30.0, 0.0, 0.0)
+	comprobar(giro_inicial < 0.0 and prueba.yaw_rate > 0.0, "contravirar cambia de sentido sin arrastrar el giro previo")
+	var rumbo := prueba.rumbo
+	prueba._paso_direccion(1.0 / 60.0, -1.0, false, 0.0, 0.0, 0.0)
+	comprobar(is_equal_approx(prueba.rumbo, rumbo) and prueba.yaw_rate == 0.0, "parada sin giro residual")
+	for i in 60:
+		prueba._paso_direccion(1.0 / 60.0, -1.0, false, -4.0, 0.0, 0.0)
+	comprobar(prueba.yaw_rate < 0.0, "el giro se invierte en marcha atrás")
 	prueba.free()
 	piloto.free()
 	await frenos()
@@ -92,6 +102,7 @@ func frenos() -> void:
 		await process_frame
 		m.paso(1.0 / 60.0, {"gas": 1.0, "giro": 0.75, "freno_mano": true})
 	var tras_medio_segundo := m.vel_h.length()
+	comprobar(absf(m._giro_delantero - m._giro_ruedas) > 0.2, "la rueda trasera pierde rotación al derrapar")
 	comprobar(tras_medio_segundo < 14.0, "Espacio frena al derrapar aunque W siga presionada")
 	for i in 60:
 		await process_frame

@@ -107,6 +107,7 @@ var _formas := []              # [CollisionShape3D, transform original]: se incl
 
 var n := {}                    # nodos del modelo (ModeloMoto.construir)
 var _giro_ruedas := 0.0
+var _giro_delantero := 0.0
 var _ruido_t := 0.0
 var _golpeados := {}           # id del objetivo -> hora del último golpe
 var _reloj := 0.0
@@ -415,6 +416,7 @@ func paso(dt: float, mandos: Dictionary) -> void:
 	var v_f := vel_h.dot(f)
 	var v_l := vel_h.dot(r)
 	var vf_inicial := v_f
+	var cambio_externo := 0.0
 	var frenaba_avance := f_in > 0.05 and v_f > 0.5
 	if mano or f_in <= 0.05 or g_in > 0.05 or frenaba_avance:
 		_espera_atras = 0.0
@@ -461,7 +463,10 @@ func paso(dt: float, mandos: Dictionary) -> void:
 						v_f = move_toward(v_f, -ATRAS * f_in, 11.0 * paso_atras)
 			# rozamiento, aire y freno motor
 			var roce := 1.0 + 0.0025 * v_f * v_f + (2.5 if (g_in < 0.05 and motor_on) else 0.0) + (4.0 if not motor_on and piloto == null else 0.0)
+			var antes_roce := v_f
 			v_f = move_toward(v_f, 0.0, roce * dt)
+			# El aire y la gravedad no consumen el agarre lateral del neumático.
+			cambio_externo = signf(v_f - antes_roce) * minf(absf(v_f - antes_roce), 0.0025 * antes_roce * antes_roce * dt)
 			# GRAVEDAD en las cuestas: cuesta arriba frena (y si no aceleras, se va hacia atrás); cuesta abajo empuja
 			# (con una sola rueda, la gravedad ya va en vel_v: ver _mover)
 			if not aparcada:
@@ -470,7 +475,9 @@ func paso(dt: float, mandos: Dictionary) -> void:
 					# delante metida en un hueco no había forma de sacarla marcha atrás)
 					var empujando_atras := piloto != null and f_in > 0.05 and g_in < 0.05 and v_f <= 0.1
 					var k_g := 0.08 if empujando_atras else 1.0
-					v_f -= GRAV * sin(cab_suelo) * dt * k_g
+					var gravedad := -GRAV * sin(cab_suelo) * dt * k_g
+					v_f += gravedad
+					cambio_externo += gravedad
 					if empujando_atras:
 						v_f = clampf(v_f, -ATRAS, 0.0)
 					if f_in > 0.05 and g_in < 0.05 and _espera_atras > 0.0 and _espera_atras <= PAUSA_ATRAS:
@@ -482,7 +489,7 @@ func paso(dt: float, mandos: Dictionary) -> void:
 			if mano:
 				var fuerza_freno := FRENO_MANO * (1.0 if apoyo == 2 else 0.55)
 				v_f = move_toward(v_f, 0.0, fuerza_freno * dt)
-			_paso_direccion(dt, giro_in, mano, v_f, v_l, (v_f - vf_inicial) / maxf(dt, 0.0001))
+			_paso_direccion(dt, giro_in, mano, v_f, v_l, (v_f - vf_inicial - cambio_externo) / maxf(dt, 0.0001))
 		else:
 			yaw_rate = Rbx.damp(yaw_rate, 0.0, 1.5, dt)
 			rumbo = Rbx.wrap_a(rumbo + yaw_rate * dt)
@@ -529,7 +536,12 @@ func _paso_direccion(dt: float, giro_in: float, mano: bool, v_f: float, v_l: flo
 	if piloto == null:
 		giro_in = 0.0
 	var antes := direccion
-	direccion = Rbx.damp(direccion, -giro_in * lim, lerpf(9.0, 5.0, smoothstep(6.0, 45.0, va)), dt)
+	# Precisión cerca del centro con stick, recorrido completo con A/D.
+	var orden := giro_in * (0.66 + 0.34 * giro_in * giro_in)
+	var respuesta := lerpf(10.0, 6.0, smoothstep(6.0, 45.0, va))
+	if orden * direccion >= 0.0:
+		respuesta *= 1.55 # enderezar y contravirar sin arrastrar la curva previa
+	direccion = Rbx.damp(direccion, -orden * lim, respuesta, dt)
 	# El ángulo medio integra el giro de este paso, en vez de usar solo el valor final.
 	var media := (antes + direccion) * 0.5
 	derrapando = Rbx.damp(derrapando, smoothstep(8.0, 22.0, va) if mano and absf(giro_in) > 0.15 else 0.0, 10.0, dt)
@@ -540,14 +552,18 @@ func _paso_direccion(dt: float, giro_in: float, mano: bool, v_f: float, v_l: flo
 	var max_giro := lateral / maxf(va, 1.0) * (1.0 + 0.10 * derrapando)
 	objetivo = clampf(objetivo, -max_giro, max_giro)
 	var giro_antes := yaw_rate
-	yaw_rate = move_toward(yaw_rate, objetivo, 2.8 * dt)
+	var retorno := absf(objetivo) < absf(yaw_rate) or objetivo * yaw_rate < 0.0
+	yaw_rate = move_toward(yaw_rate, objetivo, (5.4 if retorno else 3.6) * dt)
+	if va < 0.1:
+		yaw_rate = 0.0
+		giro_antes = 0.0
 	# El límite de neumático también se cumple tras un cambio de velocidad o de frenada.
 	yaw_rate = clampf(yaw_rate, -max_giro, max_giro)
 	var delta := (giro_antes + yaw_rate) * 0.5 * dt
 	var vel := adelante() * v_f + derecha() * v_l
 	rumbo = Rbx.wrap_a(rumbo + delta)
-	vel = vel.rotated(Vector3.UP, delta * lerpf(1.0, 0.65, derrapando))
-	var lat := move_toward(vel.dot(derecha()), 0.0, lerpf(lateral, minf(lateral, AGARRE_DERRAPE), derrapando) * dt)
+	vel = vel.rotated(Vector3.UP, delta * lerpf(1.0, 0.42, derrapando))
+	var lat := move_toward(vel.dot(derecha()), 0.0, lerpf(lateral, minf(lateral * 0.34, AGARRE_DERRAPE), derrapando) * dt)
 	vel_h = adelante() * vel.dot(adelante()) + derecha() * lat
 
 
@@ -1356,14 +1372,17 @@ func _visual(dt: float) -> void:
 	if not caida:
 		cuerpo.transform = Transform3D(Basis(Vector3.RIGHT, cabeceo) * Basis(Vector3.BACK, inclinacion), Vector3(0, -hundido, 0)) * _susp_cf()
 		_susp_ruedas()
-	_neumatico(n.get("neu_del"), suelo_del)
-	_neumatico(n.get("neu_tras"), suelo_tras)
 	(n.giro as Node3D).rotation = Vector3(0, direccion, 0)
-	_giro_ruedas += velocidad() / ModeloMoto.R_RUEDA * dt * (0.0 if caida_k > 0.5 else 1.0)
-	if en_aire and gas > 0.3:
-		_giro_ruedas -= 25.0 * dt * gas # en el aire, la rueda de atrás gira loca al acelerar
+	# Integrar cada rueda por separado evita saltos de fase al aterrizar.
+	var rodadura := velocidad() / ModeloMoto.R_RUEDA * dt if caida_k <= 0.5 else 0.0
+	_giro_delantero += rodadura
+	_giro_ruedas += rodadura * (1.0 - 0.88 * derrapando)
+	if en_aire and motor_on:
+		_giro_ruedas -= 25.0 * dt * gas
 	(n.rueda_tras as Node3D).rotation.x = -_giro_ruedas
-	(n.rueda_del as Node3D).rotation.x = -_giro_ruedas * (1.0 if not en_aire else 0.98)
+	(n.rueda_del as Node3D).rotation.x = -_giro_delantero
+	_neumatico(n.get("neu_del"), suelo_del, _giro_delantero)
+	_neumatico(n.get("neu_tras"), suelo_tras)
 	(n.pata as Node3D).visible = aparcada
 	(n.luz as Light3D).visible = luces and motor_on
 	# cartel "[F] Subir" cuando el jugador está cerca a pie
@@ -1410,7 +1429,7 @@ func _susp_ruedas() -> void:
 
 
 ## parámetros del shader del neumático: el plano del suelo bajo esa rueda y el giro (para el dibujo)
-func _neumatico(neu, sup: Dictionary) -> void:
+func _neumatico(neu, sup: Dictionary, giro: float = _giro_ruedas) -> void:
 	if neu == null:
 		return
 	var mat := (neu as MeshInstance3D).material_override as ShaderMaterial
@@ -1420,7 +1439,7 @@ func _neumatico(neu, sup: Dictionary) -> void:
 	else:
 		var nn: Vector3 = (sup.normal as Vector3).normalized()
 		mat.set_shader_parameter("plano", Vector4(nn.x, nn.y, nn.z, nn.dot(sup.pos)))
-	mat.set_shader_parameter("giro", _giro_ruedas)
+	mat.set_shader_parameter("giro", giro)
 
 
 ## ---------------------------------------------------------------- sonidos sintetizados (bucles)
@@ -1676,6 +1695,7 @@ func _paso_fisica(dt: float) -> void:
 	# las ruedas siguen girando y se van frenando
 	_giro_fisica = move_toward(_giro_fisica, 0.0, 6.0 * dt)
 	_giro_ruedas += _giro_fisica * dt
+	_giro_delantero += _giro_fisica * dt
 	_visual_ruedas(dt)
 	# sin nadie que la sujete, de pie no se aguanta: el peso la vence hacia un lado (equilibrio inestable;
 	# la simulación sola podría dejarla en equilibrio sobre las dos ruedas)
@@ -1718,8 +1738,8 @@ func _cerca_del_suelo(bt: Transform3D) -> bool:
 
 func _visual_ruedas(_dt: float) -> void:
 	(n.rueda_tras as Node3D).rotation.x = -_giro_ruedas
-	(n.rueda_del as Node3D).rotation.x = -_giro_ruedas
-	_neumatico(n.get("neu_del"), {})
+	(n.rueda_del as Node3D).rotation.x = -_giro_delantero
+	_neumatico(n.get("neu_del"), {}, _giro_delantero)
 	_neumatico(n.get("neu_tras"), {})
 	var cartel: Label3D = n.cartel
 	var mostrar := false

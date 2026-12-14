@@ -1,3 +1,10 @@
+## 2026-12-14 — Conducción, transiciones y rueda de armas
+
+- La dirección responde con más precisión cerca del centro y se recupera antes al contravirar. El cálculo de agarre distingue la pendiente y la resistencia del aire. Las ruedas giran por separado durante el derrape.
+- Se suaviza el paso entre posturas, la subida a la moto desde ambos lados, el apoyo de los pies y el movimiento del torso al frenar.
+- El combate admite un golpe adicional durante los últimos 180 ms de recuperación. Se descartan impactos al interrumpir una acción y se mezcla la guardia con la trayectoria del golpe.
+- La [rueda de armas](docs/capturas/rueda-armas.png) se adapta a la pantalla. Permite seleccionar con ratón, flechas, palanca o cruceta. Si el cambio está bloqueado, conserva la selección y explica el motivo.
+
 ## 2026-12-13 — Patrulla del Canal y rendimiento gráfico
 
 - El Barrio del Canal incorpora navegación, doce zombis y una moto. La patrulla propone entrar en las cuatro casas en cualquier orden y llegar a la salida norte. Cada registro produce ruido. Se puede continuar explorando después de completar el recorrido.

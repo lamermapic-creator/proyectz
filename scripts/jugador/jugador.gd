@@ -2365,7 +2365,9 @@ func subir_moto(m: Moto, desde_f := false) -> void:
 	collision_mask = 0
 	_moto_t0 = reloj
 	_moto_desde = global_transform
-	_moto_v_prev = 0.0
+	_moto_acel = 0.0
+	_moto_v_prev = m.velocidad()
+	_moto_parada = absf(_moto_v_prev) < 1.4
 	_moto_raton_t = -9.0
 	_vel_inercia = Vector3.ZERO
 	velocity = Vector3.ZERO
@@ -2454,7 +2456,7 @@ func _paso_moto(dt: float) -> void:
 func _estado_moto(k_subir: float) -> Dictionary:
 	var m := moto
 	var cpo := m.cuerpo_cf()
-	var izq := m.derecha() * (_moto_lado if k_subir < 1.0 else -1.0)
+	var izq := -m.derecha()
 	# pie al suelo: con margen (si no, a ~2 studs/s el pie sube y baja sin parar)
 	var vm := absf(m.velocidad())
 	if m.en_aire or vm > 3.2:
@@ -2462,7 +2464,7 @@ func _estado_moto(k_subir: float) -> Dictionary:
 	elif vm < 1.4:
 		_moto_parada = true
 	# donde apoyaría el pie izquierdo parado (en el suelo, junto a la moto)
-	var pie := _moto_desde.origin - Vector3.UP * center_cur if k_subir < 1.0 else m.global_position + izq * 1.25 + m.adelante() * 0.35
+	var pie := m.global_position + izq * 1.25 + m.adelante() * 0.35
 	var gs := raycast(pie + Vector3(0, 3.0, 0), Vector3(0, -6.0, 0))
 	if not gs.is_empty():
 		pie = gs.position
@@ -2472,7 +2474,8 @@ func _estado_moto(k_subir: float) -> Dictionary:
 		"bajando": _moto_bajar_t >= 0.0,
 		"punoL": m.puno("L"), "punoR": m.puno("R"),
 		"estriboL": m.estribo("L"), "estriboR": m.estribo("R"),
-		"pie_suelo": pie, "parada": _moto_parada,
+		"pie_suelo": pie, "parada": _moto_parada and not gs.is_empty(),
+		"pie_acceso": _moto_desde.origin - Vector3.UP * center_cur,
 	}
 
 
