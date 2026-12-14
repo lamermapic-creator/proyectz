@@ -97,6 +97,13 @@ func probar() -> void:
 	comprobar(menu._novedades.is_visible_in_tree(), "Enter abre Novedades")
 	var version := str(ProjectSettings.get_setting("application/config/version"))
 	comprobar(menu._novedades.get_child(0).text.ends_with(version), "Novedades muestra la versión actual")
+	var notas: Array = menu.NOVEDADES.get(version, [])
+	comprobar(not notas.is_empty() and menu._novedades.get_child_count() == notas.size() + 2, "Hay notas de esta versión")
+	for i in notas.size():
+		var fila := menu._novedades.get_child(i + 1) as Label
+		comprobar(fila.text.ends_with(notas[i]), "Texto de novedad %d" % i)
+	var volver := menu._novedades.get_child(-1) as Button
+	comprobar(volver.get_global_rect().end.y <= 720, "Novedades cabe en la portada")
 	await tecla(KEY_ESCAPE)
 	await esperar(20)
 	comprobar(not menu._ventanas.visible and menu._boton_novedades.has_focus(), "Esc devuelve el foco a Novedades")

@@ -1,3 +1,8 @@
+## 2026-12-14 — Prototipo V0.7.8
+
+- La pantalla de inicio y el botón cuadrado de novedades muestran V0.7.8. Los dos perfiles de exportación de Windows usan 0.7.8.0 y rutas propias de la versión.
+- Esta entrega incluye los ajustes de marcha, parkour, suspensión, sonido y avisos de recogida detallados a continuación. [Frenada en el Canal](docs/capturas/canal-frenada.png).
+
 ## 2026-12-14 — Suspensión, neumáticos y frenada
 
 - La carga de cada eje cambia con la aceleración, el frenado, el terreno y la inclinación. La compresión y la extensión tienen distinta amortiguación y el recorrido termina en un tope progresivo.
@@ -286,7 +291,7 @@ La mesa del menú recibe luz fría de la ventana y luz cálida de la lámpara. L
 
 - Audio de impactos con dos variantes por familia para puños, patadas, pisotones, armas blancas, bloqueos, balas y choques de moto. Créditos y mezclas en [Sonidos](docs/SONIDOS.md).
 
-Versión actual de Proyecto Z: **0.6V**.
+Versión de esta entrada **0.6V**.
 
 - Golpes rápidos: anticipación corta, retorno del puño junto al rostro y codo que sigue el arco del arma. El tiempo del clip de Blender gobierna la animación; el cooldown regula la siguiente entrada.
 

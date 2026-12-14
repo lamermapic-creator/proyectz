@@ -8,6 +8,13 @@ const ROJO := Color("e27b52")
 const TEXTO := Color("e2ded3")
 const SUAVE := Color("969f9d")
 const NOVEDADES := {
+	"V0.7.8": [
+		"Marcha y carrera un 6 % más rápidas. El sigilo conserva su ritmo.",
+		"Pasos más suaves al frenar, agacharte y terminar de trepar.",
+		"La moto reparte el peso entre las ruedas al acelerar, frenar y aterrizar.",
+		"Los neumáticos cambian de sonido y dejan marcas al derrapar.",
+		"La rueda de equipo indica la selección con un sonido breve.",
+	],
 	"V0.7.2": [
 		"Trazadoras y fogonazos anclados al cañón desde el primer fotograma, incluso en ráfagas.",
 		"Variantes más visibles en movimiento, parkour, golpes y manejo de armas.",

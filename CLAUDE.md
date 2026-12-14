@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- 2026-12-14 · V0.7.8 usa la versión de project.godot en portada y novedades. Al publicar, revisar ambos perfiles de Windows en export_presets.cfg.
+
 - 2026-12-14 · Moto conserva la conducción cinemática. Las cargas normalizadas carga_del y carga_tras se calculan al final del paso para el siguiente. Ver docs/FISICA_Y_MANEJO.md y las pruebas suspension_dinamica y detalles_moto.
 
 - 2026-12-14 · El desplazamiento a pie se mide con tests/pruebas_ruido.gd -- andar. Al ajustar transiciones, ejecutar tests/peso_marcha.gd a 60 Hz y el escenario trepar a varias frecuencias. Conservar la referencia independiente de sigilo en ZConfig.PLAYER.StealthSpeed.
@@ -66,7 +68,7 @@
 
 - Audio de impactos con dos variantes por familia para puños, patadas, pisotones, armas blancas, bloqueos, balas y choques de moto. Créditos y mezclas en [Sonidos](docs/SONIDOS.md).
 
-Versión actual de Proyecto Z: **V0.7.2**.
+Versión actual de Proyecto Z: **V0.7.8**.
 
 - Golpes rápidos: anticipación corta, retorno del puño junto al rostro y codo que sigue el arco del arma. El tiempo del clip de Blender gobierna la animación; el cooldown regula la siguiente entrada.
 
@@ -652,7 +654,7 @@ Freesound (sonidos), Poly Haven y ambientCG (texturas/HDRI), Quaternius y Kenney
   MenuTrucos, lo crea el Jugador solo en desarrollo): interruptores, acciones y teletransporte (`Jugador.teletransportar`,
   zonas en `MenuTrucos.ZONAS`, en metros). Si se añade una zona o mecánica nueva al nivel, añadirla ahí.
 - **Pantalla de carga:** `PantallaCarga.ir_a(get_tree(), ruta)` (`scripts/ui/pantalla_carga.gd`); la usan Jugar y "Volver al menú".
-- Ejecutable: Proyecto → Exportar → Windows Desktop, PCK embebido, sin depuración → `C:\Users\ferna\Documents\godotproyectz\versiones\V0.7.2\V0.7.2.exe` (versión actual: V0.7.2; se cambia en un solo sitio, `application/config/version` de project.godot, y la ruta en export_presets.cfg) (un solo .exe, ~110 MB). Las plantillas de exportación 4.7.2 ya están instaladas.
+- Ejecutable: Proyecto → Exportar → Windows Desktop, PCK embebido, sin depuración → `C:\Users\ferna\Documents\godotproyectz\versiones\V0.7.8\V0.7.8.exe` (versión actual: V0.7.8; se cambia en un solo sitio, `application/config/version` de project.godot, y la ruta en export_presets.cfg) (un solo .exe, ~110 MB). Las plantillas de exportación 4.7.2 ya están instaladas.
 
 ## Arreglos de jugabilidad (2026-10-24, KangooG)
 - Disparo: la bala sale del `Muzzle` en la dirección del cañón (`Arsenal.salida_bala`); al apuntar/disparar el
