@@ -47,11 +47,16 @@ var _aviso := ""
 var _stick_activo := false
 var _con_mando := false
 var _ultima_arma := ""
+var _ultimo_tick := -100
 
 
 func _resaltar(i: int) -> void:
 	if i != _sector_mando:
 		_sector_mando = i
+		var ahora := Time.get_ticks_msec()
+		if i >= 0 and ahora - _ultimo_tick >= 70 and not arsenal.arma_en_hueco(Armas.SLOTS[_indices_rueda[i]].Id).is_empty():
+			_ultimo_tick = ahora
+			Efectos.sonido(self, "UiTick", null, 0.16)
 		_aviso = ""
 		_disco_mando.queue_redraw()
 
@@ -257,6 +262,10 @@ func _crear_rueda() -> void:
 	_disco_mando.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_raiz.add_child(_disco_mando)
 	_disco_mando.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# El fundido dura lo mismo con el tiempo ralentizado y deja pulsar de inmediato.
+	_disco_mando.modulate.a = 0.35
+	var entrada := _disco_mando.create_tween().set_ignore_time_scale(true)
+	entrada.tween_property(_disco_mando, "modulate:a", 1.0, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_disco_mando.draw.connect(_dibujar_rueda)
 	_disco_mando.resized.connect(_disco_mando.queue_redraw)
 

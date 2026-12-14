@@ -1,3 +1,10 @@
+## 2026-12-14 — Movimiento y transiciones a pie
+
+- De pie, la marcha pasa de 4,8 a 5,1 studs/s y la carrera de 14 a 14,9. El personaje acelera y frena antes. Se mantienen las velocidades de apuntado, agachado y cuerpo a tierra. Las duraciones de salto de barrera y trepa se multiplican por 0,95.
+- El torso responde a la aceleración en el mundo. Se normalizan las bases antes de interpolar el giro lateral y se suavizan los cambios de apoyo, la cojera y el retorno a reposo.
+- Los pies conservan el apoyo al terminar de trepar. Al aterrizar se usa el último fotograma dibujado como referencia. La prueba de marcha de cuatro segundos a 60 Hz se actualiza de 17,97 a 19,21 studs con la misma tolerancia de 0,1.
+- La rueda de equipo entra con un fundido breve y da confirmación sonora al recorrer los sectores ocupados. El aviso de recogida corresponde al objeto visible más cercano y se oculta al conducir.
+
 ## 2026-12-14 — Barrio del Canal como mapa de pruebas libre
 
 - Se retiran la patrulla, el marcador de salida y el ruido automático al entrar en una casa. El jugador puede recorrer el barrio en cualquier orden.

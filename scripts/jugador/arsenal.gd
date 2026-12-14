@@ -533,19 +533,31 @@ var recogiendo = null            # {t0, dur, item, mano, cogida}
 var ir_a_recoger = null          # {item, t0}
 
 
-func _recoger() -> void:
-	if recogiendo != null or J.colgado != null or J.vaulting != null or J.health <= 0:
-		return
-	var cerca = null
-	var mejor := 9.0
+## El aviso y la interacción comparten el mismo candidato. Descartar primero
+## por distancia para no lanzar rayos hacia todos los objetos del barrio.
+func _recogible() -> Dictionary:
+	if J.moto != null or J.levantando_moto != null or J.colgado != null or J.vaulting != null or J.health <= 0:
+		return {}
+	if J.ragdoll != null or recogiendo != null or interfaz.abierto() or not cambio_mochila.is_empty() or mochila_al_alcance():
+		return {}
+	var pies := J.global_position - Vector3.UP * J.center_cur
+	var cerca := {}
+	var mejor := 9.0 * 9.0
 	for s in suelo:
-		var d: float = ((s.nodo as Node3D).global_position - (J.global_position - Vector3(0, J.center_cur, 0))).length()
-		if d < mejor:
+		var pos := (s.nodo as Node3D).global_position
+		var d := pies.distance_squared_to(pos)
+		if d < mejor and J.raycast(J.global_position, pos - J.global_position).is_empty():
 			mejor = d
 			cerca = s
-	if cerca == null:
-		return
-	ir_a_recoger = {"item": cerca, "t0": ahora()}
+	if not cerca.is_empty() and J.moto_cercana() != null:
+		return {}
+	return cerca
+
+
+func _recoger() -> void:
+	var cerca := _recogible()
+	if not cerca.is_empty():
+		ir_a_recoger = {"item": cerca, "t0": ahora()}
 
 
 func _dist_h(item: Dictionary) -> float:
@@ -1924,9 +1936,9 @@ func actualizar(dt: float) -> void:
 		aim_block_reason = ac[1]
 	spread_bloom = maxf(0.0, spread_bloom - dt * (2.0 if J.firing else 7.0))
 	# armas en el suelo: aviso al acercarse
-	var pies := J.global_position - Vector3(0, J.center_cur, 0)
+	var candidato := _recogible() if ir_a_recoger == null else {}
 	for s in suelo:
-		(s.etiqueta as Label3D).visible = ((s.nodo as Node3D).global_position - pies).length() < 9.0
+		(s.etiqueta as Label3D).visible = is_same(s, candidato)
 	_actualizar_hud()
 
 

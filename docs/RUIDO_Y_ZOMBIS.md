@@ -415,7 +415,7 @@ tests/ejecutar_pruebas.sh /ruta/a/Godot_v4.7.2 sigilo    # solo una
 | `regeneracion` | no regenera antes de 10 s; después sí |
 | `danio_zombi` | balas (cuerpo, cabeza de un tiro, por el costado no cuenta), bate, bate a través de pared (no) |
 | `maniqui` | el maniquí sigue funcionando con las armas (regresión) |
-| `andar` | el movimiento recorre exactamente lo mismo que antes (17,97 studs en 4 s) |
+| `andar` | marcha desde parado de 19,21 studs en 4 s a 60 Hz y velocidad final de 5,1 studs/s |
 | `cadencia` | la cadencia del rifle es la misma que antes (regresión) |
 | `completo` | partida con los 4 zombis del nivel: el disparo alerta a alguno, sin errores |
 | `rendimiento` | coste por zombi con 30 zombis que te ven y te persiguen (informativo; falla si pasa de 0,5 ms) |

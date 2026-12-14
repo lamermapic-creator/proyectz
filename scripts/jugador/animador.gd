@@ -58,8 +58,9 @@ var _transferencia_lateral := 0.0
 var _flexion_lateral := 0.0
 var _torso_lateral := 0.0
 var lat_k := 0.0 # 0-1: cuánto se anda de lado (pasos laterales)
-var prev_lv := Vector3.ZERO
-var acc := Vector3.ZERO
+var _vel_anterior := Vector3.ZERO
+var _aceleracion := Vector3.ZERO
+var _carga_herida := 0.0
 var prev_yaw := 0.0
 var yaw_rate := 0.0
 var breath_t := 0.0
@@ -71,6 +72,9 @@ var fall_max := 0.0
 var idle_t := 0.0
 var feet := {}
 var replant := false
+var _al_aterrizar := false
+var _bota_izq := Vector3.INF
+var _bota_der := Vector3.INF
 var prone := 0.0
 var crouch_b := 0.0
 var lean_s := 0.0
@@ -140,6 +144,7 @@ var step_k := 0.4
 var stumble_until := 0.0
 var head_corr := 0.0
 var fat := 0.0 # cansancio 0..1 (andar con fatiga)
+var _apoyos_cornisa := {}
 var replant_paso := false # al recolocar los pies, dejar uno adelantado (tras trepar: arranca con paso natural)
 var air_runoff := false   # en el aire sin haber saltado (salir corriendo de un borde, tras un salto de valla)
 # fase continua de la marcha (brazos y torso fluidos)
@@ -569,6 +574,7 @@ func _on_estado(nuevo: String) -> void:
 		if f > 0:
 			(S.land as Muelle).impulse(-f * 10)
 		fall_max = 0
+		_al_aterrizar = true
 		replant = true
 
 
@@ -581,9 +587,15 @@ func _keep_side(frame: Transform3D, f: Dictionary, p: Vector3) -> Vector3:
 	return p
 
 
-func _ideal(frame: Transform3D, f: Dictionary, vel_h: Vector3, lead: float, extra_t: float = 0.0) -> Array:
+func _ideal(frame: Transform3D, f: Dictionary, vel_h: Vector3, lead: float, extra_t: float = 0.0, aterrizaje := false) -> Array:
 	var base := (frame * Rbx.cf(f.side * hip_x, 0, -0.18)).origin
 	base += vel_h * (extra_t + lead)
+	if aterrizaje:
+		# Conservar la posición horizontal de la bota al tomar tierra. Limitar
+		# la corrección antes de resolver paredes, bordes y altura del suelo.
+		var bota := _bota_izq if f.side < 0 else _bota_der
+		if bota.is_finite():
+			base += Rbx.flat(bota - base).limit_length(0.65)
 	base = _keep_side(frame, f, base)
 	# pared delante del pie: el pie se queda antes de la pared (no se mete dentro)
 	var hip_pt := (frame * Rbx.cf(f.side * hip_x, 0, 0)).origin
@@ -694,7 +706,7 @@ func update_feet(root_cf: Transform3D, vel: Vector3, speed: float, dt: float, gr
 		for s in feet:
 			feet[s].anim = false
 			var f: Dictionary = feet[s]
-			f.pos = _ideal(frame, f, vel_h, lead, -lead)[0]
+			f.pos = _ideal(frame, f, vel_h, lead, -lead, _al_aterrizar and not replant_paso)[0]
 			# (2026-10-30) un pie no se queda apoyado sobre una cuesta muy empinada (se metía dentro):
 			# se recoge hacia el cuerpo hasta pisar llano
 			for _i in 3:
@@ -713,10 +725,14 @@ func update_feet(root_cf: Transform3D, vel: Vector3, speed: float, dt: float, gr
 			f.roll = 0.0
 			# tras trepar: un pie (el izquierdo) queda adelantado y el otro atrás, como al terminar
 			# de subir; así el primer paso sale del pie de atrás y la carrera arranca alternando
-			if replant_paso:
+			if replant_paso and _apoyos_cornisa.has(s) and grounded:
+				f.pos = _apoyos_cornisa[s]
+			elif replant_paso:
 				var off := Rbx.look(frame) * (0.7 if s == "L" else -0.5)
 				var g := ground(f.pos + off)
 				f.pos = Vector3(f.pos.x + off.x, g[0], f.pos.z + off.z)
+		_apoyos_cornisa.clear()
+		_al_aterrizar = false
 		if replant_paso:
 			replant_paso = false
 			step_start = {"L": ahora(), "R": ahora() - 0.3}
@@ -2155,6 +2171,10 @@ func _process(dt: float) -> void:
 		if _mezcla_pose_t >= _mezcla_pose_dur:
 			_pose_anterior.clear()
 	rig.aplicar()
+	# Guardar el apoyo dibujado, pues entre dos imágenes puede haber cero,
+	# uno o varios pasos físicos. La velocidad por dt no refleja esa distancia.
+	_bota_izq = (P.LeftFoot as Node3D).global_position
+	_bota_der = (P.RightFoot as Node3D).global_position
 
 
 func _preparar_transicion_pose() -> void:
@@ -2177,6 +2197,8 @@ func _preparar_transicion_pose() -> void:
 		_mezcla_pose_dur = 0.14 if _modo_pose != modo else 0.08
 		if _modo_pose.z != maniobra and (maniobra >= 3 or _modo_pose.z >= 3):
 			_mezcla_pose_dur = 0.16
+		elif _modo_pose.z == 1 and maniobra == 0 and jugador.en_suelo:
+			_mezcla_pose_dur = 0.085
 		elif accion != null:
 			_mezcla_pose_dur = minf(_mezcla_pose_dur, float(accion.dur) * 0.22)
 		_mezcla_pose_t = 0.0
@@ -2267,7 +2289,7 @@ func _alinear_torso_lateral(pose: Transform3D, pelvis: Transform3D, cintura: Rig
 	# Se cancela el giro acumulado de la pelvis en el espacio del pecho.
 	var marco_cintura := pelvis.basis * cintura.c0.basis
 	var destino := marco_cintura.inverse() * erguido * cintura.c1.basis
-	return Transform3D(pose.basis.slerp(destino, _torso_lateral), pose.origin)
+	return Transform3D(pose.basis.orthonormalized().slerp(destino.orthonormalized(), _torso_lateral), pose.origin)
 
 
 func update_rig(dt: float) -> void:
@@ -2291,8 +2313,13 @@ func update_rig(dt: float) -> void:
 		moto_de_pie = 0.0
 	if mt != null:
 		speed = 0.0
-	acc = acc.lerp((lv - prev_lv) / maxf(dt, 1e-3), minf(1, dt * 6))
-	prev_lv = lv
+	# Derivar en el mundo antes de proyectar al torso. Girar la vista por sí
+	# solo no produce aceleración, cambiar de trayectoria sí.
+	var horizontal := Rbx.flat(vel) if mt == null else Vector3.ZERO
+	var cambio := (horizontal - _vel_anterior) / maxf(dt, 1e-3)
+	_aceleracion = _aceleracion.lerp(cambio, 1.0 - exp(-6.0 * dt))
+	_vel_anterior = horizontal
+	var acc := Rbx.vec_to_obj(root_cf, _aceleracion)
 	var dyaw := Rbx.wrap_a(yaw - prev_yaw)
 	prev_yaw = yaw
 	yaw_rate = Rbx.damp(yaw_rate, dyaw / maxf(dt, 1e-3), 8, dt)
@@ -2730,7 +2757,7 @@ func update_rig(dt: float) -> void:
 		if grounded:
 			# (2026-11-03: menos que antes; al arrancar el torso se adelantaba a las piernas)
 			S.leanP.target = clampf(-(fwd_speed * 0.008) - fwd_acc * 0.0025, -0.24, 0.1)
-			S.leanR.target = clampf(yaw_rate * speed * 0.004, -0.25, 0.25)
+			S.leanR.target = clampf(-acc.x * 0.0035, -0.20, 0.20)
 		else:
 			S.leanP.target = -0.08
 			S.leanR.target = 0.0
@@ -2796,15 +2823,20 @@ func update_rig(dt: float) -> void:
 			neckP += _ciclo("cuello_p", ph01) * ac
 			neckY += _ciclo("cuello_y", ph01) * ac
 			neckR += _ciclo("cuello_r", ph01) * ac
-		# cojera con poca vida
-		if hp_frac < 0.35 and speed > 1.5:
-			var rf: Dictionary = feet.R
-			if rf.swing == null:
-				crouch += 0.12 # se hunde al apoyar la pierna herida
-			waistR += -0.06 if rf.swing != null else 0.08
-		# balanceo de peso en reposo
-		if speed < 0.5:
-			pelvis_roll += sin(now * 0.45 + breath_t * 0.1) * 0.025
+		# Descargar la pierna herida progresivamente al despegar. La flexión y
+		# la compensación del pecho siguen el apoyo real, incluso al frenar.
+		var cojera := smoothstep(0.6, 2.0, speed) if hp_frac < 0.35 and grounded and va == null else 0.0
+		var carga_derecha := cojera if feet.R.swing == null else 0.0
+		_carga_herida = Rbx.damp(_carga_herida, carga_derecha, 14.0, dt)
+		crouch += 0.12 * _carga_herida
+		waistR += 0.14 * _carga_herida - 0.06 * cojera
+		# En reposo, llevar el peso a una pierna y compensar con el pecho.
+		var reposo := 1.0 - smoothstep(0.0, 0.9, gait_amp)
+		if grounded and va == null:
+			var balance := sin(now * 0.45 + breath_t * 0.1) * reposo * (1.0 - crouch_b)
+			cic_x += 0.045 * balance
+			pelvis_roll += 0.025 * balance
+			waistR -= 0.018 * balance
 
 		# La IK ya baja la pelvis para alcanzar el apoyo. Absorber solo la carga
 		# de la pisada, sin sumar otro agache al cruzar ni al invertir el rumbo.
@@ -2999,6 +3031,7 @@ func update_rig(dt: float) -> void:
 					f.overreach = false
 		waistP += leanP * 0.8
 		waistR += leanR * 0.6
+		neckR -= leanR * 0.45
 		waistY -= pelvis_yaw * 1.25 # contrarrotación de hombros
 		neckP -= (leanP * 0.8 + pelvis_pitch) * 0.7
 		# rodillas hacia delante: el punto de referencia está lejos delante y a la altura de la cadera,
@@ -3042,8 +3075,20 @@ func update_rig(dt: float) -> void:
 					var wy := minf(hip_p.y - leg_len * 0.78 + scr, va.topY - 0.2)
 					wall_f = Vector3(wall_f.x, maxf(wy, va.feetY + 0.15), wall_f.z)
 					var w_up := Movimientos.sortear("trepar_sube_" + s, p)
-					var top_p: Vector3 = va.edge + d * (0.45 if s == "R" else 0.9) + rv * (sgn * hip_x)
-					top_p = Vector3(top_p.x, va.topY + 0.35 + sin(PI * w_up) * 0.5, top_p.z)
+					# Conservar el punto de apoyo en el mundo durante la salida
+					# del muro. La pierna adelantada necesita sitio para toda la bota.
+					if not L.vault.has("apoyo_" + s):
+						var paso := 0.88 if s == "L" else -0.32
+						var apoyo: Vector3 = L.vault.pEnd + d * paso + rv * (sgn * hip_x)
+						apoyo.y = va.topY
+						var punta := ground(apoyo + d * 0.42)
+						if absf(float(punta[0]) - va.topY) > 0.32:
+							apoyo -= d * paso
+						L.vault["apoyo_" + s] = apoyo
+					var top_p: Vector3 = L.vault["apoyo_" + s]
+					if p > 0.92:
+						_apoyos_cornisa[s] = top_p
+					top_p.y += 0.35 + sin(PI * w_up) * 0.5
 					var base2: Vector3 = leg_targets.get(s, wall_f)
 					leg_targets[s] = base2.lerp(wall_f, wS).lerp(top_p, w_up)
 				leg_targets.poleL = hip_p + d * 3 - rv * hip_x + Y * 1.2
@@ -3366,12 +3411,12 @@ func update_rig(dt: float) -> void:
 		var elbow := lerpf(0.18 + absf(swing) * 0.3, lerpf(1.25, 1.65, (sin(gait_ph - 0.35) * (1.0 if s == "R" else -1.0) + 1.0) * 0.5), run_k)
 		if flail > 0.05:
 			swing += sin(now * 18 + (1.5 if s == "L" else 0.0)) * flail * 0.6
-		if speed < 0.5:
-			swing = 0.04 + sin(breath_t) * 0.02
-			# agachado y quieto: brazos algo adelantados y doblados, listos (como en el ciclo de Blender)
-			if grounded and va == null:
-				swing += 0.4 * crouch_b
-				elbow += 0.75 * crouch_b
+		# Dejar que los brazos vuelvan a la postura de reposo al terminar
+		# el último paso, sin saltar al cruzar un umbral de velocidad.
+		if grounded and va == null and prep_k <= 0.0 and flail < 0.05:
+			var quieto := 1.0 - smoothstep(0.0, 0.75, gait_amp)
+			swing = lerpf(swing, 0.04 + sin(breath_t) * 0.02 + 0.4 * crouch_b, quieto)
+			elbow += 0.75 * crouch_b * quieto
 		run_arm = maxf(run_arm, run_k)
 		# por delante la mano cruza un poco hacia el centro del pecho (sin pasar de la línea media)
 		arm_t[s] = {"sh": Rbx.ang(swing + 0.06 * run_k, -sgn_a * 0.28 * run_k * maxf(0.0, a_run), abd), "el": Rbx.ang(elbow, 0, 0)}

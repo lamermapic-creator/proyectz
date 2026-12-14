@@ -688,7 +688,7 @@ func start_vault(v: Dictionary) -> bool:
 	var face_dist := maxf(0.5, (Vector3(e.x, 0, e.z) - Vector3(p0.x, 0, p0.z)).dot(d))
 	if v.kind == "vault":
 		# rápido si vas corriendo, más pausado si vas andando
-		v.dur = clampf(0.95 - hs * 0.028, 0.55, 0.9) + v.h * 0.04
+		v.dur = (clampf(0.95 - hs * 0.028, 0.55, 0.9) + v.h * 0.04) * C.PLAYER.ParkourTimeScale
 		var over: Vector3 = e + d * (v.depth * 0.42)
 		v.pMid = Vector3(over.x, maxf(v.topY + 1.58, p0.y + 0.42), over.z)
 		var land: Vector3 = e + d * (v.depth + 1.4)
@@ -710,7 +710,7 @@ func start_vault(v: Dictionary) -> bool:
 		v.vel_medio = d * minf(subida, bajada)
 		v.exitVel = d * minf(maxf(hs, 5.5), bajada * 2.0)
 	else:
-		v.dur = 0.85 + v.h * 0.14
+		v.dur = (0.85 + v.h * 0.14) * C.PLAYER.ParkourTimeScale
 		v.hang = Vector3(e.x, 0, e.z) - d * 0.75
 		v.pullY = v.topY + 0.58
 		# agarrado en el aire (más alto que la posición de colgar): no baja para volver a subir
@@ -1555,7 +1555,8 @@ func update_character(dt: float) -> void:
 	elif sprinting:
 		speed = C.PLAYER.SprintSpeed
 	else:
-		speed = (C.PLAYER.AimSpeed if aiming else C.PLAYER.WalkSpeed) * C.STANCE[stance].Speed
+		var paso: float = C.PLAYER.WalkSpeed if stance == 0 else C.PLAYER.StealthSpeed
+		speed = (C.PLAYER.AimSpeed if aiming else paso) * C.STANCE[stance].Speed
 		# bloqueando o en plena patada / empujón: casi sin moverse (combate cuerpo a cuerpo, Arsenal.cc)
 		if arsenal.cc.bloqueo:
 			speed *= 0.55

@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- 2026-12-14 · El desplazamiento a pie se mide con tests/pruebas_ruido.gd -- andar. Al ajustar transiciones, ejecutar tests/peso_marcha.gd a 60 Hz y el escenario trepar a varias frecuencias. Conservar la referencia independiente de sigilo en ZConfig.PLAYER.StealthSpeed.
+
 - 2026-12-14 · El Barrio del Canal es un mapa de pruebas libre. Esta decisión sustituye la patrulla del 13 de diciembre. Crear la geometría antes de preparar_mapa para que se incluya en la navegación. Ver tests/barrio_interiores.gd y tests/acceso_moto.gd.
 
 - 2026-12-14 · La rueda llama a Arsenal.select_slot y se cierra al aceptar el cambio. La entrada de palanca conserva el sector al soltar. Probar tests/rueda_combate.gd y tests/manejo_moto.gd a 60 Hz.

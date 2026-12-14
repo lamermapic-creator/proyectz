@@ -6,17 +6,19 @@ const STUD := 0.31 # metros por stud
 
 const PLAYER := {
 	# (más lentas que en Roblox, a pedido: 6.5 / 18.5 / 8.5 / 4.5 se veían demasiado rápidas)
-	"WalkSpeed": 4.8,          # ~1.5 m/s (andar normal)
-	"SprintSpeed": 14.0,       # ~4.3 m/s (carrera realista; aún se deja atrás a los zombies que caminan)
-	"SprintAccel": 5.0,        # arranque de la carrera (más explosivo que andar)
+	"WalkSpeed": 5.1,          # ~1.58 m/s de pie
+	"StealthSpeed": 4.8,       # base antes de aplicar el factor de postura agachado o tumbado
+	"SprintSpeed": 14.9,       # ~4.62 m/s de pie
+	"SprintAccel": 5.4,        # arranque de la carrera (más explosivo que andar)
 	"CrouchSprintSpeed": 6.8,  # correr agachado
 	"CrouchSprintDrain": 1.6,  # gasta un 60 % más de estamina que correr de pie
 	"ProneSprintSpeed": 3.2,   # reptar rápido tumbado (Shift), ~1 m/s
 	"ProneSprintDrain": 1.4,   # reptar deprisa cansa bastante
 	"ExhaustRecover": 0.25,    # agotado: no puedes volver a correr hasta recuperar este % de estamina
 	"AimSpeed": 3.6,           # caminar apuntando
-	"Accel": 3.2,              # inercia al arrancar/frenar (más bajo = más peso)
-	"Frenada": 26.0,           # deceleración al soltar las teclas (studs/s²): andando ~0,2 s, corriendo ~0,5 s
+	"Accel": 3.45,             # inercia al arrancar/frenar (más bajo = más peso)
+	"Frenada": 29.0,           # deceleración al soltar las teclas (studs/s²): andando ~0,2 s, corriendo ~0,5 s
+	"ParkourTimeScale": 0.95,  # duración relativa de sortear y trepar
 	"JumpHeight": 2.1,
 	"JumpDistance": 8.0,       # distancia fija del salto en movimiento (~2.5 m), andando o corriendo
 	"ProneTime": 1.35,         # segundos que tarda en tirarse al suelo / levantarse (por fases)

@@ -648,7 +648,7 @@ func _indicador() -> void:
 	_comprobar(medidor.visto < 0.2, "baja cuando deja de verle (%.2f)" % medidor.visto)
 
 
-## regresión de la auditoría: andar 4 s desde parado (antes de estos cambios: 17,97 studs a 60 FPS)
+## A 60 Hz se incluye el arranque desde parado hasta la marcha de 5,1 studs/s.
 func _andar() -> void:
 	await _cargar()
 	# igual que la medición de la auditoría: hacia donde mira al empezar (-Z), sin girar
@@ -659,7 +659,8 @@ func _andar() -> void:
 		await process_frame
 	_tecla(KEY_W, false)
 	var d := Vector2(J.global_position.x - p0.x, J.global_position.z - p0.z).length()
-	_comprobar(absf(d - 17.97) < 0.1, "andando 4 s recorre lo mismo que antes (%.2f studs, antes 17.97)" % d)
+	_comprobar(absf(d - 19.21) < 0.1, "marcha de 4 s desde parado (%.2f studs, previsto 19.21)" % d)
+	_comprobar(absf(Rbx.flat(J.vel_real).length() - 5.1) < 0.04, "velocidad de marcha estabilizada")
 
 
 ## regresión de la auditoría: cadencia del rifle a 60 FPS (antes: 31 disparos en 3 s)
