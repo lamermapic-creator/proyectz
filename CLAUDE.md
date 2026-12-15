@@ -1,5 +1,9 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- 2026-12-14 · Intermitencia en `levantar_hueco --x=-35.68 --ang=0`. En la batería la moto siguió caída (y_fin 1,22). Al repetir por separado pasó tres veces seguidas. La caída física usa variación aleatoria y queda pendiente aislar la causa.
+
+- 2026-12-14 · La orientación de guardia solo afecta al cuerpo. Mantener la prioridad del apuntado manual, el salto y el giro en carrera. Ejecutar tests/guardia.gd a 60 Hz al cambiar las entradas, la visibilidad o las pausas de carrera. Ver docs/MAPA_PROYECTO.md y docs/SONIDOS.md para la retícula y las voces por prioridad.
+
 - 2026-12-14 · V0.7.8 usa la versión de project.godot en portada y novedades. Al publicar, revisar ambos perfiles de Windows en export_presets.cfg.
 
 - 2026-12-14 · Moto conserva la conducción cinemática. Las cargas normalizadas carga_del y carga_tras se calculan al final del paso para el siguiente. Ver docs/FISICA_Y_MANEJO.md y las pruebas suspension_dinamica y detalles_moto.
@@ -390,7 +394,7 @@ Responder SIEMPRE en español. Presupuesto 0 $: solo recursos gratuitos.
 5. No borrar ni reescribir código del otro sin hablarlo. Si algo suyo falla, anotarlo en "Problemas conocidos".
 6. Todo el juego usa **studs** (1 stud ≈ 0.31 m) y gravedad 35, como el original de Roblox.
 7. Probar antes de subir: abrir el juego desde el editor (F5) y comprobar que no hay errores en la Salida.
-   Además, si se puede ejecutar Godot por consola: `tests/ejecutar_pruebas.sh <ruta a Godot>` (115 comprobaciones
+   Además, si se puede ejecutar Godot por consola: `tests/ejecutar_pruebas.sh <ruta a Godot>` (116 comprobaciones
    automáticas, ~6-7 min; en Windows con Git Bash). Si añades algo importante, añade su prueba.
 
 8. Lee también **`AUDITORIA.md`** (2026-10-23): revisión técnica con fallos comprobados, deuda técnica,

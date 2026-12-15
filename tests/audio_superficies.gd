@@ -52,5 +52,46 @@ func probar() -> void:
 	var moto := get_first_node_in_group(Moto.GRUPO) as Moto
 	comprobar(moto != null and Superficies.material(moto, 0) == "Metal", "chasis metálico")
 	comprobar(moto != null and Superficies.material(moto, 1) == "Rubber", "neumático de goma")
+	current_scene.queue_free()
+	await process_frame
+	if DisplayServer.get_name() != "headless":
+		await comprobar_horda()
 	print("AUDIO_SUPERFICIES clips=", clips, " fallos=", fallos)
 	quit(fallos)
+
+
+## Ejecutar con --audio-driver Dummy y pantalla para activar AudioStreamPlayer3D.
+func comprobar_horda() -> void:
+	var sala := Node3D.new()
+	root.add_child(sala)
+	var cam := Camera3D.new()
+	sala.add_child(cam)
+	cam.current = true
+	var grupo: Array[Zombi] = []
+	for i in 12:
+		var z := Zombi.new()
+		sala.add_child(z)
+		z.position = Vector3.FORWARD * (13 - i) * 3.0
+		z.set_physics_process(false)
+		z.set_process(false)
+		grupo.append(z)
+	for z in grupo:
+		z._vocalizar("ZReposo", -7.0)
+	comprobar(get_node_count_in_group(Zombi.GRUPO_VOCES) == 4, "reserva de voces")
+	for z in grupo:
+		z._vocalizar("ZAlerta", 2.0)
+	comprobar(get_node_count_in_group(Zombi.GRUPO_VOCES) == 8, "máximo de voces")
+	comprobar(not is_instance_valid(grupo.front()._voz), "cede el zombi más lejano")
+	var cercano := grupo.back() as Zombi
+	cercano._vocalizar("ZAtaque", -2.0)
+	var ataque := cercano._voz
+	cercano._vocalizar("ZBusca", -7.0)
+	comprobar(cercano._voz == ataque, "la búsqueda respeta el ataque")
+	cercano._vocalizar("ZCaida", -3.0)
+	comprobar(cercano._voz != ataque, "la caída interrumpe el ataque")
+	var limite := Time.get_ticks_msec() + 4000
+	while get_node_count_in_group(Zombi.GRUPO_VOCES) > 0 and Time.get_ticks_msec() < limite:
+		await process_frame
+	comprobar(get_node_count_in_group(Zombi.GRUPO_VOCES) == 0, "liberar voces al terminar")
+	sala.queue_free()
+	await process_frame

@@ -76,6 +76,15 @@ La propiedad `metadata/superficie_audio` se puede añadir a un cuerpo o a una fo
 
 ## Voces y acciones del Canal
 
-- `python3 herramientas/generar_voces.py` produce 48 voces originales en mono a 24 kHz. Requiere NumPy, SciPy y FFmpeg. Cada estado tiene ocho clips con distintas envolventes, registros y resonancias. Se distinguen reposo, alerta, búsqueda, ataque, dolor y caída.
+- `python3 herramientas/generar_voces.py` produce 48 voces originales en mono a 24 kHz. Requiere NumPy, SciPy y FFmpeg. Cada estado tiene ocho clips con semillas independientes. Se distinguen reposo, alerta, búsqueda, ataque, dolor y caída. Los pulsos glotales varían con la exhalación, el aire pasa por un filtro y las resonancias cambian con la apertura de la mandíbula. El generador suaviza los extremos de cada toma y nivela la señal antes de codificarla en Vorbis.
 - `python3 herramientas/variantes_movimiento.py` usa FFmpeg y las grabaciones CC0 del proyecto para crear 40 mezclas adicionales. Conserva las dos variantes iniciales de cada acción. Ropa, salto, cuerpo a tierra, agarres, mochila, recogida, montaje y levantamiento de moto cuentan con seis variantes por familia.
 - Los OGG y sus archivos de importación se incluyen en el repositorio. Los generadores solo se necesitan para editar los sonidos. La prueba `tests/audio_superficies.gd` comprueba la carga, duración y rotación de cada banco.
+
+
+### Mezcla de voces en grupos
+
+Cada zombi mantiene su tono individual y deja terminar el clip, salvo que llegue un evento de mayor prioridad. De menor a mayor prioridad se ordenan reposo, búsqueda, alerta, dolor, ataque y caída. Al cambiar de voz, la anterior se desvanece en 55 ms mientras entra la siguiente.
+
+El juego admite ocho voces activas además de las que estén terminando su fundido. Cuando ya hay cuatro voces, deja de añadir sonidos de reposo o búsqueda. Si las ocho plazas están ocupadas, los avisos y las acciones compiten por prioridad y cercanía. Cada 32 studs de distancia descuentan un punto de prioridad. La mezcla atenúa las nuevas incorporaciones hasta 7 dB adicionales, sin cambiar el nivel de los clips que siguen sonando. Estas reglas solo afectan a lo que escucha el jugador. La alerta que perciben los demás zombis se emite por separado.
+
+Con pantalla, `godot --audio-driver Dummy -s tests/audio_superficies.gd` también comprueba la mezcla de doce zombis, la prioridad de los eventos y la liberación de voces. El modo sin ventana comprueba los bancos y las superficies.

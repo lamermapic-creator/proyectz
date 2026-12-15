@@ -122,8 +122,8 @@ func _process(dt: float) -> void:
 					ymin = minf(ymin, wp7.y)
 			print("APOYO t=%.2f hueco=%.3f baja=%.3f alza=%.3f top=%.2f borde=%.2f" % [t, ymin - float(a.rest.top), an7.rest_baja, an7.rest_alza, float(a.rest.top), float(a.rest.get("borde_d", -1))])
 		if OS.get_cmdline_user_args().has("--logmira") and fmod(t, 0.25) < dt:
-			var l0: ColorRect = a._hud.lineas[0]
-			print("MIRA t=%.2f vis=%s esc=%.2f pos0=%s size0=%s rest=%s cam_fov=%.1f" % [t, str(a._hud.mira.visible and l0.visible), a.mira_esc, l0.position, l0.size, str(a.rest != null), j.cam_fov])
+			var mira = a._hud.mira
+			print("MIRA t=%.2f vis=%s esc=%.2f modelo=%s apertura=%.2f rest=%s cam_fov=%.1f" % [t, mira.visible, mira.escala, mira.modelo, mira.apertura, str(a.rest != null), j.cam_fov])
 		if _una("fin_tiro", t > 3.6):
 			_log("tras disparar mag=%d reserva=%d" % [a.datos_equipado().mag, a.datos_equipado().reserve])
 			j.firing = false

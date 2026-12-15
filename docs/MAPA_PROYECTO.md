@@ -106,7 +106,9 @@ Base de código verificada: `2f0e2282ad3cbe51ca1d99cc3307e8d4a60c523b` (main al 
 - Tumbado: nueva pulsación de Shift + dirección permite incorporarse y salir corriendo,
   si hay espacio; no cancela la caída por mantener Shift. `tests/levantarse_corriendo.gd`,
   incluido `--techo`, y regresión de caída con `--mantener-shift`.
-- Pausa de 0,16 s tras correr antes de apuntar, subir a moto o levantarla.
+- Tras correr, apuntar espera 55 ms. Montar o levantar la moto conserva los 160 ms.
+- `Jugador._rumbo_guardia()` gira el cuerpo hacia el zombi visible más cercano hasta 12 studs. El jugador dirige la cámara y tiene prioridad al apuntar o disparar. Ver `tests/guardia.gd`.
+- `scripts/ui/reticula.gd` dibuja [once diseños](capturas/reticulas.png) en el centro del HUD de Arsenal.
 - Al correr, cuerpo sigue movimiento incluso armado; cámara queda libre. Giro con aceleración/frenada.
 - Marcha lateral/posterior ajustada; mezcla caminar/correr amortiguada y alcance de pies acotado
   delante/detrás. Persisten resbalones puntuales en giros: no dar la fluidez por totalmente resuelta.

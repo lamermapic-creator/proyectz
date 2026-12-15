@@ -2014,25 +2014,14 @@ static func _ignorar_raton(n: Node) -> void:
 func _crear_hud() -> void:
 	var capa := CanvasLayer.new()
 	add_child(capa)
-	# mira: 4 trazos que se abren con la dispersión
-	var mira := Control.new()
+	var mira := preload("res://scripts/ui/reticula.gd").new()
+	mira.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mira.anchor_left = 0.5
 	mira.anchor_top = 0.5
 	mira.anchor_right = 0.5
 	mira.anchor_bottom = 0.5
 	capa.add_child(mira)
 	_hud.mira = mira
-	var punto := ColorRect.new()
-	punto.size = Vector2(3, 3)
-	punto.position = Vector2(-1.5, -1.5)
-	punto.color = Color(1, 1, 1, 0.85)
-	mira.add_child(punto)
-	_hud.lineas = []
-	for i in 4:
-		var l := ColorRect.new()
-		l.size = Vector2(2, 9) if i < 2 else Vector2(9, 2)
-		mira.add_child(l)
-		_hud.lineas.append(l)
 	_hud.hit = []
 	for i in 4:
 		var h := ColorRect.new()
@@ -2159,19 +2148,7 @@ func _actualizar_hud() -> void:
 	# arma apoyada: la mira se hace más pequeña (rayitas más cortas y más juntas), poco a poco
 	mira_esc = lerpf(mira_esc, 0.55 if (gun and rest != null) else 1.0, 1.0 - exp(-8.0 * get_process_delta_time()))
 	gap *= lerpf(1.0, 0.6, (1.0 - mira_esc) / 0.45)
-	var lr := 9.0 * mira_esc
-	var lin: Array = _hud.lineas
-	(lin[0] as ColorRect).size = Vector2(2, lr)
-	(lin[1] as ColorRect).size = Vector2(2, lr)
-	(lin[2] as ColorRect).size = Vector2(lr, 2)
-	(lin[3] as ColorRect).size = Vector2(lr, 2)
-	(lin[0] as ColorRect).position = Vector2(-1, -gap - 4 * mira_esc - lr)
-	(lin[1] as ColorRect).position = Vector2(-1, gap + 4 * mira_esc)
-	(lin[2] as ColorRect).position = Vector2(-gap - 4 * mira_esc - lr, -1)
-	(lin[3] as ColorRect).position = Vector2(gap + 4 * mira_esc, -1)
-	for l in lin:
-		(l as ColorRect).visible = gun
-		(l as ColorRect).color = Color(0.9, 0.24, 0.2, 0.4) if aim_blocked else Color(0.94, 0.94, 0.94, 1)
+	_hud.mira.actualizar(equipado, gap, mira_esc, gun and aim_blocked)
 	_hud.bloqueo.visible = gun and aim_blocked
 	var tele_on: bool = J.mira_tele and J.cam_fov < 30.0
 	(_hud.tele as ColorRect).visible = tele_on

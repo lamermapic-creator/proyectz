@@ -31,7 +31,8 @@ var normal_suelo := Vector3.UP
 var move_direction := Vector3.ZERO
 var _move_override = null         # hum:Move() en el aire
 var vel_real := Vector3.ZERO      # root.AssemblyLinearVelocity
-const PAUSA_TRAS_CARRERA := 0.16
+const PAUSA_TRAS_CARRERA := 0.16 # montaje y levantamiento de la moto
+const PAUSA_APUNTAR := 0.055
 var _carrera_hasta := -9.0
 var _apuntar_pedido := false
 var _frenar_combate_hasta := -9.0
@@ -409,7 +410,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			_apuntar_pedido = e.pressed
 			if e.pressed and L.sprinting:
 				_carrera_hasta = ahora() + PAUSA_TRAS_CARRERA
-			aiming = e.pressed and ahora() >= _carrera_hasta
+			aiming = e.pressed and _puede_apuntar()
 		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			# rueda: acercar / alejar la cámara (no cambia la distancia al apuntar)
 			var paso := -ZOOM_PASO if e.button_index == MOUSE_BUTTON_WHEEL_UP else ZOOM_PASO
@@ -488,6 +489,10 @@ var _mando_atacando := false
 var _correr_mando := false
 
 
+func _puede_apuntar() -> bool:
+	return ahora() >= _carrera_hasta - PAUSA_TRAS_CARRERA + PAUSA_APUNTAR
+
+
 func _gatillos_mando() -> void:
 	var habilitado: bool = health > 0.0 and ragdoll == null and not free_mouse and not arsenal.interfaz.abierto() and arsenal.cambio_mochila.is_empty()
 	var apunta := (Mando.gatillo(JOY_AXIS_TRIGGER_LEFT) > (0.12 if _mando_apuntando else 0.24) if moto == null else Mando.pulsado(JOY_BUTTON_LEFT_STICK))
@@ -498,7 +503,7 @@ func _gatillos_mando() -> void:
 		_mando_apuntando = apunta
 		if habilitado:
 			_apuntar_pedido = apunta or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-			aiming = _apuntar_pedido and ahora() >= _carrera_hasta
+			aiming = _apuntar_pedido and _puede_apuntar()
 	if ataca != _mando_atacando:
 		_mando_atacando = ataca
 		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and (habilitado or not ataca):
@@ -827,6 +832,48 @@ func _rumbo_mira_armada() -> float:
 		if distancia > 0.3 and distancia < 10.0:
 			var rumbo := atan2(-hacia.x, -hacia.z)
 			return yaw + Rbx.wrap_a(rumbo - yaw) * (1.0 - smoothstep(6.0, 10.0, distancia))
+	return yaw
+
+
+const RADIO_GUARDIA := 12.0
+var _amenaza: Zombi
+var _revisar_amenaza := 0.0
+
+
+# Solo orienta la guardia. La cámara y el centro de la retícula siguen siendo manuales.
+func _rumbo_guardia() -> float:
+	if aiming or _apuntar_pedido or firing or not en_suelo or not arsenal.es_arma_fuego() \
+			or arsenal.pending_shot != null or reloj - arsenal.last_shot < 0.45 \
+			or arsenal.rest != null or arsenal.switching != null or arsenal.recargando > 0.0 \
+			or arsenal.interfaz.abierto() or not arsenal.cambio_mochila.is_empty() \
+			or levantando_moto != null or L.gettingUp or arsenal.cc.accion != null:
+		_amenaza = null
+		_revisar_amenaza = 0.0
+		return _rumbo_mira_armada()
+	if reloj >= _revisar_amenaza or (is_instance_valid(_amenaza) and not _amenaza.en_pie()):
+		_revisar_amenaza = reloj + 0.065
+		var mejor := INF
+		var origen := global_position + Vector3.UP * 0.75
+		var elegido: Zombi
+		for z in get_tree().get_nodes_in_group("zombis"):
+			if not z is Zombi or not z.en_pie() or z.is_queued_for_deletion():
+				continue
+			var distancia := global_position.distance_squared_to(z.global_position)
+			if distancia > RADIO_GUARDIA * RADIO_GUARDIA or absf(z.global_position.y - global_position.y) > 4.0:
+				continue
+			# En un empate de pocos centímetros, mantener el lado actual.
+			var coste := sqrt(distancia) - (0.20 if z == _amenaza else 0.0)
+			if coste >= mejor:
+				continue
+			if not raycast(origen, z.centro() - origen).is_empty():
+				continue
+			mejor = coste
+			elegido = z
+		_amenaza = elegido
+	if is_instance_valid(_amenaza) and _amenaza.is_inside_tree():
+		var dir := Rbx.flat(_amenaza.global_position - global_position)
+		if dir.length_squared() > 0.04:
+			return atan2(-dir.x, -dir.z)
 	return yaw
 
 
@@ -1263,6 +1310,8 @@ func step_colgado(dt: float) -> void:
 
 ## ---------------------------------------------------------------- bucle principal
 func _physics_process(dt: float) -> void:
+	if _mouse_delta != Vector2.ZERO:
+		_consumir_giro(0.0)
 	_gatillos_mando()
 	reloj += dt
 	if ragdoll != null:
@@ -1513,7 +1562,7 @@ func update_character(dt: float) -> void:
 	# estamina y velocidad
 	var moving := move_direction.length() > 0.1
 	if _apuntar_pedido:
-		aiming = ahora() >= _carrera_hasta and (arsenal.cfg().get("Kind", "") == "Gun" or Rbx.flat(vel_real).length() <= C.PLAYER.WalkSpeed * 1.1)
+		aiming = _puede_apuntar() and (arsenal.cfg().get("Kind", "") == "Gun" or Rbx.flat(vel_real).length() <= C.PLAYER.WalkSpeed * 1.1)
 	var want_sprint: bool = (Input.is_physical_key_pressed(KEY_SHIFT) or _correr_mando) and moving and not aiming and not _apuntar_pedido and ahora() >= _frenar_combate_hasta and (not firing or arsenal.cfg().get("Slot", "") == "Corta")
 	if arsenal.cc.accion != null and arsenal.cc.accion.tipo in ["patada", "pisoton"]:
 		want_sprint = false
@@ -1629,7 +1678,7 @@ func update_character(dt: float) -> void:
 	else:
 		lean_max = 1.0
 	var lean_t := lean_in * lean_max
-	lean_cur += (lean_t - lean_cur) * minf(1, dt * 6)
+	lean_cur = Rbx.damp(lean_cur, lean_t, 10.0, dt)
 	if absf(lean_cur) > 0.2:
 		speed *= 0.55 # asomado: te mueves despacio
 	# tumbado: reptar hacia delante (hacia la cámara) a velocidad normal; de lado o hacia atrás más lento.
@@ -1758,7 +1807,7 @@ func update_character(dt: float) -> void:
 				rotation = Vector3(0, cy + Rbx.wrap_a(ty - cy) * minf(1, dt * 8), 0)
 		elif (not sprinting or _salto_recto) and (aiming or arsenal.armado()):
 			# Con el arma en mano, el torso sigue la mira también durante el salto.
-			var yaw_apuntado := _rumbo_mira_armada()
+			var yaw_apuntado := _rumbo_guardia()
 			var diff2 := Rbx.wrap_a(yaw_apuntado - cy)
 			var margen := deg_to_rad(4.0) if arsenal.cfg().get("Slot", "") == "Larga" and (aiming or firing) else 0.0
 			_girar_cuerpo_hacia(yaw_apuntado - signf(diff2) * minf(absf(diff2), margen), dt, 9.0 if aiming else 6.0)
@@ -1896,7 +1945,7 @@ func humanoid_step(dt: float) -> void:
 			a = C.PLAYER.Frenada
 		elif obj.dot(_vel_inercia) < 0.0 or obj.length() < _vel_inercia.length() - 0.5:
 			a = C.PLAYER.Frenada * 1.4
-		a = lerpf(a, 13.0, _marcha_lateral_armada)
+		a = lerpf(a, 26.0 if obj.dot(_vel_inercia) < 0.0 else 22.0, _marcha_lateral_armada)
 		_vel_inercia = _vel_inercia.move_toward(obj, a * dt)
 		horiz = Vector3(_vel_inercia.x, horiz.y, _vel_inercia.z)
 	else:
@@ -2018,10 +2067,14 @@ const REST_CAM_DIST := 3.4          # arma apoyada: distancia de la cámara (de 
 const REST_CAM_DIST_TUMBADO := 3.0
 const REST_CAM_HOMBRO := 3.1        # hacia el lado (el personaje queda a un lado de la pantalla)
 const REST_CAM_FOV := 50.0          # zoom (con el campo de visión de las opciones en 70)
-func update_camera(dt: float) -> void:
+
+
+# El ratón se consume antes de mover el cuerpo y al dibujar si llegaron más eventos.
+# La palanca se integra una sola vez por imagen para conservar fluidez por encima de 60 Hz.
+func _consumir_giro(dt: float) -> void:
 	var now_t := ahora()
 	var alive := health > 0
-	if alive and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not arsenal.interfaz.abierto():
+	if dt > 0.0 and alive and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not arsenal.interfaz.abierto():
 		var giro := Mando.palanca(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 		if Opciones.invertir_y:
 			giro.y = -giro.y
@@ -2047,6 +2100,12 @@ func update_camera(dt: float) -> void:
 			# apoyada de lado contra una pared se puede subir y bajar bastante más
 			pitch = clampf(pitch, -0.5, 0.6) if ra.get("lado", false) else clampf(pitch, -0.06, 0.3)
 	_mouse_delta = Vector2.ZERO
+
+
+func update_camera(dt: float) -> void:
+	_consumir_giro(dt)
+	var now_t := ahora()
+	var alive := health > 0
 	# en la moto: si no tocas el ratón, la cámara vuelve sola detrás de la moto (como en un vehículo)
 	var en_moto := moto != null
 	var v_moto := absf(moto.velocidad()) if en_moto else 0.0

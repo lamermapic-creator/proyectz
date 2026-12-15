@@ -111,7 +111,10 @@ var _ultima_vista_vel := Vector3.ZERO
 var flanco := 0 # asignado por el director: centro, izquierda o derecha
 var _anim_acumulada := 0.0
 var _proxima_pose := 0.0
-var _voz_hasta := 0.0
+const GRUPO_VOCES := &"voces_zombis"
+const MAX_VOCES := 8
+const PRIORIDAD_VOZ := {"ZReposo": 0, "ZBusca": 1, "ZAlerta": 2, "ZDolor": 3, "ZAtaque": 4, "ZCaida": 5}
+var _prioridad_voz := 0
 var _vista_t := 0.0             # próxima comprobación de vista
 var _vislumbre_t := -99.0       # última vez que "le pareció ver algo"
 var _reaccion_hasta := 0.0      # girándose hacia lo que ha oído/visto antes de moverse
@@ -163,11 +166,6 @@ func _ready() -> void:
 	add_child(rig)
 	_aspecto()
 	_cuerpo_de_impacto()
-	_voz = AudioEspacial.new()
-	_voz.unit_size = 12.0
-	_voz.max_distance = 400.0
-	_voz.position = Vector3(0, 2.0, 0)
-	add_child(_voz)
 	_etiqueta = Label3D.new()
 	_etiqueta.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_etiqueta.font_size = 40
@@ -962,7 +960,7 @@ func _caer(dir: Vector3, dur: float) -> void:
 
 
 func _morir(dir: Vector3) -> void:
-	_vocalizar("ZCaida", -3.0, true)
+	_vocalizar("ZCaida", -3.0)
 	_caer(dir, 1e9)
 	if _ragdoll != null and is_instance_valid(_ragdoll):
 		_ragdoll.morir(not _bala.is_empty())
@@ -1226,16 +1224,64 @@ func _grunir(fuerte: bool) -> void:
 			return
 		_grunido_t = reloj
 		Ruido.emitir(self, global_position + Vector3(0, 1.9, 0), C.RUIDO.Grunido, Ruido.GRUNIDO, self)
-	_vocalizar("ZAlerta" if fuerte else "ZReposo", 2.0 if fuerte else -7.0, fuerte)
+	_vocalizar("ZAlerta" if fuerte else "ZReposo", 2.0 if fuerte else -7.0)
 
 
-func _vocalizar(tipo: String, db: float, prioridad := false) -> void:
-	if DisplayServer.get_name() == "headless" or (not prioridad and reloj < _voz_hasta):
+func _fundir_voz() -> void:
+	var saliente := _voz
+	_voz = null
+	saliente.remove_from_group(GRUPO_VOCES)
+	var fundido := saliente.create_tween()
+	fundido.tween_property(saliente, "nivel_fuente_db", -55.0, 0.055)
+	fundido.tween_callback(saliente.queue_free)
+
+
+func _vocalizar(tipo: String, db: float) -> void:
+	if DisplayServer.get_name() == "headless":
 		return
-	_voz_hasta = reloj + 0.42
+	var prioridad: int = PRIORIDAD_VOZ[tipo]
+	# El final real del clip, incluido el cambio de tono, libera la voz.
+	if is_instance_valid(_voz) and prioridad <= _prioridad_voz:
+		return
+	var camara := get_viewport().get_camera_3d()
+	if camara == null:
+		return
+	var oyente := camara.global_position
+	var distancia := global_position.distance_to(oyente)
+	if distancia >= 400.0:
+		return
+	var activas := get_tree().get_nodes_in_group(GRUPO_VOCES)
+	var otras := activas.size() - int(is_instance_valid(_voz))
+	# Reservar cuatro plazas para avisos y acción. Con el grupo lleno,
+	# una amenaza próxima puede desplazar a otra más lejana.
+	if prioridad < 2 and otras >= MAX_VOCES / 2:
+		return
+	if otras >= MAX_VOCES:
+		var menor := prioridad - distancia / 32.0
+		var sustituir: Zombi
+		for emisor in activas:
+			var otro := emisor.get_parent() as Zombi
+			var peso := otro._prioridad_voz - otro.global_position.distance_to(oyente) / 32.0
+			if peso < menor:
+				menor = peso
+				sustituir = otro
+		if sustituir == null:
+			return
+		sustituir._fundir_voz()
+	if is_instance_valid(_voz):
+		_fundir_voz()
+	_prioridad_voz = prioridad
+	_voz = AudioEspacial.new()
+	_voz.unit_size = 12.0
+	_voz.max_distance = 400.0
+	_voz.position = Vector3(0, 2.0, 0)
+	add_child(_voz)
+	_voz.add_to_group(GRUPO_VOCES)
+	_voz.finished.connect(_voz.queue_free)
 	_voz.stream = Efectos._stream(tipo)[0]
 	_voz.pitch_scale = 0.92 + _var * 0.025
-	_voz.nivel_fuente_db = db
+	# Compensar la suma de fuentes sin bajar de golpe las que ya suenan.
+	_voz.nivel_fuente_db = db - 1.5 - minf(7.0, 10.0 * log(1.0 + otras) / log(10.0))
 	_voz.reproducir()
 
 

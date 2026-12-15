@@ -1,3 +1,10 @@
+## 2026-12-14 — Respuesta del personaje, guardia y voces
+
+- El cuerpo recibe el giro del ratón antes del movimiento. Se acortan la frenada, la inversión lateral con arma y la entrada al asomarse. Tras correr, el apuntado espera 55 ms en lugar de 160 ms. Se mantienen las velocidades máximas y la transición de la moto.
+- Con un arma de fuego en la mano, el personaje se orienta de pie o agachado hacia el zombi visible más próximo a 12 studs o menos. La cámara sigue libre. Correr, apuntar o disparar devuelve la prioridad al jugador.
+- Cada arma tiene su propia [retícula](docs/capturas/reticulas.png). Se conservan la apertura dinámica, el aviso de bloqueo y los indicadores de impacto.
+- Se renovaron las 48 voces de zombi. Las hordas priorizan los sonidos cercanos y las acciones urgentes. Los cambios de voz se funden para evitar cortes.
+
 ## 2026-12-14 — Prototipo V0.7.8
 
 - La pantalla de inicio y el botón cuadrado de novedades muestran V0.7.8. Los dos perfiles de exportación de Windows usan 0.7.8.0 y rutas propias de la versión.
