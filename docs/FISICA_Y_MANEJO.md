@@ -185,3 +185,12 @@ El dibujo del neumático sigue el giro de su rueda. La huella de frenada usa un 
 - `tests/suspension_dinamica.gd` simula carga, aceleración, frenado y caída desde 6 studs con pasos de 30, 60 y 120 Hz.
 - `tests/detalles_moto.gd` comprueba la relación entre muelle y basculante, las luces independientes, el sonido y las marcas de frenada.
 - `tests/manejo_moto.gd` comprueba dirección, pendientes, marcha atrás y distancia de frenado.
+
+
+## Impactos del carenado y caída de morro
+
+El barrido del carenado cubre el contacto con una cápsula de zombi antes de que llegue el chasis. La geometría bloquea el barrido y el juego confirma que la moto avanzó hasta el punto de contacto. El empujón o derribo depende de la componente de velocidad contra la normal. El intervalo por objetivo evita duplicar el golpe entre el carenado y el chasis.
+
+La rueda delantera se barre contra el escenario durante la caída. Un solape inicial pequeño se resuelve buscando el apoyo desde encima del eje. Si el impacto es fuerte y la moto está demasiado inclinada para aterrizar, Jolt toma la posición y orientación del contacto. Los colisionadores del faro y la horquilla reciben la carga cuando la moto sigue girando.
+
+La batería incluye un zombi de refilón, otro protegido por una pared y dos impactos sobre una losa fina. Uno de los impactos empieza con la rueda parcialmente hundida.

@@ -138,5 +138,19 @@ func _probar() -> void:
 	if puente.size() < 2 or puente[-1].distance_to(mirador) > 1.5:
 		printerr("MAL ruta por el puente")
 		fallos += 1
+	# La clínica tiene una albardilla 0,67 studs por encima de la cubierta.
+	var clinica := current_scene.get_node("Casa1") as Node3D
+	var borde := clinica.to_global(Vector3(0, 11.35, 12.45))
+	var normal := clinica.global_basis.z
+	j.global_position = j._pos_colgado(borde, normal)
+	j.colgarse({"edge": borde, "top": borde.y, "n": normal})
+	j.trepar_cornisa()
+	var trepa := j.vaulting != null
+	for i in 160:
+		await physics_frame
+	var final := clinica.to_local(j.global_position)
+	if not trepa or j.colgado != null or final.z >= 12.0 or final.y < 12.5:
+		printerr("MAL subir a la cubierta de la clínica ", final)
+		fallos += 1
 	print("BARRIO casas=4 equipo=", disponibles.size(), " fallos=", fallos)
 	quit(int(fallos > 0))

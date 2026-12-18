@@ -37,7 +37,7 @@ const AGARRE_DERRAPE := 19.0   # con el freno de mano
 const MARCHAS := [0.0, 11.0, 19.0, 28.0, 38.0, 54.0] # velocidad máxima de cada marcha
 const RUIDO_RALENTI := 26.0    # radio del ruido del motor al ralentí (studs)
 const RUIDO_MAX := 95.0        # a tope de vueltas
-const ATROPELLO_MIN := 9.0     # velocidad mínima para atropellar (más despacio, solo empuja)
+const ATROPELLO_MIN := 7.5     # velocidad mínima para atropellar (más despacio, solo empuja)
 const ALCANCE_SUBIR := 7.0
 const ESCALON_MAX := 0.72      # bordillo más alto que sube despacio (studs, ~22 cm, 0,7 del radio de la rueda); más alto = obstáculo
 const LEVANTAR_DUR := 1.6      # s que se tarda en levantar la moto del suelo
@@ -646,9 +646,14 @@ func _mover(dt: float) -> void:
 	var h_del := _apoyo_rueda(true, e_d0, fin_d)
 	var h_tras := _apoyo_rueda(false, e_t0, fin_t)
 	# El eje delantero puede cruzar una losa entre pasos aunque el centro siga en el aire.
-	if apoyo0 == 0 and c_libre < -0.35 and fin_d.y < e_d0.y:
-		var contacto := _barrer_morro(e_d0, fin_d) if not h_del.has("y") else {}
-		if h_del.has("y") and fin_d.y <= float(h_del.y):
+	if apoyo0 == 0 and c_libre < -0.62 and fin_d.y < e_d0.y:
+		var contacto := _barrer_morro(e_d0, fin_d)
+		if not contacto.is_empty():
+			var normal_barrido: Vector3 = contacto.normal
+			var velocidad_normal := (e_d0 - fin_d).dot(normal_barrido) / maxf(dt, 0.001)
+			if c_libre >= _pendiente(normal_barrido) - 0.95 or velocidad_normal <= 12.0:
+				contacto.clear()
+		if contacto.is_empty() and h_del.has("y") and fin_d.y <= float(h_del.y):
 			var normal: Vector3 = h_del.normal
 			var golpe_morro := (e_d0 - fin_d).dot(normal) / maxf(dt, 0.001)
 			if c_libre < _pendiente(normal) - 0.95 and golpe_morro > 12.0:
@@ -657,9 +662,15 @@ func _mover(dt: float) -> void:
 		if not contacto.is_empty():
 			var fraccion: float = contacto.fraccion
 			var c_contacto := lerpf(c0, c_libre, fraccion)
-			var eje_contacto := e_d0.lerp(fin_d, fraccion)
+			var eje_contacto: Vector3 = contacto.get("eje", e_d0.lerp(fin_d, fraccion))
+			var normal_contacto: Vector3 = contacto.normal
 			cabeceo = c_contacto
-			global_position += eje_contacto - _eje_en(p0, c_contacto, true) + Vector3.UP * 0.06
+			global_position += eje_contacto - _eje_en(p0, c_contacto, true) + normal_contacto * 0.10
+			# caer() copia la pose visual para crear el cuerpo rígido. Hacer
+			# el traspaso desde el contacto de este paso evita copiar el morro anterior.
+			var cuerpo: Node3D = n.cuerpo
+			var orientacion := Basis(Vector3.UP, rumbo) * Basis(Vector3.RIGHT, c_contacto)
+			cuerpo.global_transform = Transform3D(orientacion, global_position)
 			var impacto_morro := (e_d0 - fin_d).dot(contacto.normal) / maxf(dt, 0.001)
 			_tirar_piloto("aterrizaje_morro", maxf(CHOQUE, impacto_morro), contacto.normal)
 			return
@@ -871,6 +882,7 @@ func _mover(dt: float) -> void:
 	var b_cab := Basis(Vector3.RIGHT, cabeceo if caida_k < 0.5 else 0.0)
 	for fm in _formas:
 		(fm[0] as CollisionShape3D).transform = Transform3D(b_cab, Vector3.ZERO) * (fm[1] as Transform3D)
+	var contacto_carenado := _barrer_contacto_objetivo(mov, f)
 	velocity = mov / maxf(dt, 1e-4)
 	move_and_slide()
 	var impacto := impacto_rueda
@@ -907,6 +919,12 @@ func _mover(dt: float) -> void:
 			if real.length() < vh_ahora.length():
 				var k_c := cos(cab_suelo) if apoyo == 2 else 1.0
 				vel_h = f * (real.dot(f) / maxf(0.2, k_c)) + r * real.dot(r)
+	if not contacto_carenado.is_empty() and is_instance_valid(contacto_carenado.cuerpo):
+		var contacto: Vector3 = contacto_carenado.punto
+		var alcance := Rbx.flat(global_position - Vector3(p0.x, y, p0.z)).length()
+		if float(contacto_carenado.recorrido) <= alcance + 0.14:
+			if _atropellar_contacto(contacto_carenado.cuerpo, contacto, contacto_carenado.normal):
+				vel_h *= 0.73
 	var golpe_nuevo := impacto > 3.0 and (_reloj - _contacto_t > 0.35 or (piloto != null and impacto >= CHOQUE))
 	if impacto > 3.0:
 		_contacto_t = _reloj
@@ -1217,12 +1235,24 @@ func _barrer_morro(inicio: Vector3, fin: Vector3) -> Dictionary:
 	var t := _q_rueda.transform
 	t.origin = inicio
 	_q_rueda.transform = t
+	_q_rueda.motion = Vector3.ZERO
+	# cast_motion omite las formas ya solapadas. Si el giro dejó la rueda
+	# apenas empotrada, buscar el primer apoyo desde encima de ese mismo eje.
+	var solape := espacio.get_rest_info(_q_rueda)
+	if not solape.is_empty() and (solape.normal as Vector3).y > 0.42:
+		var apoyo_inicial := _tantear(inicio, inicio.y + 1.05, inicio.y - 0.06)
+		if apoyo_inicial.has("y"):
+			return {
+				"fraccion": 0.0, "normal": apoyo_inicial.normal,
+				"eje": Vector3(inicio.x, float(apoyo_inicial.y), inicio.z)
+			}
+	_q_rueda.transform = t
 	_q_rueda.motion = fin - inicio
 	var fracciones := espacio.cast_motion(_q_rueda)
 	_q_rueda.motion = Vector3.ZERO
 	if fracciones.size() < 2 or fracciones[1] >= 1.0:
 		return {}
-	t.origin = inicio.lerp(fin, fracciones[1]) + (fin - inicio).normalized() * 0.025
+	t.origin = inicio.lerp(fin, fracciones[1]) + (fin - inicio).normalized() * 0.035
 	_q_rueda.transform = t
 	var hit := espacio.get_rest_info(_q_rueda)
 	if hit.is_empty() or (hit.normal as Vector3).y < 0.42:
@@ -1372,29 +1402,83 @@ func _paso_motor(dt: float, v_f: float, g_in: float) -> void:
 
 
 ## ---------------------------------------------------------------- atropellos
-func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vector3) -> void:
+var _consulta_carenado: PhysicsShapeQueryParameters3D
+
+
+## El guardabarros y el carenado pueden tocar la cápsula elevada del zombi
+## antes que las formas pequeñas que permiten a la rueda superar bordillos.
+func _barrer_contacto_objetivo(mov: Vector3, frente: Vector3) -> Dictionary:
+	if mov.length_squared() < 0.0001 or Rbx.flat(_vel_antes).length() < 2.0:
+		return {}
+	if _consulta_carenado == null:
+		_consulta_carenado = PhysicsShapeQueryParameters3D.new()
+		var forma := BoxShape3D.new()
+		forma.size = Vector3(0.90, 1.26, 1.28)
+		_consulta_carenado.shape = forma
+		_consulta_carenado.collision_mask = 1 | 4
+		_consulta_carenado.exclude = [get_rid()]
+	var eje := ModeloMoto.EJE_DEL if mov.dot(frente) >= 0.0 else ModeloMoto.EJE_TRAS
+	var inicio := global_transform * (eje + Vector3.UP * 0.69)
+	var transformacion := Transform3D(global_basis, inicio)
+	_consulta_carenado.transform = transformacion
+	_consulta_carenado.motion = Vector3.ZERO
+	var espacio := get_world_3d().direct_space_state
+	var info := espacio.get_rest_info(_consulta_carenado)
+	var recorrido := 0.0
+	if info.is_empty():
+		var desplazamiento := mov + mov.normalized() * 0.05
+		_consulta_carenado.motion = desplazamiento
+		var fraccion := espacio.cast_motion(_consulta_carenado)
+		_consulta_carenado.motion = Vector3.ZERO
+		if fraccion.size() < 2 or fraccion[1] >= 1.0:
+			return {}
+		recorrido = desplazamiento.length() * fraccion[0]
+		transformacion.origin += desplazamiento * fraccion[1] + mov.normalized() * 0.035
+		_consulta_carenado.transform = transformacion
+		info = espacio.get_rest_info(_consulta_carenado)
+	if info.is_empty():
+		return {}
+	var contacto := instance_from_id(info.collider_id) as CollisionObject3D
+	if not is_instance_valid(contacto) or (contacto.collision_layer & 4) == 0:
+		return {}
+	var normal := Rbx.flat(info.normal).normalized()
+	if normal.is_zero_approx() or normal.dot(mov) >= -0.0001:
+		return {}
+	# La recuperación de un solape puede devolver al zombi aunque el
+	# volumen también roce una pared fina. Comprobar el punto de impacto.
+	var linea := PhysicsRayQueryParameters3D.create(inicio - mov.normalized() * 0.20, info.point, 1)
+	linea.exclude = _consulta_carenado.exclude
+	linea.hit_from_inside = true
+	if not espacio.intersect_ray(linea).is_empty():
+		return {}
+	return {"cuerpo": contacto, "punto": info.point, "normal": normal, "recorrido": recorrido}
+
+
+func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vector3) -> bool:
 	var objetivo: Node = cuerpo.get_meta("objetivo", cuerpo)
 	if not objetivo.has_method("recibir_danio"):
 		objetivo = cuerpo.get_parent()
 	if not is_instance_valid(objetivo) or not objetivo.is_in_group("objetivos"):
-		return
+		return false
 	var velocidad_impacto := maxf(0.0, -_vel_antes.dot(normal))
 	var id := objetivo.get_instance_id()
 	if velocidad_impacto < 2.0 or _reloj - float(_golpeados.get(id, -9.0)) < 0.7:
-		return
+		return false
 	_golpeados[id] = _reloj
-	var direccion := -normal
+	var direccion := -Rbx.flat(normal).normalized()
+	if direccion.is_zero_approx():
+		direccion = Rbx.flat(_vel_antes).normalized()
 	if not objetivo.en_pie():
 		var pieza_caida: String = cuerpo.get_meta("pieza", Jugador.pieza_cercana(objetivo.rig, punto))
 		objetivo.recibir_danio(velocidad_impacto * 0.45, pieza_caida, direccion * velocidad_impacto)
 		_golpe_susp(2.5, 2.0)
-		return
+		return false
 	if velocidad_impacto < ATROPELLO_MIN:
 		objetivo.empujar(direccion * velocidad_impacto, 0.3)
-		return
+		return false
 	var pieza := Jugador.pieza_cercana(objetivo.rig, punto)
 	var impulso := direccion * velocidad_impacto * 0.9 + Vector3.UP * velocidad_impacto * 0.18
-	var murio: bool = objetivo.recibir_danio((velocidad_impacto - 6.0) * 1.7, pieza, impulso)
+	var murio: bool = objetivo.recibir_danio((velocidad_impacto - 4.5) * 2.45, pieza, impulso)
 	if not murio and objetivo.en_pie():
 		objetivo.derribar(impulso, 2.5)
 	atropellos += 1
@@ -1402,6 +1486,7 @@ func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vec
 	Efectos.blood_at(self, punto, direccion, 0.85)
 	Efectos.sonido(self, "Blunt", punto, 1.4, 0.75)
 	Ruido.emitir(self, punto, C.RUIDO.GolpeContundente, Ruido.GOLPE, piloto if piloto != null else self)
+	return true
 
 
 ## ---------------------------------------------------------------- aspecto
@@ -1567,6 +1652,9 @@ func _crear_fisica() -> void:
 		cs.set_meta("superficie_audio", "Rubber")
 		cs.transform = Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, ModeloMoto.R_RUEDA, z))
 		b.add_child(cs)
+	# El faro y la horquilla reciben el peso si sigue girando sobre el morro.
+	_forma_caja(b, Vector3(0.53, 1.24, 0.70), Vector3(0, 2.28, -2.19))
+	_forma_caja(b, Vector3(0.67, 0.64, 0.54), Vector3(0, 2.77, -2.28))
 	_forma_caja(b, Vector3(1.95, 0.16, 0.3), Vector3(0, 3.42, -1.5))
 	_forma_caja(b, Vector3(1.6, 0.14, 0.3), Vector3(0, ModeloMoto.ESTRIBO.y, ModeloMoto.ESTRIBO.z))
 	b.transform = cpo

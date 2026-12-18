@@ -721,7 +721,7 @@ func start_vault(v: Dictionary) -> bool:
 		# agarrado en el aire (más alto que la posición de colgar): no baja para volver a subir
 		v.pullY = maxf(v.pullY, minf(p0.y - 0.15, v.topY + Cst * 0.4))
 		var p_top: Vector3 = e + d * 1.05
-		v.pEnd = Vector3(p_top.x, v.topY + Cst, p_top.z)
+		v.pEnd = Vector3(p_top.x, v.landY + Cst, p_top.z)
 		v.exitVel = Vector3.ZERO
 		# velocidad con la que llega a la pared (a lo largo de d): el acercamiento parte de ella y frena hasta pegarse
 		var dist_h := maxf(0.05, (v.hang - Vector3(p0.x, 0, p0.z)).dot(d))
@@ -1073,15 +1073,19 @@ func trepar_cornisa() -> void:
 	var edge: Vector3 = colgado.edge
 	var n: Vector3 = colgado.n
 	var d := -n
-	# sitio para ponerse de pie arriba
-	var stand := edge + d * 1.1
-	var flo := raycast(Vector3(stand.x, colgado.top + 0.6, stand.z), Vector3(0, -1.2, 0))
-	if flo.is_empty() or not raycast(flo.position + Vector3(0, 0.1, 0), Vector3(0, C.STANCE[0].Center + 2.4, 0)).is_empty():
+	# Una cornisa puede ser el remate de un pretil. Las manos pasan sobre
+	# ese borde y los pies aterrizan en la cubierta, un poco más abajo.
+	var stand := edge + d * 1.05
+	var altura_borde: float = colgado.top
+	var inicio_sonda := Vector3(stand.x, altura_borde + 0.6, stand.z)
+	var flo := raycast(inicio_sonda, Vector3.DOWN * 1.75)
+	if flo.is_empty() or flo.normal.y < 0.7 or flo.position.y > altura_borde + 0.10 or not raycast(
+			flo.position + Vector3.UP * 0.1, Vector3.UP * (C.STANCE[0].Center + 2.4)).is_empty():
 		notify("No hay sitio para subir")
 		return
 	var feet_y := global_position.y - C.STANCE[0].Center
-	var v := {"kind": "mantle", "edge": Vector3(edge.x, colgado.top, edge.z), "dir": d, "topY": flo.position.y,
-		"landY": flo.position.y, "h": colgado.top - feet_y, "feetY": feet_y}
+	var v := {"kind": "mantle", "edge": Vector3(edge.x, altura_borde, edge.z), "dir": d,
+		"topY": altura_borde, "landY": flo.position.y, "h": altura_borde - feet_y, "feetY": feet_y}
 	var guardado = colgado
 	colgado = null
 	L.hang = null

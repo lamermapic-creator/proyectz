@@ -1,3 +1,9 @@
+## Contacto de la moto y subida a cubiertas
+
+- Los impactos frontales y de refilón registran el contacto del carenado. La velocidad perpendicular al golpe determina si el zombi se tambalea, cae o muere. Las paredes bloquean el impacto.
+- En una caída fuerte de morro, la rueda se barre hasta el suelo antes de crear el cuerpo rígido. El faro y la horquilla tienen apoyo físico durante el vuelco.
+- Al trepar un pretil, las manos pasan por el borde y el personaje aterriza en la cubierta. Comprobado en la clínica del Canal.
+
 ## 2026-12-18 — Barrio del Canal reconstruido
 
 - Avenida central, paseo junto al agua, puente, mirador y calles de servicio. El carril central deja espacio para la moto y las obras conservan sus obstáculos de parkour y cobertura.

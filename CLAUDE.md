@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Contacto de moto. El barrido del carenado complementa los contactos del chasis con zombis y se detiene ante geometría estática. El choque de morro entrega a Jolt la pose calculada en el contacto. Mantener las pruebas de roce, pared y los dos escenarios de `moto_caida_morro.gd`.
+
 - 2026-12-18 · El nuevo Barrio del Canal se monta en `barrio_canal.gd` mediante sectores con lotes de mallas y colisiones estáticas. Actualizar la documentación y la prueba de navegación si se mueve una salida, el altillo del taller o el puente. Ver `docs/BARRIO_DEL_CANAL.md`.
 
 - 2026-12-18 · La batería general pasó 113 de 116 comprobaciones. Fallaron `levantar_hueco --x=-33.9 --ang=45`, `suelo_cuchillo --grupo` y `ragdoll_alto`. Cada caso pasó tres repeticiones aisladas a 60 Hz. La causa sigue pendiente. El ensayo de modelos pasó 636 comprobaciones.
@@ -400,7 +402,7 @@ Responder SIEMPRE en español. Presupuesto 0 $: solo recursos gratuitos.
 5. No borrar ni reescribir código del otro sin hablarlo. Si algo suyo falla, anotarlo en "Problemas conocidos".
 6. Todo el juego usa **studs** (1 stud ≈ 0.31 m) y gravedad 35, como el original de Roblox.
 7. Probar antes de subir: abrir el juego desde el editor (F5) y comprobar que no hay errores en la Salida.
-   Además, si se puede ejecutar Godot por consola: `tests/ejecutar_pruebas.sh <ruta a Godot>` (116 comprobaciones
+   Además, si se puede ejecutar Godot por consola: `tests/ejecutar_pruebas.sh <ruta a Godot>` (120 comprobaciones
    automáticas, ~6-7 min; en Windows con Git Bash). Si añades algo importante, añade su prueba.
 
 8. Lee también **`AUDITORIA.md`** (2026-10-23): revisión técnica con fallos comprobados, deuda técnica,

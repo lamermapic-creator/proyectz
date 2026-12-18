@@ -62,14 +62,26 @@ if [ ${#SOLO[@]} -eq 0 ]; then
 		if grep -q "^$marca .*fallos=0$" <<<"$salida" && [ -z "$errores" ]; then resumen+=("OK    $archivo")
 		else [ -n "$errores" ] && echo "$errores" | head -10; fallos=$((fallos + 1)); resumen+=("FALLO $archivo"); fi
 	done
+	for caso in vuelo solape; do
+		salida="$("$GODOT" --headless --path "$RAIZ" --fixed-fps 60 -s res://tests/moto_caida_morro.gd -- --"$caso" 2>&1)"
+		errores="$(hay_errores "$salida")"
+		if grep -q "^MOTO_MORRO_FISICA ok=true " <<<"$salida" && [ -z "$errores" ]; then
+			resumen+=("OK    moto_morro_fisica_$caso")
+		else
+			echo "$salida"
+			fallos=$((fallos + 1)); resumen+=("FALLO moto_morro_fisica_$caso")
+		fi
+	done
 	# moto (v0.4, tests/moto.gd): conducir, saltar, cuestas, bloques, girar despacio, levantarla, atropellar,
 	# chocar, armas, derrapar, bajarse
 	# (empinada_N: a fondo contra las rampas de 15/30/50°; bajada: cuesta abajo por la de 30°; 30fps: lo mismo a 30 FPS)
-	for m in conducir salto morro cuesta bloque lento levantar atropello zombi choque disparar golpear derrape bajar suspension \
+	for m in conducir salto morro cuesta bloque lento levantar atropello zombi zombi_roce zombi_protegido choque disparar golpear derrape bajar suspension \
 			empinada_15 empinada_30 empinada_50 bajada morro_30fps empinada_50_30fps; do
 		modo="${m%%_*}"; extra=(); fps=60
 		[[ "$m" == empinada_* ]] && { a="${m#empinada_}"; extra=(--angulo="${a%%_*}"); }
 		[[ "$m" == *_30fps ]] && fps=30
+		[[ "$m" == zombi_roce ]] && extra=(--roce)
+		[[ "$m" == zombi_protegido ]] && extra=(--protegido)
 		salida="$("$GODOT" --headless --path "$RAIZ" --fixed-fps $fps res://tests/escena_moto.tscn -- --modo=$modo "${extra[@]}" 2>&1)"
 		errores="$(hay_errores "$salida")"
 		grep -E "^(OK|MAL) moto_" <<<"$salida"

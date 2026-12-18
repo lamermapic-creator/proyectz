@@ -169,9 +169,19 @@ func _inicio() -> void:
 			# atropellar a un zombi de verdad (el de Juan): se usa su contrato de objetivo
 			moto = _moto("Moto_1")
 			j.teletransportar(_al_lado(-1.0), 0.0)
-			zom = get_parent().get_node("Zombis").crear_zombi(moto.global_position + Vector3(0.5, 0, -40.0), 0.0, false)
+			var lateral := 1.13 if "--roce" in OS.get_cmdline_user_args() else 0.5
+			zom = get_parent().get_node("Zombis").crear_zombi(moto.global_position + Vector3(lateral, 0, -40.0), 0.0, false)
 			# Fijar el blanco para probar contacto físico sin que el ruido lo saque de la trayectoria.
 			zom.set_physics_process(false)
+			if "--protegido" in OS.get_cmdline_user_args():
+				var pared := StaticBody3D.new()
+				var colision := CollisionShape3D.new()
+				var caja := BoxShape3D.new()
+				caja.size = Vector3(6.0, 7.0, 0.17)
+				colision.shape = caja
+				pared.add_child(colision)
+				pared.position = zom.global_position + Vector3(-lateral, 0.6, 1.15)
+				get_parent().add_child(pared)
 			fin = 6.0
 		"atropello":
 			moto = _moto("Moto_1")
@@ -844,7 +854,11 @@ func _veredicto() -> void:
 		"atropello":
 			if moto.atropellos < 1 or float(notas.get("man_min", 100.0)) >= 100.0: fallos.append("no atropella al muñeco")
 		"zombi":
-			if moto.atropellos < 1 or zom.health >= 100.0: fallos.append("no atropella al zombi")
+			if "--protegido" in OS.get_cmdline_user_args():
+				if moto.atropellos != 0 or zom.health < 100.0:
+					fallos.append("atropello a través de pared")
+			elif moto.atropellos != 1 or zom.health >= 100.0 or zom.en_pie():
+				fallos.append("el contacto debe dañar y derribar una vez")
 		"eyecta":
 			if notas.has("choco"):
 				var d: Vector3 = notas.j_fin - notas.p_choque
