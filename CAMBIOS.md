@@ -1,3 +1,9 @@
+## Contornos del agua y coste del Canal
+
+- La refracción comprueba la profundidad de la escena y descarta muestras que cruzan la silueta del personaje. La espuma se concentra en la orilla y en las estelas.
+- La superficie se dibuja en ocho tramos. El contador de estelas activas limita el trabajo por píxel y la calidad gráfica regula las muestras para reflejos.
+- El agua atenúa el agarre, el ruido de rodadura y las marcas de goma. El vadeo entra de forma progresiva. El jugador actualiza sus colisionadores al cambiar sus dimensiones y los emisores de audio omiten la oclusión fuera de su alcance.
+
 ## Agua del Barrio del Canal
 
 - Superficie con ondas, corriente, refracción según la profundidad, reflejos y espuma de orilla. Los cuerpos y vehículos levantan estelas y salpicaduras.

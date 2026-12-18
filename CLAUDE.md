@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Agua del Canal. Conservar la prueba de profundidad al refractar. El color refractado se lee sin mipmaps y la espuma no se deriva del borde de cualquier objeto. Mantener el límite de estelas activas y verificar que el freno de mano no deja marcas sumergidas en `tests/agua_canal.gd`.
+
 - El agua del Canal usa las mismas ondas para material y contactos. Revisar shader y `agua_canal.gd` al cambiar el nivel del agua o la forma del cauce. Ejecutar `tests/agua_canal.gd` y capturar el Canal en Compatibility y Forward+ al modificar profundidad o reflejos.
 
 - Contacto de moto. El barrido del carenado complementa los contactos del chasis con zombis y se detiene ante geometría estática. El choque de morro entrega a Jolt la pose calculada en el contacto. Mantener las pruebas de roce, pared y los dos escenarios de `moto_caida_morro.gd`.
