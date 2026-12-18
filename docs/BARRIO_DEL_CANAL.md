@@ -30,3 +30,10 @@ El Canal tiene una zona de vadeo poco profunda. El shader y el volumen de agua u
 - En el editor, selecciona **Forward+** en el selector de renderizador, arriba a la derecha, si la GPU admite Vulkan o Direct3D 12. **Compatibility** permite usar el agua en equipos con OpenGL y conserva los efectos principales.
 - En **Ajustes del proyecto → Rendering → Anti Aliasing**, MSAA 4× puede ayudar con bordes en una GPU con margen. El menú del juego aplica su propio ajuste de MSAA al arrancar. Para que 4× afecte al juego, cambia el perfil Alta en `scripts/ui/opciones.gd`.
 - Los reflejos del agua usan su propio shader. **SSR** del entorno no es un requisito para verlos.
+
+
+## Vista sumergida y dispersión
+
+La cámara bajo la superficie activa una pasada de absorción y neblina en función de la distancia visible en el agua. Por encima de ella se mantiene la refracción del fondo. Las dos vistas consultan hasta ocho nubes de tinte con las mismas posiciones y concentraciones. Las gotas interceptan primero la superficie del canal si la alcanzan antes que una pared o el lecho. El tinte se amplía, se desplaza con la corriente y se atenúa durante 13 segundos. `tests/agua_canal.gd` comprueba la entrada desde el aire, los impactos sumergidos y la desaparición del tinte.
+
+[Vista desde arriba y bajo la superficie](capturas/sangre-disuelta.jpg).

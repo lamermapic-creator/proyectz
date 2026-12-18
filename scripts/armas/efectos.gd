@@ -3,6 +3,7 @@ class_name Efectos
 ## humo, casquillos y sonidos: grabaciones CC0 en `res://sonidos/` (ver `sonido`) o, si falta el archivo, sintetizados.
 
 static var _decals := 0
+const SANGRE_HUMEDA := preload("res://scripts/armas/sangre_humeda.gdshader")
 const AudioSuperficies := preload("res://scripts/armas/audio_superficies.gd")
 static var _sonidos := {}
 static var _mat_cache := {}
@@ -110,29 +111,41 @@ static func burst(ctx: Node, pos: Vector3, normal: Vector3, color: Color, count:
 
 
 ## mancha plana sobre una superficie (agujero de bala, charco de sangre)
-static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: float, life: float, superficie: StaticBody3D = null) -> void:
+static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: float, life: float, superficie: StaticBody3D = null, sangre := false) -> void:
 	if _decals >= 140:
 		return
 	_decals += 1
 	var mi := MeshInstance3D.new()
 	# mancha redonda (disco muy fino) pegada a la superficie. Material OPACO y compartido por color (antes era uno
 	# transparente por mancha: hasta 70 materiales distintos que dibujar); al final se encoge en vez de desvanecerse
-	var q := CylinderMesh.new()
-	q.top_radius = size * 0.5
-	q.bottom_radius = size * 0.5
-	q.height = 0.004
-	q.radial_segments = 12
-	q.rings = 1
-	mi.mesh = q
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var k := "splat" + color.to_html()
-	if not _mat_cache.has(k):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(color.r, color.g, color.b, 1.0)
-		mat.roughness = 0.6
+	if sangre:
 		_vigilar()
-		_mat_cache[k] = mat
-	mi.material_override = _mat_cache[k]
+		if not _mat_cache.has("sangre_humeda"):
+			var malla := PlaneMesh.new()
+			malla.size = Vector2.ONE
+			_mat_cache["plano_sangre"] = malla
+			var material := ShaderMaterial.new()
+			material.shader = SANGRE_HUMEDA
+			_mat_cache["sangre_humeda"] = material
+		mi.mesh = _mat_cache["plano_sangre"]
+		mi.material_override = _mat_cache["sangre_humeda"]
+	else:
+		var q := CylinderMesh.new()
+		q.top_radius = size * 0.5
+		q.bottom_radius = size * 0.5
+		q.height = 0.004
+		q.radial_segments = 12
+		q.rings = 1
+		mi.mesh = q
+		var k := "splat" + color.to_html()
+		if not _mat_cache.has(k):
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(color.r, color.g, color.b, 1.0)
+			mat.roughness = 0.6
+			_vigilar()
+			_mat_cache[k] = mat
+		mi.material_override = _mat_cache[k]
 	var padre: Node = superficie if superficie != null else _raiz(ctx)
 	padre.add_child(mi)
 	var n := normal.normalized()
@@ -141,7 +154,8 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 	var z := x.cross(n).normalized()
 	var b := Basis(x, n, z).rotated(n, randf() * TAU)
 	# un poco irregular: ligeramente ovalada
-	b = b * Basis.from_scale(Vector3(1.0, 1.0, 0.7 + randf() * 0.5))
+	var ancho := size if sangre else 1.0
+	b = b * Basis.from_scale(Vector3(ancho, 1.0, ancho * randf_range(0.64, 1.18)))
 	mi.global_transform = Transform3D(b, pos + n * 0.003)
 	var tw := mi.create_tween()
 	if superficie != null:
@@ -149,7 +163,7 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 		mi.scale = escala_final * Vector3(0.3, 1.0, 0.3)
 		tw.tween_property(mi, "scale", escala_final, 0.26).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_interval(life)
-	tw.tween_property(mi, "scale", Vector3(0.01, 1.0, 0.01), 1.5)
+	tw.tween_property(mi, "scale", mi.scale * Vector3(0.01, 1.0, 0.01), 1.5)
 	mi.tree_exiting.connect(func(): _decals -= 1)
 	tw.tween_callback(mi.queue_free)
 
@@ -198,6 +212,7 @@ class GotaSangre extends MeshInstance3D:
 	var tiempo := 0.0
 	var diametro := 0.1
 	var excluir: Array[RID] = []
+	var agua: Node
 
 	func _physics_process(dt: float) -> void:
 		tiempo += dt
@@ -208,10 +223,20 @@ class GotaSangre extends MeshInstance3D:
 		var gravedad := Vector3.DOWN * 35.0
 		var hasta := desde + velocidad * dt + gravedad * (0.5 * dt * dt)
 		velocidad = (velocidad + gravedad * dt) * exp(-0.8 * dt)
+		var entrada := -1.0
+		if is_instance_valid(agua):
+			entrada = float(agua.call("entrada_gota", desde, hasta))
+		var agua_pos := desde.lerp(hasta, entrada) if entrada >= 0.0 else Vector3.ZERO
 		var espacio := get_world_3d().direct_space_state
 		while true:
 			var rayo := PhysicsRayQueryParameters3D.create(desde, hasta, 1, excluir)
 			var golpe := espacio.intersect_ray(rayo)
+			var agua_primero := entrada >= 0.0 and (golpe.is_empty() or
+				desde.distance_squared_to(agua_pos) <= desde.distance_squared_to(golpe.position))
+			if agua_primero:
+				agua.call("disolver_sangre", agua_pos, clampf(pow(diametro, 3.0) * 8.0, 0.006, 0.20))
+				queue_free()
+				return
 			if golpe.is_empty():
 				global_position = hasta
 				return
@@ -220,7 +245,7 @@ class GotaSangre extends MeshInstance3D:
 				var normal: Vector3 = golpe.normal
 				var presion := maxf(0.0, -normal.dot(velocidad))
 				var expansion := clampf(1.0 + presion * 0.06, 1.0, 2.4)
-				Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), diametro * expansion, 32, suelo)
+				Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), diametro * expansion, 32, suelo, true)
 				queue_free()
 				return
 			# Jugador y moto también usan la capa 1. La gota atraviesa sus cajas de juego.
@@ -230,17 +255,29 @@ class GotaSangre extends MeshInstance3D:
 static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, densidad := 1.0) -> void:
 	var escena := ctx.get_tree().current_scene
 	var padre: Node = escena if escena != null else ctx
+	var agua := ctx.get_tree().get_first_node_in_group("volumen_agua")
+	if agua != null and bool(agua.call("contiene", pos)):
+		agua.call("disolver_sangre", pos, clampf(fuerza * sqrt(maxf(0.0, densidad)) * 0.72, 0.06, 2.0))
+		return
 	var salida := normal.normalized()
-	var malla := SphereMesh.new()
-	malla.radius = 0.5
-	malla.height = 1.0
-	malla.radial_segments = 6
-	malla.rings = 3
-	malla.material = _mat_unshaded(Color8(80, 8, 11))
+	_vigilar()
+	if not _mat_cache.has("gota_malla"):
+		var esfera := SphereMesh.new()
+		esfera.radius = 0.5
+		esfera.height = 1.0
+		esfera.radial_segments = 8
+		esfera.rings = 4
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color("591017")
+		material.roughness = 0.27
+		esfera.material = material
+		_mat_cache["gota_malla"] = esfera
+	var malla: SphereMesh = _mat_cache["gota_malla"]
 	for i in mini(roundi(20 * fuerza * densidad), GotaSangre.MAXIMAS - GotaSangre.activas):
 		var gota := GotaSangre.new()
 		gota.diametro = randf_range(0.045, 0.15) * minf(fuerza, 1.85)
 		gota.mesh = malla
+		gota.agua = agua
 		gota.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		gota.scale = Vector3.ONE * gota.diametro
 		var dispersion := Vector3(randf_range(-0.58, 0.58), randf_range(-0.35, 0.48), randf_range(-0.58, 0.58))

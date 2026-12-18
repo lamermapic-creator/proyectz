@@ -1,3 +1,8 @@
+## Agua en calma y sangre disuelta
+
+- El Canal tiene ondulaciones y reflejos más suaves. La cámara sumergida muestra absorción de luz, neblina por distancia y reflexión interna en la superficie.
+- Los impactos bajo el agua y las gotas que cruzan la superficie forman nubes que se expanden, se desplazan con la corriente y pierden concentración. Las salpicaduras en seco tienen bordes irregulares y un acabado húmedo.
+
 ## Contornos del agua y coste del Canal
 
 - La refracción comprueba la profundidad de la escena y descarta muestras que cruzan la silueta del personaje. La espuma se concentra en la orilla y en las estelas.

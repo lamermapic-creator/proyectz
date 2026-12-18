@@ -1,12 +1,15 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 
+#include "res://scripts/nivel/tinte_agua.gdshaderinc"
+
 uniform sampler2D escena : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D profundidad_escena : hint_depth_texture, repeat_disable, filter_nearest;
 uniform vec4 ondas[4];
 uniform vec4 rastros[12];
 uniform vec4 canal;
 uniform float reloj = 0.0;
+uniform float vista_sumergida = 0.0;
 uniform int pasos_reflejo = 9;
 uniform int rastros_activos = 0;
 varying vec3 mundo;
@@ -52,18 +55,18 @@ void fragment() {
 
 	// Ondas cortas desviadas por turbulencia. El filtro evita centelleo a distancia.
 	vec2 remolino = vec2(ruido(p * 0.28), ruido(p * 0.33 + 17.0));
-	vec2 fase = vec2(dot(p, vec2(8.8, 5.2)), dot(p, vec2(-15.7, 7.1))) + remolino * 5.5;
-	fase += reloj * vec2(-5.4, 8.4);
+	vec2 fase = vec2(dot(p, vec2(5.3, 3.2)), dot(p, vec2(-8.4, 4.8))) + remolino * 3.25;
+	fase += reloj * vec2(-2.45, 3.3);
 	vec2 filtro = 1.0 - smoothstep(vec2(0.7), vec2(3.3), fwidth(fase));
-	inclinacion += vec2(0.078, 0.041) * cos(fase.x) * filtro.x * (0.36 + 0.64 * remolino.x);
-	inclinacion += vec2(0.034, -0.063) * cos(fase.y) * filtro.y * (0.36 + 0.64 * remolino.y);
+	inclinacion += vec2(0.025, 0.015) * cos(fase.x) * filtro.x * (0.36 + 0.64 * remolino.x);
+	inclinacion += vec2(0.010, -0.021) * cos(fase.y) * filtro.y * (0.36 + 0.64 * remolino.y);
 
 	float espuma_rastro = 0.0;
 	for (int i = 0; i < rastros_activos; i++) {
 		vec4 evento = rastros[i];
 		float edad = reloj - evento.z;
 		if (edad > 0.0 && edad < 2.0 && evento.w > 0.0) {
-			vec2 delta = p - evento.xy + vec2(-0.07, 0.98) * edad * 0.35;
+			vec2 delta = p - evento.xy + vec2(-0.024, 0.34) * edad * 0.35;
 			float radio2 = dot(delta, delta);
 			float limite_rastro = edad * 2.8 + 1.75;
 			if (radio2 > limite_rastro * limite_rastro) {
@@ -72,7 +75,7 @@ void fragment() {
 			float radio = sqrt(radio2);
 			float distancia = radio - edad * 2.8;
 			float frente = exp(-distancia * distancia * 1.8) * (1.0 - edad * 0.5) * evento.w;
-			inclinacion += delta / max(radio, 0.08) * frente * sin(distancia * 9.0) * 0.36;
+			inclinacion += delta / max(radio, 0.08) * frente * sin(distancia * 8.0) * 0.18;
 			espuma_rastro += pow(frente, 2.5) * 0.46;
 		}
 	}
@@ -111,6 +114,12 @@ void fragment() {
 	ivec2 pixel = clamp(ivec2(refractada * vec2(tam)), ivec2(0), tam - 1);
 	vec3 color_fondo = texelFetch(escena, pixel, 0).rgb;
 	vec3 refraccion = color_fondo * transmision + vec3(0.032, 0.070, 0.053) * (1.0 - transmision);
+	if (tintes_activos > 0 && vista_sumergida < 0.98) {
+		vec3 fin = (INV_VIEW_MATRIX * vec4(fondo, 1.0)).xyz;
+		fin = mundo + normalize(fin - mundo + vec3(0.0, -0.0001, 0.0)) * absorcion;
+		float pigmento = densidad_tinte(mundo, fin);
+		refraccion = mix(refraccion * (1.0 - pigmento * 0.56), vec3(0.245, 0.027, 0.035), pigmento * 0.80);
+	}
 
 	vec3 r = reflect(-vista, n_vista);
 	vec3 exterior = normalize(mat3(INV_VIEW_MATRIX) * r);
@@ -118,7 +127,7 @@ void fragment() {
 	vec3 color_reflejo = mix(vec3(0.39, 0.47, 0.51), vec3(0.15, 0.27, 0.39), sqrt(horizonte));
 	color_reflejo = mix(color_reflejo, vec3(0.56, 0.60, 0.61),
 		smoothstep(0.46, 0.78, ruido(exterior.xz * 8.0 / (0.5 + horizonte))) * 0.55);
-	if (pasos_reflejo > 0 && fresnel > 0.11 && exterior.y > 0.0 && bajo_superficie > 0.23 && continuidad > 0.6) {
+	if (vista_sumergida < 0.3 && pasos_reflejo > 0 && fresnel > 0.11 && exterior.y > 0.0 && bajo_superficie > 0.23 && continuidad > 0.6) {
 		float anterior = 0.0;
 		float distancia = 0.38;
 		for (int paso = 0; paso < pasos_reflejo; paso++) {
@@ -150,5 +159,13 @@ void fragment() {
 	float espuma = clamp(orilla * 0.45 + espuma_rastro, 0.0, 0.67);
 	vec3 agua = mix(refraccion, color_reflejo, fresnel);
 	agua += vec3(1.0, 0.77, 0.50) * destello * 0.33;
-	ALBEDO = mix(agua, vec3(0.53, 0.61, 0.55), espuma);
+	float incidencia = max(0.0, dot(-n_vista, vista));
+	// Reflexión interna fuera de la abertura por la que se ve el cielo.
+	float ventana = smoothstep(0.62, 0.79, incidencia);
+		float brillo_interno = clamp(0.53 + inclinacion.x * 1.8 + inclinacion.y, 0.12, 0.87);
+	vec3 reflejo_interno = mix(vec3(0.055, 0.127, 0.115), vec3(0.12, 0.25, 0.21), brillo_interno);
+	// Comprimir el cielo HDR que se ve desde abajo para evitar manchas blancas.
+	vec3 cielo_sumergido = color_fondo / (vec3(1.0) + max(color_fondo, vec3(0.0)));
+	vec3 intravision = mix(reflejo_interno, cielo_sumergido * vec3(0.51, 0.69, 0.64), ventana * 0.74);
+	ALBEDO = mix(mix(agua, vec3(0.53, 0.61, 0.55), espuma), intravision, vista_sumergida);
 }

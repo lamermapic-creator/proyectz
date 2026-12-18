@@ -72,7 +72,20 @@ func probar() -> void:
 	var flota := objeto.global_position.y > -4.05 and objeto.global_position.y < -3.10
 	var andar_ok := profundidad > 1.2 and velocidad_mojado < velocidad_seco * 0.75 and salio
 	var moto_ok := moto_mojada > 1.2 and moto.profundidad_agua < 0.02 		and v_mojada < v_seca - 0.45 and sin_caucho_sumergido
-	var ok := cambian_olas and andar_ok and moto_ok and flota
+	var manchas_antes := Efectos._decals
+	var base_tinte: Vector3 = fondo + Vector3(2.0, 0.7, 13.0)
+	var gotas_antes := Efectos.GotaSangre.activas
+	Efectos.blood_at(current_scene, base_tinte, Vector3.UP, 1.0)
+	var disuelta: bool = agua._tintes.size() == 1 and Efectos.GotaSangre.activas == gotas_antes
+	var from_aire := base_tinte + Vector3(3.0, 2.7, 0.0)
+	Efectos.blood_at(current_scene, from_aire, Vector3.DOWN, 1.0)
+	await _esperar(58)
+	var sin_manchas_en_fondo: bool = Efectos._decals == manchas_antes and agua._tintes.size() > 1
+	await _esperar(840)
+	var se_diluye: bool = agua._tintes.is_empty()
+	var sangre_ok := disuelta and sin_manchas_en_fondo and se_diluye
+	print("SANGRE_AGUA disuelta=", disuelta, " sin_manchas=", sin_manchas_en_fondo, " se_diluye=", se_diluye)
+	var ok := cambian_olas and andar_ok and moto_ok and flota and sangre_ok
 	print("AGUA_CANAL jugador=", velocidad_mojado, "/", velocidad_seco, " profundidad=", profundidad,
 		" moto=", v_mojada, "/", v_seca, " profundidad moto=", moto_mojada,
 		" sale=", salio, " flota=", flota, " olas=", cambian_olas, " fallos=", int(not ok))
