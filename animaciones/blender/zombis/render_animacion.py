@@ -21,7 +21,7 @@ light.rotation_euler=(Vector((0,0,0))-light.location).to_track_quat('-Z','Y').to
 cam=bpy.data.objects.new('Camara',bpy.data.cameras.new('Camara')); scene.collection.objects.link(cam)
 cam.location=(7,14,4); cam.rotation_euler=(Vector((0,0,-.2))-cam.location).to_track_quat('-Z','Y').to_euler()
 cam.data.type='ORTHO'; cam.data.ortho_scale=7; scene.camera=cam
-scene.render.engine='CYCLES'; scene.cycles.samples=12; scene.cycles.use_denoising=False
+scene.render.engine='CYCLES'; scene.cycles.samples=5; scene.cycles.use_denoising=False
 scene.render.resolution_x=360; scene.render.resolution_y=440; scene.render.resolution_percentage=100
 scene.render.image_settings.file_format='PNG'
 out=Path('/tmp/zombis-preview'); out.mkdir(exist_ok=True)
@@ -30,7 +30,7 @@ if detalle:
     cam.rotation_euler=(Vector((0,0,2.0))-cam.location).to_track_quat('-Z','Y').to_euler()
     cam.data.ortho_scale=1.65
     scene.render.resolution_x=700; scene.render.resolution_y=700
-    scene.cycles.samples=48
+    scene.cycles.samples=12
 for i,frame in enumerate([1] if detalle else range(1,49,4)):
     scene.frame_set(frame)
     scene.render.filepath=str(source/'detalle.png') if detalle else str(out/('%02d.png'%i))

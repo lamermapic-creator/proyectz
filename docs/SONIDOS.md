@@ -65,7 +65,7 @@ Godot atenúa los emisores 3D según su distancia a la cámara, incluida la dife
 
 ## Acciones y superficies
 
-El script `herramientas/generar_audio_acciones.py` exporta dos variantes de cada acción a partir de las grabaciones CC0 ya incluidas. Los pasos cambian en madera, tierra o metal según el suelo. Las acciones de movimiento, parkour, equipo, moto, interfaz y cortes tienen eventos independientes. El Barrio del Canal y la Zona de pruebas tienen dos ambientes de viento sintético, generados localmente con FFmpeg.
+El script `herramientas/generar_audio_acciones.py` exporta dos variantes de cada acción a partir de las grabaciones CC0 ya incluidas. Los pasos cambian en madera, tierra o metal según el suelo. Las acciones de movimiento, parkour, equipo, moto, interfaz y cortes tienen eventos independientes. Los ambientes sintéticos generados por esta herramienta se conservan como material de referencia. Los dos mapas usan las grabaciones de viento de la sección siguiente.
 
 
 ## Selección por material y fuerza
@@ -88,3 +88,19 @@ Cada zombi mantiene su tono individual y deja terminar el clip, salvo que llegue
 El juego admite ocho voces activas además de las que estén terminando su fundido. Cuando ya hay cuatro voces, deja de añadir sonidos de reposo o búsqueda. Si las ocho plazas están ocupadas, los avisos y las acciones compiten por prioridad y cercanía. Cada 32 studs de distancia descuentan un punto de prioridad. La mezcla atenúa las nuevas incorporaciones hasta 7 dB adicionales, sin cambiar el nivel de los clips que siguen sonando. Estas reglas solo afectan a lo que escucha el jugador. La alerta que perciben los demás zombis se emite por separado.
 
 Con pantalla, `godot --audio-driver Dummy -s tests/audio_superficies.gd` también comprueba la mezcla de doce zombis, la prioridad de los eventos y la liberación de voces. El modo sin ventana comprueba los bancos y las superficies.
+
+## Grabaciones del vehículo y viento exterior
+
+Las siguientes fuentes se publicaron bajo [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Se usaron las preescuchas MP3 de alta calidad de Freesound. Las marcas de tiempo indican tramos del original en segundos.
+
+| Archivo OGG | Grabación y autor | Tramo |
+|---|---|---|
+| MotoRalenti | [Motorcycle, BMW, idle, underground, garage](https://freesound.org/people/golovlev.sound/sounds/632219/) · golovlev.sound | 11–22 |
+| MotoEscape | [VtwinMotorcyclePullUp-Away](https://freesound.org/people/TheNashvilleJason/sounds/420464/) · TheNashvilleJason | 10–13,5 |
+| MotoRodadura | [Tires on Gravel Road 2](https://freesound.org/people/OBXJohn/sounds/251662/) · OBXJohn | 5–13 |
+| MotoArrastre | [Distant car tire screeching](https://freesound.org/people/LukaCafuka/sounds/752837/) · LukaCafuka y [Tires on Gravel Road 2](https://freesound.org/people/OBXJohn/sounds/251662/) · OBXJohn | 3,8–9,8 y 10–16 |
+| VientoCanal y VientoCampo | [Wind in city 2](https://freesound.org/people/lartti/sounds/518460/) · lartti | 9–49 y 104–151 |
+
+Todos los cortes están en mono a 32 kHz. Se filtraron y nivelaron por separado, con compresión suave y un fundido circular de potencia constante de 260 ms en la moto y 2 s en los exteriores. La rodadura descarta el grave que competiría con el motor. En el arrastre, la capa aguda de neumático entra 8 dB por debajo de la textura de grava.
+
+Las revoluciones y el gas controlan el fundido entre ralentí y escape. La carga y velocidad regulan la rodadura. El roce de la rueda trasera sigue la intensidad de la huella de frenada, incluido el bloqueo recto, y se desvanece al perder contacto. El cambio de audio conserva el radio de ruido que perciben los zombis.

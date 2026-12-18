@@ -6,7 +6,7 @@ root=Path(__file__).resolve().parents[3]
 folder=root/'modelos/zombis'
 catalog=json.loads((folder/'catalogo.json').read_text())
 assert len(catalog['modelos']) == 12
-assert catalog['version'] == 7
+assert catalog['version'] == 8
 assert catalog['presupuesto_triangulos'] == 16000
 assert {s['id'] for s in catalog['modelos'] if s['cerebro_visible']} == set()
 for spec in catalog['modelos']:
@@ -30,11 +30,13 @@ for spec in catalog['modelos']:
     assert len(doc['meshes'])==15
     assert any(m['name'].startswith('Cerebro') for m in doc['materials']) == spec['cerebro_visible']
     assert any(m['name'].startswith('SangreRopa') and m.get('alphaMode')=='BLEND' for m in doc['materials'])
+    assert any(m['name'] == 'Skin_6f4034' for m in doc['materials']), spec['id']+' boca'
+    assert any(m['name'].startswith('Eye_') for m in doc['materials']), spec['id']+' ojos'
     # Inspección de los bytes exportados: normales planas, nunca interpoladas como una esfera.
     def valores(accessor_id):
         acc=doc['accessors'][accessor_id]; view=doc['bufferViews'][acc['bufferView']]
         fmt={5121:'B',5123:'H',5125:'I',5126:'f'}[acc['componentType']]
-        count={'SCALAR':1,'VEC3':3}[acc['type']]
+        count={'SCALAR':1,'VEC3':3,'VEC4':4}[acc['type']]
         stride=view.get('byteStride',struct.calcsize('<'+fmt)*count)
         start=20+jlen+8+view.get('byteOffset',0)+acc.get('byteOffset',0)
         return [struct.unpack_from('<'+fmt*count,data,start+i*stride) for i in range(acc['count'])]
@@ -57,8 +59,17 @@ for spec in catalog['modelos']:
     assert {a['name'] for a in doc['animations']}==set(catalog['animaciones'])
     for anim in doc['animations']:
         assert anim['channels']
+        frames,loop = catalog['animaciones'][anim['name']]
+        for channel in anim['channels']:
+            assert channel['target']['path'] in ('translation','rotation')
+            curve = anim['samplers'][channel['sampler']]
+            poses = valores(curve['output'])
+            assert all(math.isfinite(v) for key in poses for v in key)
+            if loop:
+                assert math.dist(poses[0],poses[-1]) < 1e-5, (spec['id'],anim['name'],'salto de ciclo')
         for sampler in anim['samplers']:
             times=doc['accessors'][sampler['input']]
             assert times['count']>1 and times['max'][0]>times['min'][0]
+            assert abs(times['max'][0]-times['min'][0]-frames/24) < 1e-5
     print('OK',spec['id'],triangles,'triángulos; 6 clips; hash correcto')
 print('CATALOGO_OK 12')

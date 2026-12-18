@@ -710,7 +710,7 @@ static func paso(ctx: Node, pos: Vector3, contacto: Object, volumen: float, tono
 static func ambiente_exterior(ctx: Node, barrio: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var nombre := "BarrioAmbiente" if barrio else "PruebasAmbiente"
+	var nombre := "VientoCanal" if barrio else "VientoCampo"
 	var archivo := CARPETA_SONIDOS + nombre + ".ogg"
 	if not ResourceLoader.exists(archivo):
 		return

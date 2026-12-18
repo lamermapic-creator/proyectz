@@ -44,6 +44,11 @@ func probar() -> void:
 	m.vel_h = m.adelante() * 25.0
 	for i in 16:
 		m.paso(1.0 / 60.0, {})
+	var recta := m.vel_h
+	m.vel_h += m.derecha() * 1.3
+	m._paso_motor(1.0 / 60.0, m.velocidad(), 0.0)
+	verificar(m._huella == null and m._nivel_arrastre < 0.001, "sin derrape en curva suave")
+	m.vel_h = recta
 	var marcha := m._nivel_neumatico
 	verificar(m._huella == null and marcha > 0, "rodar sin marcas")
 	for i in 12:
@@ -63,5 +68,10 @@ func probar() -> void:
 		for i in 220:
 			h.contacto(Vector3(i, 0, 0), Vector3.UP, 0.7)
 		verificar(h.multimesh.visible_instance_count == h.MAX_TRAMOS, "límite de marcas")
+		h._process(14.1)
+		verificar(h.multimesh.visible_instance_count == 0, "la goma desaparece")
+		h.contacto(Vector3.ZERO, Vector3.UP, 0.7)
+		h.contacto(Vector3.RIGHT, Vector3.UP, 0.7)
+		verificar(h.multimesh.visible_instance_count == 1, "reiniciar sin unir frenadas")
 	print("DETALLES_MOTO fallos=", fallos)
 	quit(int(fallos > 0))

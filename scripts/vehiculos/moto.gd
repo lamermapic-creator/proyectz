@@ -55,6 +55,9 @@ var cabeceo := 0.0             # + = morro arriba
 var yaw_rate := 0.0
 var rpm := 0.0                 # 0..1
 var marcha := 1
+var selector := 0.0
+var _tiempo_cambio := 0.0
+var _sentido_cambio := 0.0
 var gas := 0.0
 const PAUSA_ATRAS := 0.35 # S frena primero; al parar hay una pausa antes de empujar hacia atrás
 var _espera_atras := 0.0
@@ -116,7 +119,11 @@ var _golpeados := {}           # id del objetivo -> hora del último golpe
 var _reloj := 0.0
 const AudioEspacial := preload("res://scripts/armas/audio_espacial.gd")
 var _audio_motor: AudioEspacial
+var _audio_escape: AudioEspacial
 var _audio_neumatico: AudioEspacial
+var _audio_arrastre: AudioEspacial
+var _nivel_arrastre := 0.0
+var _nivel_rodadura := 0.0
 var _nivel_neumatico := 0.0
 const HuellaFrenada := preload("res://scripts/vehiculos/huella_frenada.gd")
 var _huella: HuellaFrenada
@@ -152,16 +159,10 @@ func _ready() -> void:
 		cr.position = Vector3(0, ModeloMoto.R_RUEDA, z)
 		add_child(cr)
 		_formas.append([cr, cr.transform])
-	_audio_motor = AudioEspacial.new()
-	_audio_motor.stream = _sonido_motor()
-	_audio_motor.unit_size = 14.0
-	_audio_motor.max_distance = 700.0
-	_audio_motor.nivel_fuente_db = -4.0
-	add_child(_audio_motor)
-	_audio_neumatico = AudioEspacial.new()
-	_audio_neumatico.stream = _sonido_neumatico()
-	_audio_neumatico.unit_size = 7.0
-	add_child(_audio_neumatico)
+	_audio_motor = _emisor_motor("MotoRalenti", Vector3.UP * 1.2, 14.0)
+	_audio_escape = _emisor_motor("MotoEscape", Vector3(0.55, 1.2, 2.0), 14.0)
+	_audio_neumatico = _emisor_motor("MotoRodadura", Vector3.UP * 0.15, 8.0)
+	_audio_arrastre = _emisor_motor("MotoArrastre", Vector3(0, 0.15, ModeloMoto.EJE_TRAS.z), 9.0)
 	_poner_en_el_suelo()
 	_visual(0.0)
 
@@ -233,8 +234,6 @@ func subir(j: Node) -> void:
 	piloto = j
 	aparcada = false
 	motor_on = true
-	if not _audio_motor.playing:
-		_audio_motor.reproducir()
 	Efectos.sonido(self, "BikeMount", global_position + Vector3.UP, 0.66)
 
 
@@ -1303,12 +1302,21 @@ func _poner_en_el_suelo() -> void:
 ## ---------------------------------------------------------------- motor
 func _paso_motor(dt: float, v_f: float, g_in: float) -> void:
 	var va := absf(v_f)
+	var previa := marcha
 	# cambio automático con histéresis
 	# (sube solo acelerando y baja con margen: girando despacio no está cambiando todo el rato)
 	while marcha < MARCHAS.size() - 1 and va > float(MARCHAS[marcha]) * 0.97 and g_in > 0.05:
 		marcha += 1
 	while marcha > 1 and va < float(MARCHAS[marcha - 1]) * 0.7:
 		marcha -= 1
+	# La misma fase mueve la bota y descarga el escape durante el cambio.
+	if marcha != previa and motor_on and piloto != null and not en_aire:
+		_tiempo_cambio = 0.24
+		_sentido_cambio = signf(marcha - previa)
+		Efectos.sonido(self, "BikeSwitch", global_position + Vector3.UP, 0.28, 0.76)
+	_tiempo_cambio = maxf(0.0, _tiempo_cambio - dt) if motor_on else 0.0
+	var pulso := sin(PI * _tiempo_cambio / 0.24)
+	selector = _sentido_cambio * pulso * pulso
 	var lo := float(MARCHAS[marcha - 1]) * 0.7 if marcha > 1 else 0.0
 	var hi := float(MARCHAS[marcha])
 	var frac := clampf((va - lo) / maxf(1.0, hi - lo), 0.0, 1.0)
@@ -1321,31 +1329,33 @@ func _paso_motor(dt: float, v_f: float, g_in: float) -> void:
 		rpm_obj = 0.0
 	rpm = Rbx.damp(rpm, rpm_obj, 5.0 if rpm_obj > rpm else 3.0, dt)
 	if motor_on:
-		if not _audio_motor.playing:
-			_audio_motor.reproducir()
-		_audio_motor.pitch_scale = 0.6 + rpm * 1.05
-		_audio_motor.nivel_fuente_db = -10.0 + gas * 5.0 + rpm * 2.0
+		# Dos grabaciones con distinto régimen. El escape toma el relevo al abrir gas.
+		var mezcla := smoothstep(0.13, 0.65, rpm + 0.11 * gas)
+		var nivel := -11.0 + gas * 4.0 + rpm * 3.0 - absf(selector) * 3.5
+		_mezclar_bucle(_audio_motor, sqrt(1.0 - mezcla), nivel, 0.85 + 0.94 * rpm)
+		_mezclar_bucle(_audio_escape, sqrt(mezcla), nivel, 0.74 + 0.98 * rpm)
 		_ruido_t -= dt
 		if _ruido_t <= 0.0:
 			_ruido_t = 0.35
 			var radio := lerpf(RUIDO_RALENTI, RUIDO_MAX, clampf(rpm * 0.7 + gas * 0.3, 0.0, 1.0))
 			Ruido.emitir(self, global_position + Vector3(0, 1.5, 0), radio, "motor", piloto if piloto != null else self)
-	elif _audio_motor.playing:
+	elif _audio_motor.playing or _audio_escape.playing:
 		_audio_motor.stop()
+		_audio_escape.stop()
 
-	# Un mismo contacto pasa del rodar tenue al arrastre. El bloqueo recto
-	# de la rueda trasera también suena, aunque no haya giro de manillar.
+	# El deslizamiento comparte el umbral de la huella. Rodar tiene su propio bucle.
 	var rozamiento := 0.0
 	var marca := 0.0
 	if piloto != null and not en_aire and not caida:
-		var rodar := 0.075 * smoothstep(2.0, 36.0, va)
-		var desliza := smoothstep(0.35, 4.0, absf(vel_h.dot(derecha())))
+		var rodar := 0.27 * smoothstep(2.0, 36.0, va)
 		var bloqueo := 0.72 if _mano and _toca_tras else 0.0
-		var arrastre := maxf(desliza, maxf(derrapando * 0.65, bloqueo)) * smoothstep(3.0, 18.0, va)
 		var carga := clampf(carga_del + carga_tras, 0.0, 1.0)
-		marca = arrastre * clampf(carga_tras * 2.5, 0.0, 1.0)
-		rozamiento = (rodar + arrastre * 0.9) * sqrt(carga)
-		_audio_neumatico.pitch_scale = 0.68 + 0.54 * smoothstep(0.0, 46.0, va) + 0.15 * arrastre
+		# Filtrar la deriva normal al girar y la cola de la animación del derrape.
+		var lateral := absf(vel_h.dot(derecha()))
+		var patina := smoothstep(1.6, 5.0, lateral) * smoothstep(0.06, 0.2, lateral / maxf(va, 1.0))
+		if _toca_tras:
+			marca = maxf(patina, bloqueo) * smoothstep(4.0, 16.0, va) * smoothstep(0.04, 0.4, carga_tras)
+		rozamiento = rodar * sqrt(carga)
 	if marca > 0.04 and not suelo_tras.is_empty():
 		if _huella == null:
 			_huella = HuellaFrenada.new()
@@ -1353,13 +1363,12 @@ func _paso_motor(dt: float, v_f: float, g_in: float) -> void:
 		_huella.contacto(suelo_tras.pos, suelo_tras.normal, marca)
 	elif _huella != null:
 		_huella.cortar()
-	_nivel_neumatico = Rbx.damp(_nivel_neumatico, rozamiento, 14.0, dt)
-	if _nivel_neumatico > 0.015:
-		_audio_neumatico.nivel_fuente_db = linear_to_db(_nivel_neumatico) - 9.0
-		if not _audio_neumatico.playing:
-			_audio_neumatico.reproducir()
-	elif _audio_neumatico.playing:
-		_audio_neumatico.stop()
+	_nivel_rodadura = Rbx.damp(_nivel_rodadura, rozamiento * (1.0 - marca), 14.0, dt)
+	_nivel_arrastre = Rbx.damp(_nivel_arrastre, marca if marca > 0.04 else 0.0, 22.0, dt)
+	_nivel_neumatico = _nivel_rodadura + _nivel_arrastre
+	var velocidad_audio := smoothstep(0.0, 46.0, va)
+	_mezclar_bucle(_audio_neumatico, _nivel_rodadura, -9.0, 0.7 + 0.46 * velocidad_audio)
+	_mezclar_bucle(_audio_arrastre, _nivel_arrastre, -7.0, 0.81 + 0.17 * velocidad_audio)
 
 
 ## ---------------------------------------------------------------- atropellos
@@ -1492,73 +1501,28 @@ func _neumatico(neu, sup: Dictionary, giro: float = _giro_ruedas) -> void:
 	mat.set_shader_parameter("giro", fposmod(giro, TAU))
 
 
-## ---------------------------------------------------------------- sonidos sintetizados (bucles)
-const RATE := 22050
+## ---------------------------------------------------------------- bucles de campo
+func _emisor_motor(nombre: String, posicion: Vector3, alcance: float) -> AudioEspacial:
+	var audio := AudioEspacial.new()
+	var bucle := (load("res://sonidos/" + nombre + ".ogg") as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+	bucle.loop = true
+	audio.stream = bucle
+	audio.position = posicion
+	audio.unit_size = alcance
+	audio.max_distance = 700.0 if alcance >= 14.0 else 180.0
+	add_child(audio)
+	return audio
 
 
-static var _bucle_motor: AudioStreamWAV
-static var _bucle_neumatico: AudioStreamWAV
-
-
-static func _sonido_neumatico() -> AudioStreamWAV:
-	if _bucle_neumatico != null:
-		return _bucle_neumatico
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 71
-	var datos := PackedFloat32Array()
-	var grave := 0.0
-	var medio := 0.0
-	for i in RATE:
-		var ruido := rng.randf_range(-1.0, 1.0)
-		grave = lerpf(grave, ruido, 0.038)
-		medio = lerpf(medio, ruido, 0.28)
-		datos.append((medio - grave) * 1.8)
-	_bucle_neumatico = _wav_bucle(datos)
-	return _bucle_neumatico
-
-
-static func _wav_bucle(datos: PackedFloat32Array) -> AudioStreamWAV:
-	var bytes := PackedByteArray()
-	bytes.resize(datos.size() * 2)
-	for i in datos.size():
-		bytes.encode_s16(i * 2, int(clampf(datos[i], -1.0, 1.0) * 30000.0))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.stereo = false
-	w.data = bytes
-	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	w.loop_begin = 0
-	w.loop_end = datos.size()
-	return w
-
-
-## motor monocilíndrico: una explosión por ciclo (golpe grave con armónicos) + algo de ruido mecánico.
-## Se repite exactamente (bucle sin cortes) y el tono se sube con pitch_scale según las revoluciones.
-static func _sonido_motor() -> AudioStreamWAV:
-	if _bucle_motor != null:
-		return _bucle_motor
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var ciclo := 1.0 / 38.0 # 38 explosiones por segundo al tono base
-	var ciclos := 16
-	var n_m := int(ciclo * ciclos * RATE)
-	var out := PackedFloat32Array()
-	out.resize(n_m)
-	var lp := 0.0
-	for i in n_m:
-		var t := float(i) / RATE
-		var tc := fmod(t, ciclo)
-		var k := floori(t / ciclo)
-		var var_k := 0.85 + 0.3 * sin(float(k) * 2.3) * 0.5
-		var golpe := exp(-tc * 70.0) * var_k
-		var v := sin(TAU * 38.0 * t) * 0.35 + sin(TAU * 76.0 * t) * 0.22 * golpe + sin(TAU * 114.0 * t) * 0.12
-		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.25
-		v += lp * golpe * 0.9 + lp * 0.08
-		v = clampf(v * 1.1, -1.0, 1.0)
-		out[i] = v * 0.8
-	_bucle_motor = _wav_bucle(out)
-	return _bucle_motor
+func _mezclar_bucle(emisor: AudioEspacial, amplitud: float, nivel: float, tono: float) -> void:
+	if amplitud < 0.009:
+		if emisor.playing:
+			emisor.stop()
+		return
+	emisor.nivel_fuente_db = nivel + linear_to_db(amplitud)
+	emisor.pitch_scale = tono
+	if not emisor.playing:
+		emisor.reproducir()
 
 
 ## ---------------------------------------------------------------- caída con física
@@ -1734,10 +1698,13 @@ func _paso_fisica(dt: float) -> void:
 			_chispa_t = 0.05
 			var pos := bt * Vector3(0, 0.6, 0)
 			Efectos.burst(self, pos, Vector3.UP - v.normalized() * 0.6, Color(1.0, 0.75, 0.3), 6, 16.0, 0.25, 0.35, 35.0)
-	if _audio_motor.playing:
-		_audio_motor.stop()
-	if _audio_neumatico.playing:
-		_audio_neumatico.stop()
+	_audio_motor.stop()
+	_audio_escape.stop()
+	_audio_neumatico.stop()
+	_audio_arrastre.stop()
+	_nivel_arrastre = 0.0
+	_nivel_rodadura = 0.0
+	_nivel_neumatico = 0.0
 	# golpes contra el suelo (ruido de chapa)
 	var dv := (v - _v_fisica_prev).length()
 	if dv > 6.0 and _reloj - _contacto_t > 0.2:

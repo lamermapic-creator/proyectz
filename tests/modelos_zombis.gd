@@ -42,6 +42,15 @@ func probar() -> void:
 		z.variante_visual = id
 		z.deambula = false
 		mundo.add_child(z)
+		var boca := false
+		var ojos := false
+		for pieza in z.rig.rostro._piezas:
+			for indice in pieza.mesh.get_surface_count():
+				var material := pieza.mesh.surface_get_material(indice)
+				if material:
+					boca = boca or material.resource_name == "Skin_6f4034"
+					ojos = ojos or material.resource_name.begins_with("Eye_")
+		comprobar(ojos and boca, id + " conserva ojos y boca animables")
 		comprobar(z.rig.modelo == "zombi_" + id, id + " selección")
 		for parte in RigPersonaje.PIEZAS:
 			var pieza := z.rig.P[parte] as Node3D

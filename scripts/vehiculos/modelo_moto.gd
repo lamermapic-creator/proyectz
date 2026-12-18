@@ -1,5 +1,5 @@
 class_name ModeloMoto
-## Modelo de la moto, hecho pieza a pieza por código (estilo del resto del juego). Todo en studs.
+## Senda. Piezas de Blender y mecanismos paramétricos en studs.
 ## Origen = suelo, en el centro entre las dos ruedas; la moto mira hacia -Z; +Y arriba.
 ##  Cuerpo (se inclina con la moto)
 ##    ├─ chasis, depósito, asiento, motor, escape, basculante, amortiguadores, guardabarros, piloto...
@@ -16,14 +16,12 @@ const ASIENTO := Vector3(0, 2.4, 0.5)
 const PIVOTE_BASC := Vector3(0, 1.2, 0.7)  # eje del basculante
 const ESTRIBO := Vector3(0.62, 1.25, 0.45)  # (x = a cada lado)
 
-const PINTURA := Color8(150, 24, 22)
-const PINTURA_OSC := Color8(95, 14, 14)
+const SENDA := preload("res://assets/moto/senda.glb")
 const NEGRO := Color8(22, 22, 24)
 const CAUCHO := Color8(26, 26, 27)
 const CROMO := Color8(200, 202, 206)
 const ALUMINIO := Color8(150, 152, 156)
 const ACERO := Color8(70, 72, 76)
-const CUERO := Color8(32, 26, 22)
 const AMARILLO := Color8(220, 170, 30)
 
 
@@ -85,7 +83,7 @@ static func tubo(padre: Node3D, nombre: String, a: Vector3, b: Vector3, grosor: 
 
 
 ## rueda: neumático de goma "inflado" (perfil redondeado, se aplasta contra el suelo: ver NEUMATICO_SHADER),
-## llanta de aluminio con perfil, radios dobles, buje y discos de freno.
+## llanta de aluminio con perfil, radios cruzados, buje y discos de freno.
 ## El neumático NO gira (es redondo: no hace falta); su dibujo sí se mueve (parámetro "giro" del shader), así
 ## la deformación del apoyo se queda abajo. Devuelve el nodo que gira (eje X); el neumático queda en
 ## soporte.get_meta("neumatico").
@@ -116,23 +114,8 @@ static func rueda(padre: Node3D, nombre: String, pos: Vector3, delantera: bool) 
 	mat_ll.cull_mode = BaseMaterial3D.CULL_DISABLED
 	llanta.material_override = mat_ll
 	giro.add_child(llanta)
-	# 5 radios dobles (llanta de aleación), del buje al aro
-	for i in 5:
-		var a := TAU * i / 5.0
-		for k in [-1.0, 1.0]:
-			var a2: float = a + k * 0.09
-			var dentro := Vector3(k * 0.05, sin(a) * 0.17, cos(a) * 0.17)
-			var fuera := Vector3(k * 0.07, sin(a2) * 0.62, cos(a2) * 0.62)
-			tubo(giro, "Radio%d_%d" % [i, int(k)], dentro, fuera, 0.075, NEGRO, "Metal", false)
-	cil(giro, "Buje", 0.36, 0.5, Vector3.ZERO, "x", ALUMINIO, "Steel")
-	cil(giro, "TapaBuje", 0.2, 0.54, Vector3.ZERO, "x", CROMO, "Steel")
-	cil(giro, "Disco", 0.95 if delantera else 0.75, 0.04, Vector3(-0.2, 0, 0), "x", CROMO, "Steel")
-	cil(giro, "DiscoCentro", 0.5, 0.05, Vector3(-0.2, 0, 0), "x", ACERO, "Metal")
-	if delantera:
-		cil(giro, "Disco2", 0.95, 0.04, Vector3(0.2, 0, 0), "x", CROMO, "Steel")
-		cil(giro, "Disco2Centro", 0.5, 0.05, Vector3(0.2, 0, 0), "x", ACERO, "Metal")
 	# pinza de freno (no gira)
-	var pinza := caja(soporte, "Pinza", Vector3(0.16, 0.42, 0.3), Vector3(-0.22, 0.32, 0.18 if delantera else -0.18), Vector3(0, 0, 0), ROJO_PINZA, "Metal")
+	var pinza := caja(soporte, "Pinza", Vector3(0.16, 0.42, 0.3), Vector3(-0.22 if delantera else 0.22, 0.32, 0.18 if delantera else -0.18), Vector3(0, 0, 0), ROJO_PINZA, "Metal")
 	pinza.rotation.x = deg_to_rad(-35.0 if delantera else 35.0)
 	return giro
 
@@ -353,53 +336,12 @@ static func construir(raiz: Node3D) -> Dictionary:
 	var cuerpo := Node3D.new()
 	cuerpo.name = "Cuerpo"
 	raiz.add_child(cuerpo)
-	# --- chasis (tubos)
-	tubo(cuerpo, "ChasisSup", PIPA, Vector3(0, 2.35, 0.9), 0.2, NEGRO, "Metal")
-	tubo(cuerpo, "ChasisBajL", PIPA, Vector3(-0.22, 1.05, -0.75), 0.16, NEGRO, "Metal")
-	tubo(cuerpo, "ChasisBajR", PIPA, Vector3(0.22, 1.05, -0.75), 0.16, NEGRO, "Metal")
-	tubo(cuerpo, "CunaL", Vector3(-0.22, 1.05, -0.75), Vector3(-0.25, 1.1, 0.7), 0.15, NEGRO, "Metal")
-	tubo(cuerpo, "CunaR", Vector3(0.22, 1.05, -0.75), Vector3(0.25, 1.1, 0.7), 0.15, NEGRO, "Metal")
-	tubo(cuerpo, "SubchasisL", Vector3(-0.25, 1.1, 0.7), Vector3(-0.3, 2.4, 1.7), 0.12, NEGRO, "Metal")
-	tubo(cuerpo, "SubchasisR", Vector3(0.25, 1.1, 0.7), Vector3(0.3, 2.4, 1.7), 0.12, NEGRO, "Metal")
 	cil(cuerpo, "Pipa", 0.3, 0.5, PIPA + Vector3(0, -0.1, 0), "y", NEGRO, "Metal")
-	# --- depósito y tapa
-	caja(cuerpo, "Deposito", Vector3(0.95, 0.62, 1.35), Vector3(0, 2.95, -0.85), Vector3(-6, 0, 0), PINTURA, "Metal")
-	caja(cuerpo, "DepositoTop", Vector3(0.78, 0.16, 1.15), Vector3(0, 3.3, -0.88), Vector3(-6, 0, 0), PINTURA, "Metal")
-	caja(cuerpo, "FranjaL", Vector3(0.02, 0.14, 1.2), Vector3(-0.48, 3.0, -0.85), Vector3(-6, 0, 0), Color8(230, 230, 230), "Metal")
-	caja(cuerpo, "FranjaR", Vector3(0.02, 0.14, 1.2), Vector3(0.48, 3.0, -0.85), Vector3(-6, 0, 0), Color8(230, 230, 230), "Metal")
-	cil(cuerpo, "Tapon", 0.22, 0.06, Vector3(0, 3.4, -1.05), "y", CROMO, "Steel")
-	caja(cuerpo, "Rodillera", Vector3(0.97, 0.3, 0.5), Vector3(0, 2.75, -0.25), Z(), CAUCHO, "Rubber")
-	# --- asiento
-	caja(cuerpo, "Asiento", Vector3(0.82, 0.24, 1.7), ASIENTO + Vector3(0, -0.05, 0.1), Z(), CUERO, "Leather")
-	caja(cuerpo, "AsientoCostura", Vector3(0.84, 0.03, 1.72), ASIENTO + Vector3(0, -0.15, 0.1), Z(), NEGRO, "Leather")
-	caja(cuerpo, "AsientoPasajero", Vector3(0.7, 0.18, 0.6), ASIENTO + Vector3(0, 0.1, 1.05), Z(), CUERO, "Leather")
-	caja(cuerpo, "TapaL", Vector3(0.08, 0.5, 0.85), Vector3(-0.44, 2.2, 0.45), Z(), PINTURA_OSC, "Metal")
-	caja(cuerpo, "TapaR", Vector3(0.08, 0.5, 0.85), Vector3(0.44, 2.2, 0.45), Z(), PINTURA_OSC, "Metal")
-	# --- motor (bloque, aletas de los cilindros, tapas)
-	caja(cuerpo, "Carter", Vector3(0.82, 0.7, 1.05), Vector3(0, 1.45, -0.3), Z(), ALUMINIO, "Metal")
-	for i in 5:
-		caja(cuerpo, "Aleta%d" % i, Vector3(0.95, 0.05, 0.55), Vector3(0, 1.88 + i * 0.09, -0.65 - i * 0.03), Vector3(-18, 0, 0), ACERO, "Metal")
-	caja(cuerpo, "Culata", Vector3(0.8, 0.22, 0.45), Vector3(0, 2.35, -0.78), Vector3(-18, 0, 0), ALUMINIO, "Metal")
-	cil(cuerpo, "TapaEmbrague", 0.62, 0.1, Vector3(-0.46, 1.45, -0.25), "x", CROMO, "Steel")
-	cil(cuerpo, "TapaAlternador", 0.5, 0.1, Vector3(0.46, 1.4, -0.35), "x", CROMO, "Steel")
-	caja(cuerpo, "Carburador", Vector3(0.25, 0.25, 0.3), Vector3(0.2, 2.0, -0.15), Z(), ALUMINIO, "Metal")
-	cil(cuerpo, "Filtro", 0.32, 0.2, Vector3(0.38, 2.0, 0.08), "x", NEGRO, "Metal")
-	caja(cuerpo, "Bateria", Vector3(0.4, 0.35, 0.3), Vector3(0, 1.95, 0.55), Z(), NEGRO, "Plastic")
-	# --- escape (lado derecho)
-	tubo(cuerpo, "Colector1", Vector3(0.2, 2.15, -1.0), Vector3(0.32, 1.0, -0.65), 0.14, CROMO, "Steel")
-	tubo(cuerpo, "Colector2", Vector3(0.32, 1.0, -0.65), Vector3(0.45, 1.05, 0.9), 0.14, CROMO, "Steel")
-	tubo(cuerpo, "Colector3", Vector3(0.45, 1.05, 0.9), Vector3(0.5, 1.3, 1.4), 0.14, CROMO, "Steel")
-	var silen := cil(cuerpo, "Silenciador", 0.34, 1.35, Vector3(0.52, 1.45, 2.0), "z", CROMO, "Steel", 0.28)
-	silen.rotation.x = -PI / 2 + deg_to_rad(8)
-	cil(cuerpo, "Punta", 0.2, 0.08, Vector3(0.52, 1.55, 2.68), "z", NEGRO, "Metal")
-	caja(cuerpo, "Protector", Vector3(0.06, 0.22, 0.6), Vector3(0.68, 1.5, 1.9), Vector3(-8, 0, 0), NEGRO, "Metal")
 	# --- basculante (gira en su eje: la rueda de atrás sube y baja con la suspensión), amortiguadores y estribos
 	var basc := Node3D.new()
 	basc.name = "Basculante"
 	basc.position = PIVOTE_BASC
 	cuerpo.add_child(basc)
-	tubo(basc, "BasculanteL", Vector3(-0.3, 0, 0), EJE_TRAS - PIVOTE_BASC + Vector3(-0.3, 0, 0), 0.14, NEGRO, "Metal", false)
-	tubo(basc, "BasculanteR", Vector3(0.3, 0, 0), EJE_TRAS - PIVOTE_BASC + Vector3(0.3, 0, 0), 0.14, NEGRO, "Metal", false)
 	cil(basc, "EjeBasculante", 0.16, 0.72, Vector3.ZERO, "x", ALUMINIO, "Steel")
 	var amorts := []
 	for lado in [-1.0, 1.0]:
@@ -422,10 +364,6 @@ static func construir(raiz: Node3D) -> Dictionary:
 	var pedal := caja(cuerpo, "PedalFreno", Vector3(0.06, 0.06, 0.45), Vector3(0.55, 1.2, 0.15), Vector3(10, 0, 0), ALUMINIO, "Steel")
 	caja(cuerpo, "PedalCambio", Vector3(0.06, 0.06, 0.4), Vector3(-0.55, 1.25, 0.1), Vector3(-8, 0, 0), ALUMINIO, "Steel")
 	# --- guardabarros trasero, piloto y matrícula
-	caja(cuerpo, "GuardabarrosTras", Vector3(0.52, 0.06, 1.3), Vector3(0, 2.25, 2.55), Vector3(-18, 0, 0), PINTURA, "Metal")
-	caja(cuerpo, "Colin", Vector3(0.7, 0.25, 0.6), Vector3(0, 2.6, 1.85), Vector3(-6, 0, 0), PINTURA, "Metal")
-	# El guardabarros y el portamatrícula se unen al subchasis, no al eje móvil.
-	tubo(cuerpo, "PuenteColin", Vector3(0, 2.44, 1.77), Vector3(0, 2.14, 2.18), 0.20, NEGRO, "Metal", false)
 	tubo(cuerpo, "SoportePlaca", Vector3(0, 2.41, 3.03), Vector3(0, 1.95, 3.18), 0.095, NEGRO, "Metal", false)
 	cil(cuerpo, "SoporteIntermitentes", 0.066, 0.7, Vector3(0, 2.3, 2.95), "x", NEGRO, "Metal")
 	var piloto := caja(cuerpo, "Piloto", Vector3(0.32, 0.12, 0.08), Vector3(0, 2.48, 3.1), Z(), Color8(255, 30, 20), "Glow")
@@ -498,10 +436,34 @@ static func construir(raiz: Node3D) -> Dictionary:
 	giro.add_child(luz)
 	# guardabarros delantero (sobre la rueda) y la rueda, en el eje de la horquilla
 	var eje_local := Vector3(0, -largo_h, 0)
-	caja(desl, "GuardabarrosDel", Vector3(0.5, 0.06, 1.3), eje_local + Vector3(0, R_RUEDA + 0.15, -0.1), Vector3(-15.4, 0, 0), PINTURA, "Metal")
 	var rueda_del := rueda(desl, "RuedaDel", eje_local, true)
 	# el eje de la rueda delantera tiene que quedar horizontal aunque la horquilla esté inclinada
 	(rueda_del.get_parent() as Node3D).rotation.x = -horq.rotation.x
+	# Blender exporta las cinco mallas en reposo respecto al centro de la
+	# moto. Cada una hereda únicamente el movimiento de su propio mecanismo.
+	var piezas := SENDA.instantiate()
+	for pieza: Node3D in piezas.get_children():
+		var soporte: Node3D = cuerpo
+		var reposo := Transform3D.IDENTITY
+		match pieza.name:
+			"Transmision":
+				soporte = basc
+				reposo = basc.transform
+			"RadiosTras":
+				soporte = rueda_tras
+				reposo.origin = EJE_TRAS
+			"RadiosDel":
+				soporte = rueda_del
+				reposo.origin = EJE_DEL
+			"Bastidor":
+				pass
+			"AletaFrontal":
+				soporte = desl
+				reposo = horq.transform
+		pieza.owner = null
+		pieza.reparent(soporte, false)
+		pieza.transform = reposo.affine_inverse() * pieza.transform
+	piezas.free()
 	# cartel para subirse
 	var cartel := Label3D.new()
 	cartel.name = "Cartel"

@@ -48,6 +48,8 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 	var inclinacion_torso := 0.0
 	var salto_del_pie := 0.0
 	var pies_previos := {}
+	var apoyos_previos := {}
+	var arrastre := 0.0
 	for codigo in [KEY_A, KEY_D, KEY_A, KEY_D]:
 		tecla(codigo, true)
 		for i in roundi(68.0 / 60.0 / dt):
@@ -60,6 +62,14 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 				var pos := bota.global_position
 				if pies_previos.has(nombre):
 					salto_del_pie = maxf(salto_del_pie, pos.distance_to(pies_previos[nombre]))
+				var fase_pie: Dictionary = a.feet.L if nombre == "LeftFoot" else a.feet.R
+				var apoyado := not bool(fase_pie.get("anim_paso", false))
+				# process_frame se emite antes de animar. Comparar dos poses terminadas
+				# evita mezclar la ubicación física nueva con el pie del cuadro previo.
+				var dibujado := a._bota_izq if nombre == "LeftFoot" else a._bota_der
+				if apoyado and apoyos_previos.get(nombre) != null:
+					arrastre += Rbx.flat(dibujado - apoyos_previos[nombre]).length()
+				apoyos_previos[nombre] = dibujado if apoyado else null
 				pies_previos[nombre] = pos
 			if a.lat_k > 0.65:
 				velocidad = maxf(velocidad, j.vel_real.length())
@@ -87,10 +97,12 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 				altura = maxf(altura, absf(der.y - izq.y))
 		tecla(codigo, false)
 	var velocidad_esperada := 2.45 if apuntando else 3.10
+	print("APOYO apuntando=", apuntando, " arrastre acumulado=", arrastre)
 	print("MARCHA_AD apuntando=", apuntando, " velocidad=", velocidad, " ancho=", amplitud, " sin apoyo=", sin_apoyo, " clips=", clips_vistos.size(), " flexión mínima=", flexion_minima, " cruces=", cruces, " separación delante=", distancia_en_cruce)
 	print("Descenso de pelvis ", caida)
 	print("MARCHA_TORSO apuntando=", apuntando, " giro=", giro_torso, " inclinación=", inclinacion_torso, " distancia máxima por cuadro=", salto_del_pie)
 	var paso_correcto := margen > 0.32 if apuntando else cruces > 0 and margen > -0.24 and distancia_en_cruce > 0.68
 	var estable := caida < 0.22 and maximo_lateral > 0.9 and paso_correcto and amplitud < 1.9 and altura < 0.55 and sin_apoyo == 0 and clips_vistos.size() == 2 and flexion_minima > 15.0
 	var torso_erguido := giro_torso < 7.0 and inclinacion_torso < 5.0
-	return 0 if estable and torso_erguido and salto_del_pie < minf(0.42, 0.09 + 10.0 * dt) and absf(velocidad - velocidad_esperada) < 0.05 else 1
+	var planta_estable := arrastre < (5.2 if apuntando else 4.2)
+	return 0 if estable and planta_estable and torso_erguido and salto_del_pie < minf(0.42, 0.09 + 10.0 * dt) and absf(velocidad - velocidad_esperada) < 0.05 else 1

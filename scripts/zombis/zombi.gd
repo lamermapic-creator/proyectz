@@ -99,6 +99,9 @@ var _pieza_golpe := "UpperTorso"
 var _sale_ragdoll_t := -1.0     # mezclando la postura del suelo con la de pie (hasta esta hora)
 const Variaciones := preload("res://scripts/jugador/variaciones_animacion.gd")
 var _ataque_animado := 0
+var _sesgo := 0.0
+var _ritmo_piernas := 0.0
+var _buscando := 0.0
 var _fase := 0.0                # fase de la zancada
 var _brazos := 0.0              # 0 colgando .. 1 al frente
 var _var := 0.0                 # variación individual (desfase de los movimientos)
@@ -139,6 +142,7 @@ var S := {
 func _ready() -> void:
 	_rng.randomize()
 	_var = _rng.randf() * TAU
+	_sesgo = cos(_var)
 	_vista_t = _rng.randf() * float(C.ZOMBI.VistaIntervalo)
 	_pausa_hasta = _rng.randf_range(0.15, 0.85)
 	oido = float(C.ZOMBI.Oido) * _rng.randf_range(0.85, 1.15)
@@ -1031,12 +1035,18 @@ func _process(dt: float) -> void:
 	var M := rig.M
 	var t := reloj + _var
 	var vh := Vector2(velocity.x, velocity.z).length() if en_pie() else 0.0
-	var a := clampf(0.22 + vh * 0.05, 0.22, 0.6)            # ángulo de la zancada
-	var apoyo_previo := floori(_fase / PI)
+	_ritmo_piernas = Rbx.damp(_ritmo_piernas, vh, 13.0, dt)
+	_buscando = Rbx.damp(_buscando, float(estado == Estado.BUSCAR), 6.0, dt)
+	var a := clampf(0.22 + _ritmo_piernas * 0.05, 0.22, 0.6)            # ángulo de la zancada
+	var apoyo_previo := floori((_fase + PI * 0.5) / PI)
 	_fase += PI * vh / maxf(0.3, 2.0 * PIERNA * sin(a)) * dt
-	var amp := clampf(vh / 1.5, 0.0, 1.0)
+	var amp := smoothstep(0.0, 1.5, _ritmo_piernas)
 	var s := sin(_fase)
 	var cs := cos(_fase)
+	# El apoyo recorre una distancia casi lineal entre los dos contactos.
+	var paso := lerpf(s, asin(clampf(s, -1.0, 1.0)) * (2.0 / PI), 0.72)
+	var carrera := smoothstep(3.0, 9.0, _ritmo_piernas)
+	var aliento := sin(t * (1.65 + 0.16 * sin(_var))) * (1.0 - amp)
 	var hp: float = S.hitPitch.step(dt)
 	var hy: float = S.hitYaw.step(dt)
 	var hh: float = S.hitHead.step(dt)
@@ -1059,40 +1069,48 @@ func _process(dt: float) -> void:
 	_brazos = Rbx.damp(_brazos, brazos_obj, 3.0, dt)
 	var caido := _caida
 	# pelvis: baja con la zancada (las piernas en ángulo "acortan" el cuerpo) y cojea un poco
-	var baja := PIERNA * (1.0 - cos(a * amp * absf(s))) + 0.08
-	(M.Root as RigPersonaje.Motor).transform = Rbx.cf(0, -baja, -lanza * 0.4) * Rbx.ang(-0.06 - lanza * 0.15, s * 0.1 * amp, s * 0.06 * amp + 0.04)
+	var baja := PIERNA * (1.0 - cos(a * amp * paso)) + 0.065 + 0.026 * amp * s * s - aliento * 0.018
+	(M.Root as RigPersonaje.Motor).transform = Rbx.cf(-0.045 * cs * amp, -baja, -lanza * 0.4) * Rbx.ang(-0.06 - lanza * 0.15, s * 0.1 * amp, s * 0.06 * amp + 0.035 * _sesgo)
 	# tronco encorvado, balanceándose
 	(M.Waist as RigPersonaje.Motor).transform = Rbx.ang(0, -s * 0.14 * amp + hy * 0.16 + gesto.y, 0) \
 		* Rbx.ang(-0.3 + hp * 0.16 + atk * 0.25 - lanza * 0.35 + gesto.x + sin(t * 0.9) * 0.03, 0, sin(t * 0.5) * 0.05 + hr * 0.12 + gesto.z)
 	# cabeza: cae hacia un lado y se bambolea; buscando, mira a todas partes
-	var mira := sin(t * 1.2) * 0.6 if estado == Estado.BUSCAR else sin(t * 0.6) * 0.25
-	(M.Neck as RigPersonaje.Motor).transform = Rbx.ang(0, mira, 0) * Rbx.ang(0.22 + hh * 0.14 + sin(t * 1.3) * 0.05, 0, 0.2 + sin(t * 0.7) * 0.12)
-	# piernas: la derecha arrastra (menos zancada y menos rodilla)
-	(M.LeftHip as RigPersonaje.Motor).transform = Rbx.ang(s * a * amp + caido * 0.25, 0, -0.04 - caido * 0.12)
-	(M.RightHip as RigPersonaje.Motor).transform = Rbx.ang(-s * a * amp * 0.75 + caido * 0.15, 0, 0.06 + caido * 0.15)
-	(M.LeftKnee as RigPersonaje.Motor).transform = Rbx.ang(-0.12 - maxf(0.0, cs) * 0.75 * amp - caido * 0.4, 0, 0)
-	(M.RightKnee as RigPersonaje.Motor).transform = Rbx.ang(-0.1 - maxf(0.0, -cs) * 0.45 * amp - caido * 0.2, 0, 0)
-	(M.LeftAnkle as RigPersonaje.Motor).transform = Rbx.ang(-s * a * amp * 0.4, 0, 0)
-	(M.RightAnkle as RigPersonaje.Motor).transform = Rbx.ang(s * a * amp * 0.3, 0, 0)
+	var mira := lerpf(sin(t * 0.6) * 0.25, sin(t * 1.2) * 0.6, _buscando) * (1.0 - 0.8 * atk)
+	(M.Neck as RigPersonaje.Motor).transform = Rbx.ang(0, mira, 0) * Rbx.ang(0.22 + hh * 0.14 + sin(t * 1.3) * 0.05, 0, 0.22 * _sesgo + sin(t * 0.7) * 0.09)
+	# Elevar la rodilla durante el vuelo. Compensar en la cadera para
+	# que la flexión no arrastre el pie hacia atrás en mitad del paso.
+	var vuelo_i := maxf(cs, 0.0) * amp
+	var vuelo_d := maxf(-cs, 0.0) * amp
+	var flex_i := 0.14 + vuelo_i * (0.58 + 0.35 * carrera) + caido * 0.4
+	var flex_d := 0.12 + vuelo_d * (0.38 + 0.32 * carrera) + caido * 0.2
+	var muslo_i := paso * a * amp + flex_i * 0.5 + caido * 0.05
+	var muslo_d := -paso * a * amp + flex_d * 0.5 + caido * 0.05
+	(M.LeftHip as RigPersonaje.Motor).transform = Rbx.ang(muslo_i, 0, -0.04 - caido * 0.12)
+	(M.RightHip as RigPersonaje.Motor).transform = Rbx.ang(muslo_d, 0, 0.06 + caido * 0.15)
+	(M.LeftKnee as RigPersonaje.Motor).transform = Rbx.ang(-flex_i, 0, 0)
+	(M.RightKnee as RigPersonaje.Motor).transform = Rbx.ang(-flex_d, 0, 0)
+	(M.LeftAnkle as RigPersonaje.Motor).transform = Rbx.ang(flex_i - muslo_i + 0.06 - vuelo_i * 0.29, 0, 0)
+	(M.RightAnkle as RigPersonaje.Motor).transform = Rbx.ang(flex_d - muslo_d + 0.06 - vuelo_d * 0.2, 0, 0)
 	# brazos: colgando con el paso, o al frente (y más arriba al atacar)
 	for lado in ["L", "R"]:
 		var sg := -1.0 if lado == "L" else 1.0
-		var colgando := 0.06 + (-s if lado == "L" else s) * 0.22 * amp
-		var frente := 1.3 + sin(t * 1.7 + sg) * 0.08 + atk * 0.5 - lanza * 0.1
+		var balanceo := sg * sin(_fase - 0.23) * amp
+		var colgando := 0.14 + sg * _sesgo * 0.13 + balanceo * 0.26 + aliento * 0.026
+		var frente := 1.3 + sin(t * 1.7 + sg) * 0.08 + balanceo * 0.14 * (1.0 - atk) + atk * 0.5 - lanza * 0.1
 		var pitch_b := lerpf(colgando, frente, _brazos)
 		var sh: RigPersonaje.Motor = M.LeftShoulder if lado == "L" else M.RightShoulder
 		var el: RigPersonaje.Motor = M.LeftElbow if lado == "L" else M.RightElbow
 		var wr: RigPersonaje.Motor = M.LeftWrist if lado == "L" else M.RightWrist
 		sh.transform = Rbx.ang(pitch_b + hp * 0.1 - gesto.x * (1.05 + sg * lado_golpe * 0.82), sg * 0.05 * _brazos + gesto.y * 0.4, sg * (0.1 + caido * 1.1 - 0.04 * _brazos))
-		el.transform = Rbx.ang(lerpf(0.2, 0.3, _brazos) + caido * 0.4 - lanza * 0.2, 0, 0)
-		wr.transform = Rbx.ang(-0.35 * _brazos, 0, 0)
+		el.transform = Rbx.ang(lerpf(0.26 + 0.16 * sg * _sesgo, 0.3, _brazos) + 0.12 * carrera * (1.0 - lanza) + caido * 0.4 - lanza * 0.2, 0, 0)
+		wr.transform = Rbx.ang(-0.35 * _brazos + 0.09 * sg * sin(_fase - 0.55) * amp, 0, 0)
 	_reaccion_balas.aplicar(rig, dt)
 	rig.aplicar()
-	var apoyo_actual := floori(_fase / PI)
+	var apoyo_actual := floori((_fase + PI * 0.5) / PI)
 	if apoyo_previo != apoyo_actual and vh > 1.4 and DisplayServer.get_name() != "headless":
 		var oyente := _jugador()
 		if oyente != null and oyente.global_position.distance_squared_to(global_position) < 26.0 * 26.0:
-			var pie: Node3D = rig.P.LeftFoot if apoyo_actual % 2 == 0 else rig.P.RightFoot
+			var pie: Node3D = rig.P.LeftFoot if apoyo_actual % 2 == 1 else rig.P.RightFoot
 			var consulta := PhysicsRayQueryParameters3D.create(pie.global_position + Vector3.UP * 0.4, pie.global_position + Vector3.DOWN * 0.8, 1)
 			var piso := get_world_3d().direct_space_state.intersect_ray(consulta)
 			Efectos.paso(self, pie.global_position, piso.get("collider"), 0.22 + minf(vh * 0.02, 0.21), 0.79, int(piso.get("shape", -1)))

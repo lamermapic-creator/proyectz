@@ -5,24 +5,42 @@ const MAX_TRAMOS := 160
 var _ultimo := Vector3.INF
 var _normal := Vector3.UP
 var _indice := 0
+var _reloj := 0.0
+var _ultima_marca := 0.0
+var _actualizar := 0.0
+var _material := ShaderMaterial.new()
 
 
 func _ready() -> void:
+	# Las instancias recicladas jamás deben interpolar desde su posición anterior.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	top_level = true
 	global_transform = Transform3D.IDENTITY
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var plano := PlaneMesh.new()
 	plano.size = Vector2.ONE
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://scripts/vehiculos/huella_frenada.gdshader")
-	plano.material = mat
+	_material.shader = preload("res://scripts/vehiculos/huella_frenada.gdshader")
+	plano.material = _material
 	var lote := MultiMesh.new()
 	lote.transform_format = MultiMesh.TRANSFORM_3D
-	lote.use_colors = true
+	lote.use_custom_data = true
 	lote.mesh = plano
 	lote.instance_count = MAX_TRAMOS
 	lote.visible_instance_count = 0
 	multimesh = lote
+	set_process(false)
+
+
+func _process(dt: float) -> void:
+	_reloj += dt
+	if _reloj - _ultima_marca > 14.0:
+		multimesh.visible_instance_count = 0
+		_indice = 0
+		cortar()
+		set_process(false)
+	elif _reloj >= _actualizar:
+		_actualizar = _reloj + 0.1
+		_material.set_shader_parameter("reloj", _reloj)
 
 
 func cortar() -> void:
@@ -45,7 +63,9 @@ func contacto(punto: Vector3, normal: Vector3, intensidad: float) -> void:
 			var base := Basis(normal.cross(eje) * ancho, normal, eje * (longitud + 0.012))
 			var centro := (punto + _ultimo) * 0.5 + normal * 0.009
 			multimesh.set_instance_transform(_indice, Transform3D(base, centro))
-			multimesh.set_instance_color(_indice, Color(1, 1, 1, intensidad))
+			multimesh.set_instance_custom_data(_indice, Color(intensidad, _reloj, 0, 0))
+			_ultima_marca = _reloj
+			set_process(true)
 			_indice = (_indice + 1) % MAX_TRAMOS
 			if multimesh.visible_instance_count < MAX_TRAMOS:
 				multimesh.visible_instance_count += 1

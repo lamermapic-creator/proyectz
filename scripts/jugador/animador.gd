@@ -196,6 +196,7 @@ var was_hang := false
 var swing_arma := 0.0
 var levantarse = null     # tras un ragdoll: {t0, arriba} (ver Jugador._ragdoll_levantarse)
 var _carga_moto := 0.0
+var _pedal := 0.0
 var pie_moto := 0.0      # en la moto, parado: el pie izquierdo baja al suelo (0-1)
 var moto_de_pie := 0.0   # en la moto, en el aire: se levanta sobre los estribos
 var correr_libre := false
@@ -1010,6 +1011,14 @@ func _tobillo_anim(k: String, z: float, eje: Vector3, desp_x: float, estrecha: f
 	return Vector3(x, 0.0, eje.z * z)
 
 
+## La planta puede acercarse al eje de la pelvis durante el apoyo.
+## Al apuntar se conserva una base más ancha para estabilizar el torso.
+func _margen_apoyo(lateral: float, en_paso: bool) -> float:
+	if en_paso or esc_fondo > 0.0:
+		return min_foot_x
+	return lerpf(min_foot_x, 0.19 if jugador.aiming else 0.06, lateral)
+
+
 ## El pie guía abre el paso y el otro recoge la separación sin cruzar el centro.
 static func _apoyo_lateral_armado(lado: float, direccion: float, avance: float, cadera: float) -> Vector3:
 	var guia := lado * direccion > 0.0
@@ -1141,7 +1150,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			zan *= 0.7
 	zan *= 1.0 - 0.5 * lat_f
 	var lateral_armado := lat_k * jugador._marcha_lateral_armada if esc_fondo <= 0.0 else 0.0
-	zan = lerpf(zan, clampf(speed * 0.74, 1.60, 2.35), lateral_armado)
+	zan = lerpf(zan, clampf(speed * 0.68, 1.45, 2.15), lateral_armado)
 	fr = lerpf(fr, 0.32, lateral_armado)
 	# Acotar el recorrido real del apoyo, también al frenar entre carrera y marcha.
 	if esc_fondo <= 0.0:
@@ -1171,6 +1180,9 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			var atras_L := -(Vector3(feet.L.pos) - root_cf.origin).dot(dv)
 			var atras_R := -(Vector3(feet.R.pos) - root_cf.origin).dot(dv)
 			var primero := "L" if atras_L >= atras_R else "R"
+			# Con A/D abre el pie del lado de avance para dejar espacio al otro.
+			if jugador._marcha_lateral_armada > 0.1 and absf(eje.x) > 0.85 and esc_fondo <= 0.0:
+				primero = "R" if eje.x > 0.0 else "L"
 			gait01 = fposmod(contacto_de.call(primero) + (1.0 - fr), 1.0)
 		for k in ["L", "R"]:
 			_pie_en_fase(feet[k], fposmod(gait01 - (0.25 if k == "L" else 0.75), 1.0), fr)
@@ -1235,6 +1247,10 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		var giro_entrante := -direccion * deg_to_rad(13.0 if f.side * direccion > 0.0 else 7.0) * lateral_armado
 		f.yaw_lateral = Rbx.damp(float(f.get("yaw_lateral", 0.0)), giro_entrante, 10.0, dt)
 		var yaw_pie := body_yaw + float(f.yaw_lateral)
+		# Las botas giran al avanzar, sin pivotar sobre una planta cargada.
+		if lateral_armado > 0.05 and f.get("yaw") != null:
+			var giro := smoothstep(0.0, 0.45, float(pa[4])) if pa[3] else 0.0
+			yaw_pie = lerp_angle(yaw_pie, float(f.yaw), (1.0 - giro) * lateral_armado)
 		var fyaw := Rbx.ang(0, yaw_pie + f.side * -0.1, 0).basis
 		var ank_w := frame * loc
 		var p := ank_w + fyaw * Vector3(0, 0, -0.2)   # centro del pie (el tobillo está 0,2 por detrás)
@@ -1279,7 +1295,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 					var apoyo: Vector3 = otro.pos if otro.get("anim_lock") == null else otro.anim_lock
 					var guia := float(f.side) * direccion > 0.0
 					var futuro := frame.origin + vel_h * (fr * ritmo_periodo * 0.90)
-					var fin := futuro + frame.basis * Vector3(float(f.side) * (0.49 if guia else 0.32), 0.0, 0.08 if guia else -0.05)
+					var fin := futuro + frame.basis * Vector3(float(f.side) * (0.67 if guia else 0.26), 0.0, 0.08 if guia else -0.05)
 					var ancho := (fin - apoyo).dot(frame.basis.x) * float(f.side)
 					fin -= frame.basis.x * float(f.side) * (ancho - clampf(ancho, 0.62, 1.25))
 					# Con el arma baja, el pie que recoge puede pasar por delante del de apoyo.
@@ -1349,7 +1365,10 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		var contrario: Dictionary = feet.R if k == "L" else feet.L
 		var apoyo_de_cruce := not en_paso and bool(contrario.get("cruce", false))
 		if not f.get("cruce", false) and not apoyo_de_cruce:
-			pos = pos.lerp(_pie_en_su_lado(frame, pos, f.side, min_foot_x), progresion_lateral if lateral_armado > 0.05 else 1.0)
+			# Al transferir el peso, la pelvis pasa sobre la bota plantada.
+			# Mantener el ancho de reposo en esta fase empujaba el pie con el cuerpo.
+			var margen := _margen_apoyo(lateral_armado, en_paso)
+			pos = pos.lerp(_pie_en_su_lado(frame, pos, f.side, margen), progresion_lateral if lateral_armado > 0.05 else 1.0)
 		# Al invertir A/D el apoyo anterior puede quedar muy lejos detrás
 		# del cuerpo. Recogerlo dentro del radio de la pierna en vez de
 		# hundir la pelvis para alcanzar una huella que ya quedó atrás.
@@ -2309,6 +2328,7 @@ func update_rig(dt: float) -> void:
 	var mt = L.get("moto")
 	if mt == null:
 		_carga_moto = 0.0
+		_pedal = 0.0
 		pie_moto = 0.0
 		moto_de_pie = 0.0
 	if mt != null:
@@ -2496,6 +2516,7 @@ func update_rig(dt: float) -> void:
 		var v_m: float = mt.vel
 		var tuck := smoothstep(25.0, 65.0, absf(v_m))
 		var k_sub: float = mt.subir
+		_pedal = Rbx.damp(_pedal, float(mt.get("freno", 0.0)), 18.0, dt)
 		pie_moto = Rbx.damp(pie_moto, smoothstep(0.78, 1.0, k_sub) if mt.parada and not mt.aire else 0.0, 8.0, dt)
 		moto_de_pie = Rbx.damp(moto_de_pie, 0.35 if mt.aire else 0.0, 6.0, dt)
 		var incl_m: float = mt.incl
@@ -3185,11 +3206,12 @@ func update_rig(dt: float) -> void:
 			var contrario: Dictionary = feet.R if s == "L" else feet.L
 			var apoyo_de_cruce := f.swing == null and bool(contrario.get("cruce", false))
 			var limita_paso: bool = grounded and va == null and pb < 0.01 and hg == null and mt == null and kick_s == "" and not f.get("cruce", false) and not apoyo_de_cruce
+			var margen_pie := _margen_apoyo(lateral_flex, f.swing != null) * 0.83
 			if limita_paso:
 				var peso := 1.0
 				if lateral_flex > 0.05 and f.get("u") != null:
 					peso = smoothstep(float(f.get("anim_u0", 0.0)), 0.66, float(f.u))
-				target = target.lerp(_pie_en_su_lado(marco_paso, target, f.side, min_foot_x * 0.83), peso)
+				target = target.lerp(_pie_en_su_lado(marco_paso, target, f.side, margen_pie), peso)
 				pole = _pie_en_su_lado(marco_paso, pole, f.side, hip_x)
 			if lateral_flex > 0.01 and kick_s == "":
 				var origen := (pelvis_cf * Lg.top.c0).origin
@@ -3215,14 +3237,17 @@ func update_rig(dt: float) -> void:
 					target += Vector3(n.x, 0, n.z).normalized() * maxf(pen, 0.3)
 					res = solve(Lg, pelvis_cf, target, pole)
 			if limita_paso and (lateral_flex <= 0.05 or f.get("u") == null):
-				var corregido := _pie_en_su_lado(marco_paso, target, f.side, min_foot_x * 0.83)
+				var corregido := _pie_en_su_lado(marco_paso, target, f.side, margen_pie)
 				if not corregido.is_equal_approx(target):
 					target = corregido
 					res = solve(Lg, pelvis_cf, target, pole)
 			var lower: Transform3D = res[1]
 			if mt != null:
-				# en la moto: pie plano sobre el estribo (o el suelo), en la dirección de la moto
-				set_end(Lg, lower, Transform3D((mt.cuerpo as Transform3D).basis, target) * Rbx.ang(0.15, 0, 0))
+				# Punta izquierda al selector y derecha al freno. Sin rotar la bota apoyada en el suelo.
+				var tobillo := 0.19 * float(mt.get("selector", 0.0)) if s == "L" else -0.21 * _pedal
+				var apoyo := pie_moto if s == "L" else 0.0
+				var angulo_bota := (0.15 + tobillo * smoothstep(0.82, 1.0, float(mt.subir))) * (1.0 - apoyo)
+				set_end(Lg, lower, Transform3D((mt.cuerpo as Transform3D).basis, target) * Rbx.ang(angulo_bota, 0, 0))
 			elif not grounded:
 				set_end(Lg, lower, Rbx.cfp(target) * yaw_cf * Rbx.ang(-0.3, 0, 0))
 			elif s == kick_s and kick_w > 0.001:

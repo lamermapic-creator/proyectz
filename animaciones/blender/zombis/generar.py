@@ -12,6 +12,7 @@ if PREVIEW:
     OUT = BLEND_OUT
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(SOURCE))
+from actuacion import pose
 from refinado import aplicar as refinar
 from deterioro import CEREBRO_VISIBLE
 # Reutilizamos las mismas dimensiones, conversión de ejes y primitivas del superviviente.
@@ -87,45 +88,19 @@ def build(index, spec):
     # Rotaciones de actuación, ciclos cerrados y acciones con anticipación/recuperación.
     for clip,(frames,loop) in CLIPS.items():
         for joint,pivot in pivots.items():
-            pivot.animation_data_create(); action=bpy.data.actions.new(clip+'_'+joint)
+            pivot.animation_data_create(); action=bpy.data.actions.new('AN_'+clip+'_'+joint)
             pivot.animation_data.action=action
             for frame in range(1,frames+2):
-                u=(frame-1)/frames; s=math.sin(u*math.tau); c=math.cos(u*math.tau)
-                pitch=yaw=roll=0.; move=Vector((0,0,0))
-                travel=clip in ['caminar','perseguir']; run=clip=='perseguir'
-                if joint=='Waist': pitch=-12+2*s; roll=2*c
-                if joint=='Neck': pitch=10; roll=9+3*s; yaw=6*s
-                if joint=='Root': move.y=-.06+.025*s
-                if travel:
-                    if joint=='Root': move.y=-.12-abs(s)*(.13 if run else .07); roll=3*s
-                    if joint=='Waist': pitch=-24 if run else -17; yaw=-7*s
-                    if joint.endswith('Hip'): pitch=s*(34 if run else 20)*(1 if joint.startswith('Left') else -.8)
-                    if joint.endswith('Knee'): pitch=-8-max(0,c*(1 if joint.startswith('Left') else -1))*(55 if run else 30)
-                    if joint.endswith('Ankle'): pitch=-s*9*(1 if joint.startswith('Left') else -1)
-                if joint.endswith('Shoulder'): pitch=55 if run else 12; roll=-8 if joint.startswith('Left') else 12
-                if joint.endswith('Elbow'): pitch=18+5*s
-                if clip=='atacar':
-                    wind=math.sin(min(u/.4,1)*math.pi/2) if u<.4 else max(0,1-(u-.4)/.6)
-                    thrust=math.sin(math.pi*max(0,min(1,(u-.35)/.4)))
-                    if joint.endswith('Shoulder'): pitch=12+105*wind-40*thrust
-                    if joint=='Waist': pitch=-12+15*wind-38*thrust
-                    if joint=='Root': move.z=-.35*thrust
-                if clip=='herido':
-                    hit=math.sin(math.pi*u)**2
-                    if joint=='Waist': pitch=30*hit; roll=-18*hit
-                    if joint=='Neck': pitch=-26*hit; yaw=15*hit
-                if clip=='morir':
-                    fall=max(0,min(1,(u-.12)/.65)); fall=fall*fall*(3-2*fall)
-                    if joint=='Root': pitch=86*fall; move.y=-2.65*fall; move.z=1.7*fall
-                    if joint.endswith('Knee'): pitch=-20*fall
-                R=ns['rot_g']((pitch,yaw,roll)); pivot.rotation_quaternion=(ns['C']@R@ns['C'].inverted()).to_quaternion()
+                rotacion, move = pose(clip, (frame-1)/frames, joint, index)
+                R=ns['rot_g'](rotacion)
+                pivot.rotation_quaternion=(ns['C']@R@ns['C'].inverted()).to_quaternion()
                 # local C0 translation plus clip displacement only at root
                 base=next((Vector(tuple(float(v.strip()) for v in re.findall(r'Vector3\(([^)]+)\)',l)[0].split(','))) for l in text.splitlines() if '"'+joint+'"' in l),Vector())
                 pivot.location=cv(base+move)
                 pivot.keyframe_insert(data_path='rotation_quaternion',frame=frame)
                 pivot.keyframe_insert(data_path='location',frame=frame)
             for fc in action.fcurves:
-                for k in fc.keyframe_points: k.interpolation='LINEAR'
+                for k in fc.keyframe_points: k.interpolation='BEZIER'
             track=pivot.animation_data.nla_tracks.new(); track.name=clip
             track.strips.new(clip,1,action)
             pivot.animation_data.action=None
@@ -145,5 +120,5 @@ def build(index, spec):
 OUT.mkdir(parents=True,exist_ok=True)
 result=[build(i,spec) for i,spec in enumerate(VARIANTES) if not PREVIEW or spec[0]=='sanitario']
 if not PREVIEW:
-    (OUT/'catalogo.json').write_text(json.dumps({'version':7,'presupuesto_triangulos':16000,'unidades':'studs','rig':'R15 Motor6D','origen':'Modelado original local en Blender; sin assets de terceros ni proveedores de pago','animaciones':CLIPS,'modelos':result},indent=2,ensure_ascii=False)+'\n')
+    (OUT/'catalogo.json').write_text(json.dumps({'version':8,'presupuesto_triangulos':16000,'unidades':'studs','rig':'R15 Motor6D','origen':'Modelado original local en Blender; sin assets de terceros ni proveedores de pago','animaciones':CLIPS,'modelos':result},indent=2,ensure_ascii=False)+'\n')
 print('COLECCION_OK',len(result))

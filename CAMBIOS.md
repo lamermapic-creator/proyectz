@@ -1,3 +1,11 @@
+## 2026-12-18 — Nuevos zombis, moto Senda y movimiento
+
+- [Doce modelos cuadrados en Godot](docs/capturas/zombis-en-juego.png) con nuevos rostros, ropa y siluetas. La galería reproduce seis clips por variante. En partida se ajustaron el apoyo de los pies, la cojera, la respiración y el movimiento de cabeza y brazos.
+- La [Senda](docs/capturas/senda.png) lleva bastidor, depósito, motor, transmisión, guardabarros y radios de Blender. La bota izquierda acompaña al selector y la derecha al freno.
+- Al desplazarse con A y D, el pie del lado de avance abre el paso. La bota de apoyo conserva su orientación y la pelvis puede pasar sobre ella.
+- El neumático trasero deja una marca al bloquearse o deslizarse con carga. Se evita marcar en curvas suaves. El caucho se desvanece entre los 5 y 14 segundos.
+- Seis bucles procedentes de grabaciones CC0 cubren motor, escape, rodadura, arrastre y viento en los dos mapas. [Fuentes y licencias](docs/SONIDOS.md).
+
 ## 2026-12-14 — Respuesta del personaje, guardia y voces
 
 - El cuerpo recibe el giro del ratón antes del movimiento. Se acortan la frenada, la inversión lateral con arma y la entrada al asomarse. Tras correr, el apuntado espera 55 ms en lugar de 160 ms. Se mantienen las velocidades máximas y la transición de la moto.
