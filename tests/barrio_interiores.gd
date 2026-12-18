@@ -42,7 +42,18 @@ func _probar() -> void:
 			printerr("MAL ruta a casa ", i, " ", ruta)
 			quit(1)
 			return
-		j.teletransportar(entrada,casa.rotation.y)
+		var salida := casa.to_global(Vector3(0, 0, -15))
+		var paso := NavigationServer3D.map_get_path(mapa, dentro, salida, true)
+		if paso.size() < 2 or paso[-1].distance_to(salida) > 1.5:
+			printerr("MAL salida posterior de casa ", i)
+			quit(1)
+			return
+		var pared := j.raycast(casa.to_global(Vector3(-7, 3, 1)), casa.global_basis * Vector3(0, 0, -5))
+		if pared.is_empty():
+			printerr("MAL mampara de casa ", i)
+			quit(1)
+			return
+		j.teletransportar(entrada, casa.rotation.y)
 		var tecla := InputEventKey.new()
 		tecla.physical_keycode = KEY_W
 		tecla.pressed = true
@@ -104,5 +115,28 @@ func _probar() -> void:
 		if not j.raycast(Vector3(x, 1.5, 81), Vector3(0, 0, -60)).is_empty():
 			printerr("MAL carril central ", x)
 			fallos += 1
+	var taller := current_scene.get_node("Casa2") as Node3D
+	var alto := taller.to_global(Vector3(-11, 7.45, -6.5))
+	var escaleras := NavigationServer3D.map_get_path(mapa, taller.to_global(Vector3(-11, .22, 11)), alto, true)
+	if escaleras.size() < 2 or escaleras[-1].distance_to(alto) > 1.5:
+		printerr("MAL ruta al altillo del taller")
+		fallos += 1
+	j.teletransportar(taller.to_global(Vector3(-12.9, .22, 11.1)), taller.rotation.y)
+	var subir := InputEventKey.new()
+	subir.physical_keycode = KEY_W
+	subir.pressed = true
+	Input.parse_input_event(subir)
+	for i in 260:
+		await physics_frame
+	subir.pressed = false
+	Input.parse_input_event(subir)
+	if taller.to_local(j.global_position).y < 9.9:
+		printerr("MAL recorrido del jugador al altillo ", taller.to_local(j.global_position))
+		fallos += 1
+	var mirador := Vector3(124, 0.1, 2)
+	var puente := NavigationServer3D.map_get_path(mapa, Vector3(94, 0.2, 0), mirador, true)
+	if puente.size() < 2 or puente[-1].distance_to(mirador) > 1.5:
+		printerr("MAL ruta por el puente")
+		fallos += 1
 	print("BARRIO casas=4 equipo=", disponibles.size(), " fallos=", fallos)
 	quit(int(fallos > 0))

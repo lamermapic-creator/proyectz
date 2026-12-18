@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- 2026-12-18 · El nuevo Barrio del Canal se monta en `barrio_canal.gd` mediante sectores con lotes de mallas y colisiones estáticas. Actualizar la documentación y la prueba de navegación si se mueve una salida, el altillo del taller o el puente. Ver `docs/BARRIO_DEL_CANAL.md`.
+
 - 2026-12-18 · La batería general pasó 113 de 116 comprobaciones. Fallaron `levantar_hueco --x=-33.9 --ang=45`, `suelo_cuchillo --grupo` y `ragdoll_alto`. Cada caso pasó tres repeticiones aisladas a 60 Hz. La causa sigue pendiente. El ensayo de modelos pasó 636 comprobaciones.
 
 - 2026-12-18 · Zombis v8 y moto Senda. Ver docs/MODELOS_ZOMBIS.md y docs/MODELO_MOTO.md. Conservar los materiales faciales que reconoce rostro.gd. La galería reproduce clips de Blender y zombi.gd controla el movimiento en partida. Verificar con tests/modelos_zombis.gd, marcha_armada, detalles_moto y suspension_dinamica. El arrastre y la huella comparten el cálculo de deslizamiento en Moto._paso_motor.

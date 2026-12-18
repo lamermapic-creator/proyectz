@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley;
 uniform vec4 color_base : source_color;
 uniform int acabado = 0;
+uniform bool escala_instancia = false;
 varying vec3 local;
 varying vec3 normal_local;
 
@@ -16,6 +17,7 @@ float ruido(vec2 p) {
 }
 void vertex() {
 	local = VERTEX;
+	if (escala_instancia) { local *= vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz)); }
 	normal_local = NORMAL;
 }
 void fragment() {
@@ -51,8 +53,9 @@ void fragment() {
 		if (acabado == 1) { paso = vec2(1.55, 0.66); }
 		if (acabado == 2) { paso = vec2(4.0, 4.0); }
 		if (acabado == 6) { paso = vec2(0.89, 1.24); }
+		if (acabado == 7) { paso = vec2(1.56, 1.56); }
 		vec2 celda = p/paso;
-		if (acabado != 2) { celda.x += mod(floor(celda.y),2.0)*0.5; }
+		if (acabado != 2 && acabado != 7) { celda.x += mod(floor(celda.y),2.0)*0.5; }
 		vec2 borde = min(fract(celda),1.0-fract(celda))*paso;
 		float junta = smoothstep(0.012,0.04+max(fwidth(p.x),fwidth(p.y)),min(borde.x,borde.y));
 		float variacion = hash(floor(celda));
@@ -63,7 +66,10 @@ void fragment() {
 			relieve += 0.045 * curva_teja * junta;
 			tono *= 0.88 + 0.16 * curva_teja;
 		}
-		rugosidad = mix(0.91, 0.59, float(acabado == 3) * junta);
+		if (acabado == 7) {
+			tono *= .91 + .16 * mod(floor(celda.x) + floor(celda.y), 2.0);
+		}
+		rugosidad = mix(0.91, 0.56, float(acabado == 3 || acabado == 7) * junta);
 		if (acabado == 3) { tono += 0.14*(ruido(p*vec2(0.7,13.0))-0.5); }
 	}
 	// Derivadas en espacio de vista para que juntas y grietas respondan al sol.

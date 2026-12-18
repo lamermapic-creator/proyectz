@@ -1,3 +1,9 @@
+## 2026-12-18 — Barrio del Canal reconstruido
+
+- Avenida central, paseo junto al agua, puente, mirador y calles de servicio. El carril central deja espacio para la moto y las obras conservan sus obstáculos de parkour y cobertura.
+- Mercado, clínica, taller y vivienda con iluminación, mobiliario de Blender y salida de servicio. El taller tiene un altillo accesible por escalera.
+- Pavimentos con acabados distintos, ventanas abiertas con montantes, agua animada y lotes de dibujo por sector. Se hornea la navegación después de montar las colisiones.
+
 ## 2026-12-18 — Nuevos zombis, moto Senda y movimiento
 
 - [Doce modelos cuadrados en Godot](docs/capturas/zombis-en-juego.png) con nuevos rostros, ropa y siluetas. La galería reproduce seis clips por variante. En partida se ajustaron el apoyo de los pies, la cojera, la respiración y el movimiento de cabeza y brazos.
