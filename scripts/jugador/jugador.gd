@@ -1863,7 +1863,7 @@ func _actualizar_formas() -> void:
 	if _capsula == null:
 		_capsula = CapsuleShape3D.new()
 		_capsula.radius = RADIO_CUERPO
-		_capsula.height = STAND_SIZE.y
+		_capsula.height = maxf(STAND_SIZE.y + 0.7, RADIO_CUERPO * 2.0)
 		_caja_tumbado = BoxShape3D.new()
 		_caja_tumbado.size = PRONE_SIZE
 		_cil_piernas = CylinderShape3D.new()
@@ -1875,12 +1875,9 @@ func _actualizar_formas() -> void:
 		want = _caja_tumbado
 	if forma_cuerpo.shape != want:
 		forma_cuerpo.shape = want
-	# la cápsula llega desde la cintura hasta la cabeza (el centro del cuerpo + 1.6 studs)
-	if not prone_shape:
-		forma_cuerpo.position = Vector3(0, 0.35, 0)
-		_capsula.height = maxf(STAND_SIZE.y + 0.7, RADIO_CUERPO * 2.0)
-	else:
-		forma_cuerpo.position = Vector3.ZERO
+	var centro_cuerpo := Vector3.ZERO if prone_shape else Vector3(0, 0.35, 0)
+	if forma_cuerpo.position != centro_cuerpo:
+		forma_cuerpo.position = centro_cuerpo
 	# cabeza (solo de pie): una caja de techo plano entre lo alto de la cápsula y la coronilla. La
 	# cápsula llega a los hombros; sin esto la cabeza atravesaba los techos bajos (túneles) y la
 	# cápsula, redondeada arriba, se colaba por debajo del borde
@@ -1892,15 +1889,24 @@ func _actualizar_formas() -> void:
 		forma_cabeza.shape = _caja_cabeza
 		forma_cabeza.position = Vector3(0, (1.25 + CABEZA_ALTO) * 0.5, 0)
 		add_child(forma_cabeza)
-	forma_cabeza.disabled = prone_shape or stance != 0 or getup_p > 0.001
+	var esconder_cabeza := prone_shape or stance != 0 or getup_p > 0.001
+	if forma_cabeza.disabled != esconder_cabeza:
+		forma_cabeza.disabled = esconder_cabeza
 	var top := -root_size.y / 2
 	var bottom := -center_cur + PASO_MAX
-	if top - bottom > 0.1:
-		forma_piernas.disabled = false
-		_cil_piernas.height = top - bottom
-		forma_piernas.position = Vector3(0, (top + bottom) / 2, 0)
-	else:
-		forma_piernas.disabled = true
+	var altura_piernas := top - bottom
+	var esconder_piernas := altura_piernas <= 0.1
+	if forma_piernas.disabled != esconder_piernas:
+		forma_piernas.disabled = esconder_piernas
+	if not esconder_piernas:
+		# En reposo las dimensiones son constantes. Actualizar solo en
+		# transiciones evita volver a enviar al servidor de física la misma forma.
+		if not is_equal_approx(_cil_piernas.height, altura_piernas):
+			_cil_piernas.height = altura_piernas
+		var centro_piernas := Vector3(0, (top + bottom) * 0.5, 0)
+		if not forma_piernas.position.is_equal_approx(centro_piernas):
+			forma_piernas.position = centro_piernas
+
 
 
 ## ---------------------------------------------------------------- Humanoid (física del cuerpo)

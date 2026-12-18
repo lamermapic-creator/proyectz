@@ -8,6 +8,7 @@ var nivel_fuente_db := 0.0:
 var _perdida := 0.0
 var _corte := 20500.0
 var _espera := 0.0
+var _consulta := PhysicsRayQueryParameters3D.new()
 
 
 func reproducir() -> void:
@@ -28,10 +29,17 @@ func _physics_process(dt: float) -> void:
 		return
 	var destino := camara.global_position
 	var trayecto := destino - global_position
+	var distancia2 := trayecto.length_squared()
+	if max_distance > 0.0 and distancia2 > max_distance * max_distance:
+		return
 	var perdida := 0.0
 	var corte := 20500.0
-	if trayecto.length_squared() > 0.36:
-		var q := PhysicsRayQueryParameters3D.create(global_position, destino, 1)
+	if distancia2 > 0.36:
+		var q := _consulta
+		q.from = global_position
+		q.to = destino
+		q.collision_mask = 1
+		q.exclude = []
 		var espacio := get_world_3d().direct_space_state
 		for i in 6:
 			var hit := espacio.intersect_ray(q)

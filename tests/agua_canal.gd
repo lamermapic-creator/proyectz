@@ -40,12 +40,18 @@ func probar() -> void:
 	moto.set_physics_process(false)
 	moto.global_position = fondo + Vector3(3, 0, 4)
 	moto._poner_en_el_suelo()
-	await _esperar(8)
+	await _esperar(20)
 	var moto_mojada := moto.profundidad_agua
 	moto.aparcada = false
 	moto.vel_h = moto.adelante() * 20.0
 	moto.paso(1.0 / 60.0, {})
 	var v_mojada := absf(moto.velocidad())
+	moto.piloto = j
+	moto._mano = true
+	moto._paso_motor(1.0 / 60.0, v_mojada, 0.0)
+	var sin_caucho_sumergido := moto._huella == null and moto._nivel_arrastre < 0.001
+	moto.piloto = null
+	moto._mano = false
 	moto.global_position = Vector3(6, 0, 79)
 	moto._poner_en_el_suelo()
 	await _esperar(8)
@@ -64,7 +70,9 @@ func probar() -> void:
 	current_scene.add_child(objeto)
 	await _esperar(135)
 	var flota := objeto.global_position.y > -4.05 and objeto.global_position.y < -3.10
-	var ok := cambian_olas and profundidad > 1.2 and velocidad_mojado < velocidad_seco * 0.75 and salio 		and moto_mojada > 1.2 and moto.profundidad_agua < 0.02 and v_mojada < v_seca - 0.45 and flota
+	var andar_ok := profundidad > 1.2 and velocidad_mojado < velocidad_seco * 0.75 and salio
+	var moto_ok := moto_mojada > 1.2 and moto.profundidad_agua < 0.02 		and v_mojada < v_seca - 0.45 and sin_caucho_sumergido
+	var ok := cambian_olas and andar_ok and moto_ok and flota
 	print("AGUA_CANAL jugador=", velocidad_mojado, "/", velocidad_seco, " profundidad=", profundidad,
 		" moto=", v_mojada, "/", v_seca, " profundidad moto=", moto_mojada,
 		" sale=", salio, " flota=", flota, " olas=", cambian_olas, " fallos=", int(not ok))

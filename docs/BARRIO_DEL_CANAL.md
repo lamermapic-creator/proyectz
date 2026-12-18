@@ -20,7 +20,9 @@ Para regenerar el GLB desde la raíz del repo, ejecutar `blender -b -t 2 --pytho
 
 ## Agua y calidad gráfica
 
-![Agua del Canal en Godot](capturas/agua-canal.jpg)
+![Comparación del contorno del personaje antes y después del ajuste](capturas/agua-contorno.jpg)
+
+Izquierda, shader anterior. Derecha, refracción limitada a muestras bajo el agua. La espuma del cauce y las estelas se calculan por separado del contorno de los personajes.
 
 El Canal tiene una zona de vadeo poco profunda. El shader y el volumen de agua usan las mismas ondas y la misma corriente. La profundidad regula la resistencia para el jugador, los zombis y la moto. Los cuerpos rígidos reciben empuje y arrastre. El shader lee el color y la profundidad de la escena, refracta el fondo y dibuja reflejos, espuma y estelas. Las pruebas se ejecutan con `godot --headless --fixed-fps 60 -s tests/agua_canal.gd`.
 

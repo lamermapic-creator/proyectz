@@ -567,6 +567,8 @@ func _paso_direccion(dt: float, giro_in: float, mano: bool, v_f: float, v_l: flo
 	derrapando = Rbx.damp(derrapando, smoothstep(8.0, 22.0, va) if mano and absf(giro_in) > 0.15 else 0.0, 10.0, dt)
 	var carga := minf(carga_del + carga_tras, maxf(0.2, cos(cab_suelo)))
 	var agarre := AGARRE_RUEDA * GRAV * carga * (1.0 if apoyo == 2 else 0.65)
+	if profundidad_agua > 0.10:
+		agarre *= lerpf(1.0, 0.68, smoothstep(0.10, 1.5, profundidad_agua))
 	var uso_long := minf(absf(acel), agarre * 0.92)
 	var lateral := sqrt(maxf(0.0, agarre * agarre - uso_long * uso_long))
 	var objetivo := v_f * tan(media) / BATALLA * (1.0 + 0.24 * derrapando)
@@ -1388,7 +1390,9 @@ func _paso_motor(dt: float, v_f: float, g_in: float) -> void:
 		var patina := smoothstep(1.6, 5.0, lateral) * smoothstep(0.06, 0.2, lateral / maxf(va, 1.0))
 		if _toca_tras:
 			marca = maxf(patina, bloqueo) * smoothstep(4.0, 16.0, va) * smoothstep(0.04, 0.4, carga_tras)
-		rozamiento = rodar * sqrt(carga)
+		var suelo_seco := 1.0 - smoothstep(0.08, 0.48, profundidad_agua)
+		rozamiento = rodar * sqrt(carga) * suelo_seco
+		marca *= suelo_seco
 	if marca > 0.04 and not suelo_tras.is_empty():
 		if _huella == null:
 			_huella = HuellaFrenada.new()
