@@ -3,7 +3,7 @@ extends "res://scripts/nivel/mapa_libre.gd"
 ## cajas independientes como fuente común para física, acústica y navegación.
 const SUPERFICIE := preload("res://scripts/nivel/superficie_barrio.gdshader")
 const ATREZZO := preload("res://assets/canal/atrezzo.glb")
-const AGUA := preload("res://scripts/nivel/agua_canal.gdshader")
+const AGUA := preload("res://scripts/nivel/agua_canal.gd")
 const EQUIPO_CASAS := ["Revolver", "Subfusil", "Escopeta", "Francotirador"]
 const RONDAS := [
 	Vector3(-6, 0, 3), Vector3(9, 0, -12), Vector3(-30, 0, 0), Vector3(49, 0, 4),
@@ -25,7 +25,7 @@ const PALETA := {
 	"rojo": ["92382e", 0, "Metal"], "blanco": ["c9c9ad", 0, "Concrete"],
 	"madera": ["77533b", 3, "Wood"], "mosaico": ["8a9490", 7, "Tile"],
 	"sanitario": ["a5b2a5", 7, "Tile"], "portal": ["515a62", 7, "Tile"],
-	"agua": ["466473", 0, ""], "tierra": ["544c39", 0, "Dirt"],
+	"tierra": ["544c39", 0, "Dirt"],
 	"hojas": ["59623c", 0, ""], "hojas2": ["818150", 0, ""],
 	"cristal": ["263a43", 0, ""], "luz": ["ffcb84", 0, ""]
 }
@@ -72,11 +72,10 @@ func _preparar_materiales() -> void:
 			_materiales[clave] = material
 		else:
 			var material := ShaderMaterial.new()
-			material.shader = AGUA if clave == "agua" else SUPERFICIE
-			if clave != "agua":
-				material.set_shader_parameter("color_base", Color(ficha[0]))
-				material.set_shader_parameter("acabado", ficha[1])
-				material.set_shader_parameter("escala_instancia", true)
+			material.shader = SUPERFICIE
+			material.set_shader_parameter("color_base", Color(ficha[0]))
+			material.set_shader_parameter("acabado", ficha[1])
+			material.set_shader_parameter("escala_instancia", true)
 			_materiales[clave] = material
 
 
@@ -128,7 +127,7 @@ func _publicar_lotes() -> void:
 			var dibujo := MultiMeshInstance3D.new()
 			dibujo.name = acabado.capitalize()
 			dibujo.multimesh = lote
-			if acabado in ["agua", "luz"]:
+			if acabado == "luz":
 				dibujo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			sector.add_child(dibujo)
 	_lotes.clear()
@@ -183,7 +182,10 @@ func _arbol(sector: Node3D, punto: Vector3) -> void:
 
 func _canal() -> void:
 	var cauce := _sector("Canal")
-	_caja(cauce, Vector3(114, -4.0, 0), Vector3(34, 0.20, 370), "agua")
+	var agua := AGUA.new()
+	agua.name = "Agua"
+	agua.position = Vector3(114, -3.22, 0)
+	cauce.add_child(agua)
 	_caja(cauce, Vector3(98, -3.61, 0), Vector3(2, 7.2, 325), "hormigon", true)
 	_caja(cauce, Vector3(132, -2, 0), Vector3(4, 9, 370), "ladrillo")
 	_caja(cauce, Vector3(114, -5.15, 0), Vector3(34, 1, 320), "hormigon", true)

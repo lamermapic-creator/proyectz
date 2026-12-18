@@ -21,6 +21,7 @@ const PASO_MAX := 1.25 # lo más alto que se sube andando (más alto hay que sor
 ## ---------------------------------------------------------------- "Humanoid"
 var health := 100.0
 var max_health := 100.0
+var profundidad_agua := 0.0
 var walk_speed: float = C.PLAYER.WalkSpeed
 var jump_height: float = C.PLAYER.JumpHeight
 var hip_height := 2.2
@@ -1720,6 +1721,8 @@ func update_character(dt: float) -> void:
 		cur_move = minf(cur_move, 3)
 	var velocidad_min := 0.8 if stance == 2 else lerpf(2.5, 0.8, _marcha_lateral_armada)
 	walk_speed = 0.0 if in_transition else maxf(velocidad_min, cur_move)
+	if en_suelo and profundidad_agua > 0.0:
+		walk_speed *= lerpf(1.0, 0.49, smoothstep(0.05, 1.45, profundidad_agua))
 	jump_height = C.PLAYER.JumpHeight if (stamina >= C.PLAYER.JumpCost and stance == 0 and not in_transition) else 0.0
 	# EN EL AIRE se conserva la inercia: no se puede frenar ni girar en seco (solo un poco de control)
 	if (estado == "Freefall" or estado == "Jumping") and vaulting == null and not L.knocked:

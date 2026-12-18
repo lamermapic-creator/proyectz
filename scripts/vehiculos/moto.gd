@@ -130,6 +130,7 @@ var _huella: HuellaFrenada
 var _chispa_t := 0.0
 var ultimo_choque := 0.0       # (para las pruebas y el HUD)
 var atropellos := 0
+var profundidad_agua := 0.0
 
 
 func _ready() -> void:
@@ -513,6 +514,8 @@ func paso(dt: float, mandos: Dictionary) -> void:
 			vel_h = vel_h.move_toward(Vector3.ZERO, 0.4 * dt)
 			derrapando = 0.0
 
+	if profundidad_agua > 0.10:
+		vel_h *= exp(-3.4 * smoothstep(0.10, 1.5, profundidad_agua) * dt)
 	# --- avance, suelo, cuestas, saltos, aterrizajes y choques
 	_mover(dt)
 	if caida and _fisica != null:

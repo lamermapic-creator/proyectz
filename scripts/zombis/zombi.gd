@@ -795,10 +795,14 @@ func _quiere_atacar() -> bool:
 
 
 ## ---------------------------------------------------------------- movimiento
+var profundidad_agua := 0.0
+
+
 func _mover(dt: float) -> void:
 	var v := velocity
 	var h := Vector3(v.x, 0, v.z)
 	var obj_h := _dir * _vel * (1.0 - _danio_pierna * 0.007)
+	obj_h *= lerpf(1.0, 0.55, smoothstep(0.05, 1.45, profundidad_agua))
 	if reloj < _tambaleo_hasta:
 		obj_h *= 0.2
 	obj_h += _empuje

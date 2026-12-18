@@ -1,0 +1,71 @@
+extends SceneTree
+## Verifica olas, vadeo, resistencia y flotación en el mapa real.
+
+func _initialize() -> void:
+	probar.call_deferred()
+
+
+func _esperar(cuadros: int) -> void:
+	for i in cuadros:
+		await physics_frame
+
+
+func probar() -> void:
+	change_scene_to_file("res://escenas/barrio_canal.tscn")
+	await scene_changed
+	var agua := current_scene.get_node("Canal/Agua")
+	var j := current_scene.get_node("Jugador") as Jugador
+	var fondo := Vector3(112, -4.65, 58)
+	var y_antes: float = agua.altura_en(fondo)
+	j.teletransportar(fondo, 0.0)
+	await _esperar(18)
+	var profundidad := j.profundidad_agua
+	var cambian_olas := absf(agua.altura_en(fondo) - y_antes) > 0.002
+	var tecla := InputEventKey.new()
+	tecla.physical_keycode = KEY_W
+	tecla.pressed = true
+	Input.parse_input_event(tecla)
+	await _esperar(70)
+	var velocidad_mojado := Rbx.flat(j.vel_real).length()
+	j.teletransportar(Vector3(4, 0, 64), 0.0)
+	await _esperar(70)
+	var velocidad_seco := Rbx.flat(j.vel_real).length()
+	tecla.pressed = false
+	Input.parse_input_event(tecla)
+	var salio := j.profundidad_agua < 0.02
+
+	# El mismo control de gas se simula en seco y en el fondo horizontal.
+	var moto := Moto.new()
+	current_scene.add_child(moto)
+	moto.set_physics_process(false)
+	moto.global_position = fondo + Vector3(3, 0, 4)
+	moto._poner_en_el_suelo()
+	await _esperar(8)
+	var moto_mojada := moto.profundidad_agua
+	moto.aparcada = false
+	moto.vel_h = moto.adelante() * 20.0
+	moto.paso(1.0 / 60.0, {})
+	var v_mojada := absf(moto.velocidad())
+	moto.global_position = Vector3(6, 0, 79)
+	moto._poner_en_el_suelo()
+	await _esperar(8)
+	moto.aparcada = false
+	moto.vel_h = moto.adelante() * 20.0
+	moto.paso(1.0 / 60.0, {})
+	var v_seca := absf(moto.velocidad())
+
+	var objeto := RigidBody3D.new()
+	var forma := CollisionShape3D.new()
+	var esfera := SphereShape3D.new()
+	esfera.radius = 0.20
+	forma.shape = esfera
+	objeto.add_child(forma)
+	objeto.position = Vector3(fondo.x, -3.46, fondo.z + 6.0)
+	current_scene.add_child(objeto)
+	await _esperar(135)
+	var flota := objeto.global_position.y > -4.05 and objeto.global_position.y < -3.10
+	var ok := cambian_olas and profundidad > 1.2 and velocidad_mojado < velocidad_seco * 0.75 and salio 		and moto_mojada > 1.2 and moto.profundidad_agua < 0.02 and v_mojada < v_seca - 0.45 and flota
+	print("AGUA_CANAL jugador=", velocidad_mojado, "/", velocidad_seco, " profundidad=", profundidad,
+		" moto=", v_mojada, "/", v_seca, " profundidad moto=", moto_mojada,
+		" sale=", salio, " flota=", flota, " olas=", cambian_olas, " fallos=", int(not ok))
+	quit(int(not ok))

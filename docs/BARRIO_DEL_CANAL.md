@@ -16,3 +16,15 @@ Los cuatro edificios admiten entrada desde la calle y salida posterior. Sus puer
 La escena `escenas/barrio_canal.tscn` contiene el entorno y el jugador. `scripts/nivel/barrio_canal.gd` monta la geometría por sectores y la publica en lotes por material antes de generar la navegación. No se usa una malla visual de colisión. El atrezzo de mostrador está en `assets/canal/atrezzo.glb` y las fuentes editables en `animaciones/blender/canal/`.
 
 Para regenerar el GLB desde la raíz del repo, ejecutar `blender -b -t 2 --python animaciones/blender/canal/atrezzo.py`. Las pruebas `barrio_interiores`, `acceso_moto`, `detalles_moto` y `menu_redisenado -- --barrio` cubren el acceso al mapa, el movimiento a pie, la navegación y la moto.
+
+
+## Agua y calidad gráfica
+
+![Agua del Canal en Godot](capturas/agua-canal.jpg)
+
+El Canal tiene una zona de vadeo poco profunda. El shader y el volumen de agua usan las mismas ondas y la misma corriente. La profundidad regula la resistencia para el jugador, los zombis y la moto. Los cuerpos rígidos reciben empuje y arrastre. El shader lee el color y la profundidad de la escena, refracta el fondo y dibuja reflejos, espuma y estelas. Las pruebas se ejecutan con `godot --headless --fixed-fps 60 -s tests/agua_canal.gd`.
+
+- En el juego, abre **Opciones → Calidad gráfica → Alta** para usar escala 3D del 100 %, MSAA 2×, sombras de 4096 y SSAO en los renderizadores compatibles. **Media** conserva la resolución y los reflejos del agua con un coste menor. **Baja** sustituye el reflejo de la escena por el del cielo.
+- En el editor, selecciona **Forward+** en el selector de renderizador, arriba a la derecha, si la GPU admite Vulkan o Direct3D 12. **Compatibility** permite usar el agua en equipos con OpenGL y conserva los efectos principales.
+- En **Ajustes del proyecto → Rendering → Anti Aliasing**, MSAA 4× puede ayudar con bordes en una GPU con margen. El menú del juego aplica su propio ajuste de MSAA al arrancar. Para que 4× afecte al juego, cambia el perfil Alta en `scripts/ui/opciones.gd`.
+- Los reflejos del agua usan su propio shader. **SSR** del entorno no es un requisito para verlos.

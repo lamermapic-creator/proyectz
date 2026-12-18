@@ -1,3 +1,9 @@
+## Agua del Barrio del Canal
+
+- Superficie con ondas, corriente, refracción según la profundidad, reflejos y espuma de orilla. Los cuerpos y vehículos levantan estelas y salpicaduras.
+- El agua reduce la velocidad al vadear y frena la moto. Los cuerpos rígidos reciben arrastre y empuje de flotación según la parte sumergida.
+- El nivel bajo conserva el acceso por las escaleras del puente. En calidad baja se omite la búsqueda de reflejos en pantalla.
+
 ## Contacto de la moto y subida a cubiertas
 
 - Los impactos frontales y de refilón registran el contacto del carenado. La velocidad perpendicular al golpe determina si el zombi se tambalea, cae o muere. Las paredes bloquean el impacto.
