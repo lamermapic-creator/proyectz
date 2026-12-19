@@ -1,3 +1,8 @@
+## Rotura localizada de zombis por bloques
+
+- Los 15 segmentos de cada variante tienen una cuadrícula destructible horneada en Blender. Los impactos fuertes arrancan bloques de la zona golpeada, dejan cavidades con tejido expuesto y expulsan escombros físicos.
+- Varios impactos cercanos acumulan daño en la misma zona. Los disparos siguientes consultan los bloques restantes y pueden atravesar las cavidades abiertas.
+
 ## Perforaciones y desmembramiento de zombis
 
 - Los impactos dejan perforaciones irregulares sobre la ropa y la piel. La cabeza, el torso y las extremidades expulsan sangre con distinto caudal y duración.

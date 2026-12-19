@@ -1,0 +1,96 @@
+extends SceneTree
+## Cobertura de Blender y destrucción persistente por regiones del mismo zombi.
+const Bloques := preload("res://scripts/zombis/rotura_bloques.gd")
+
+
+func _initialize() -> void:
+	probar.call_deferred()
+
+
+func probar() -> void:
+	seed(56)
+	var mundo := Node3D.new()
+	root.add_child(mundo)
+	current_scene = mundo
+	var completos := 0
+	for variante in Zombi.VARIANTES_VISUALES:
+		for nombre in RigPersonaje.PIEZAS:
+			if nombre == "HumanoidRootPart":
+				continue
+			var perfil := Bloques.new()
+			if perfil.preparar("zombi_" + variante, nombre) and perfil.bloques_restantes() >= 8:
+				completos += 1
+
+	var z := Zombi.new()
+	z.variante_visual = "policia"
+	z.deambula = false
+	z.position = Vector3(0, 5, 0)
+	mundo.add_child(z)
+	z.set_process(false)
+	z.set_physics_process(false)
+	var pecho: Node3D = z.rig.P.UpperTorso
+	var base := Bloques.new()
+	base.preparar(z.rig.modelo, "UpperTorso")
+	var entrada := pecho.to_global(Vector3(-0.32, 0, -0.47))
+	var direccion := pecho.global_basis.z
+	var roza := not z.romper_bloques("UpperTorso", entrada, direccion, 24.0) and not pecho.has_node("BloquesRestantes")
+	var rompe := z.romper_bloques("UpperTorso", entrada, direccion, 176.0)
+	var bloqueado := z._piezas_rotas.get("UpperTorso") as Bloques
+	var restante := bloqueado.bloques_restantes() if bloqueado != null else 0
+	var hueco := z.distancia_impacto_pieza("UpperTorso", entrada - direccion * 2.0, direccion) < 0.0
+	var intacto := z.distancia_impacto_pieza("UpperTorso", pecho.to_global(Vector3(0.55, 0, -3)), direccion) > 0.0
+	var lado_opuesto := pecho.to_global(Vector3(0.35, 0, -0.47))
+	z.romper_bloques("UpperTorso", lado_opuesto, direccion, 76.0)
+	var amplia := bloqueado != null and bloqueado.bloques_restantes() < restante
+	var mano: Node3D = z.rig.P.RightHand
+	var localizada := z.romper_bloques("RightHand", mano.to_global(Vector3(0, 0, -0.23)), mano.global_basis.z, 120.0)
+	var piezas := get_nodes_in_group(Bloques.GRUPO)
+	var fisica := piezas.size() >= 8 and piezas.size() <= Bloques.MAX_ESCOMBROS and piezas.all(func(n): return n is RigidBody3D)
+	var visual := pecho.get_node_or_null("BloquesRestantes") as MeshInstance3D
+	var recorte := visual != null and visual.mesh != null and restante > 0 and restante < base.bloques_restantes()
+	var otros := not (z.rig.P.LeftHand as Node3D).has_node("BloquesRestantes")
+	var disparo := await probar_arma(mundo)
+	var ok := disparo and completos == 180 and roza and rompe and recorte and hueco and intacto and amplia and localizada and otros and fisica
+	print("ROTURA_ZOMBIS perfiles=", completos, " roce=", roza, " rompe=", rompe, " hueco=", hueco,
+		" disparo=", disparo, " lado_intacto=", intacto, " repetido=", amplia, " mano=", localizada, " piezas=", piezas.size(),
+		" antes=", base.bloques_restantes(), " después=", restante, " fallos=", int(not ok))
+	mundo.queue_free()
+	await process_frame
+	quit(int(not ok))
+
+
+func probar_arma(mundo: Node3D) -> bool:
+	var z := Zombi.new()
+	z.variante_visual = "obrero"
+	z.deambula = false
+	z.position = Vector3(12, 5, 0)
+	mundo.add_child(z)
+	z.set_process(false)
+	z.set_physics_process(false)
+	var j := preload("res://escenas/jugador.tscn").instantiate() as Jugador
+	j.position = Vector3(12, 5, 9)
+	mundo.add_child(j)
+	j.set_process(false)
+	j.set_physics_process(false)
+	j.get_node("Animador").set_process(false)
+	j.arsenal.set_process(false)
+	j.arsenal.dar_arma("Francotirador", true)
+	j.arsenal._equipar("Francotirador")
+	j.arsenal.switching = null
+	j.arsenal.modelo_mano.visible = true
+	j.arsenal.draw_until = -100.0
+	j.arsenal.last_shot = -100.0
+	j.aiming = true
+	j.en_suelo = true
+	var modelo := j.arsenal.modelo_mano as Node3D
+	var boca := modelo.get_node("Muzzle") as Node3D
+	var pecho: Node3D = z.rig.P.UpperTorso
+	var blanco := pecho.global_position
+	j.camara.global_position = blanco + Vector3.BACK * 9.0
+	j.camara.look_at(blanco)
+	modelo.global_transform = j.camara.global_transform
+	boca.global_transform = j.camara.global_transform
+	for cuadro in 3:
+		await physics_frame
+	j.arsenal.shoot()
+	return j.arsenal.last_shot > -100.0 and pecho.has_node("BloquesRestantes") and not z.vivo()

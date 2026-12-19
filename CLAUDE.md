@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Rotura de zombis. Regenerar los perfiles de bloques con `animaciones/blender/gore/bloques_zombis.py` cuando cambien los GLB. Conservar las 180 combinaciones y las pruebas de huecos, acumulación de impactos y disparo real en `tests/rotura_zombis.gd`.
+
 - Heridas de zombis. Las perforaciones consultan las mallas del GLB y se conservan en las piezas durante la caída. Los cortes sueltan una sola unión y conservan las demás. Ver `tests/heridas_zombi.gd`. Los fragmentos se regeneran con `animaciones/blender/gore/fragmentos.py`.
 
 - Impactos en el Canal. Los casquillos usan una capa que detecta el agua. El disparo y las gotas comparten la detección del primer cruce. Mantener las pruebas de alcance sumergido, frenado y acumulación de manchas en `tests/agua_canal.gd`.

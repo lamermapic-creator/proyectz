@@ -33,6 +33,14 @@ En el juego, `Zombi.variante_visual` admite `aleatorio` (predeterminado), un id 
 para el aspecto clásico. El director existente crea variantes automáticamente. Para forzar una variante,
 asignar la propiedad **antes de añadir el zombi al árbol**. Las instancias comparten recursos importados.
 
+## Rotura localizada
+
+![Un torso intacto y el hueco abierto por un impacto fuerte](capturas/rotura-zombis.jpg)
+
+Cada segmento tiene un perfil de bloques calculado a partir de sus mallas y materiales. Los zombis conservan las mallas originales hasta que un impacto rompe un segmento. En ese punto se dibujan los bloques restantes, con caras interiores visibles donde se desprendieron celdas. Un máximo de 64 bloques sueltos simultáneos tienen física. El contorno roto viaja con el rig y la colisión de los disparos usa los bloques restantes. Los cuerpos del ragdoll conservan sus colisionadores de contacto con el suelo.
+
+Regenerar con `blender -b -t 2 --python animaciones/blender/gore/bloques_zombis.py` desde la raíz. Verificar con `godot --headless --fixed-fps 60 -s tests/rotura_zombis.gd`.
+
 ## Movimiento
 
 ![Marcha del sanitario](../animaciones/blender/zombis/caminar.gif)

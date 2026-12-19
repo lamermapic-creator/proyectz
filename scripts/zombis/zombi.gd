@@ -196,6 +196,47 @@ func centro() -> Vector3:
 	return (rig.P.UpperTorso as Node3D).global_position
 
 
+const RoturaBloques := preload("res://scripts/zombis/rotura_bloques.gd")
+var _piezas_rotas := {}
+var _energia_local := {}
+
+
+## Varios impactos próximos pueden abrir la misma zona del modelo.
+func romper_bloques(pieza: String, punto: Vector3, direccion: Vector3, energia: float) -> bool:
+	if not rig.modelo.begins_with("zombi_") or not rig.P.has(pieza) or energia <= 0.0:
+		return false
+	var parte: Node3D = rig.P[pieza]
+	var local := parte.to_local(punto)
+	var ahora := Engine.get_physics_frames()
+	var anterior: Dictionary = _energia_local.get(pieza, {})
+	var total := energia
+	if not anterior.is_empty() and ahora - int(anterior.cuadro) <= Engine.physics_ticks_per_second * 0.42:
+		if local.distance_squared_to(anterior.local) < 0.29:
+			total += float(anterior.energia)
+	var umbral := 54.0 if "Torso" in pieza else (48.0 if pieza == "Head" else 44.0)
+	if total < umbral:
+		_energia_local[pieza] = {"energia": total, "cuadro": ahora, "local": local}
+		return false
+	_energia_local.erase(pieza)
+	var rotura: RoturaBloques = _piezas_rotas.get(pieza)
+	if rotura == null:
+		rotura = RoturaBloques.new()
+		if not rotura.preparar(rig.modelo, pieza):
+			return false
+	var salida := direccion.normalized()
+	if salida.length_squared() < 0.01:
+		salida = (parte.global_position - punto).normalized()
+	if salida.length_squared() < 0.01:
+		salida = -parte.global_basis.z.normalized()
+	if not rotura.impacto(parte, punto, salida, total):
+		return false
+	_piezas_rotas[pieza] = rotura
+	Efectos.blood_at(self, punto, -salida, clampf(total / 64.0, 0.85, 1.65), 0.9)
+	Efectos.chorro(parte, local, parte.global_basis.inverse() * -salida, 1.28, 0.68, 0.11)
+	Efectos.sonido(self, "Sever", punto, clampf(total / 180.0, 0.35, 0.70))
+	return true
+
+
 ## Entrada opcional de las armas: conserva el punto exacto y separa balas de golpes/atropellos.
 func recibir_disparo(cantidad: float, pieza: String, impulso: Vector3, punto: Vector3) -> bool:
 	_bala = {"pieza": pieza, "punto_local": ImpactoBalistico.punto_local(rig, pieza, punto)}
@@ -1206,14 +1247,21 @@ func impacto_bala(origen: Vector3, dir: Vector3) -> Dictionary:
 	for n in rig.P:
 		if n == "HumanoidRootPart":
 			continue
-		var nd: Node3D = rig.P[n]
-		var t := _rayo_caja(nd.global_transform, nd.get_meta("size"), origen, dir)
+		var t := distancia_impacto_pieza(n, origen, dir)
 		if t >= 0.0 and t < mejor_t:
 			mejor_t = t
 			mejor = n
 	if mejor == "":
 		return {}
 	return {"pieza": mejor, "punto": origen + dir * mejor_t}
+
+
+func distancia_impacto_pieza(pieza: String, origen: Vector3, direccion: Vector3) -> float:
+	var parte: Node3D = rig.P[pieza]
+	var rotura: RoturaBloques = _piezas_rotas.get(pieza)
+	if rotura != null:
+		return rotura.distancia_rayo(parte, origen, direccion)
+	return _rayo_caja(parte.global_transform, parte.get_meta("size"), origen, direccion)
 
 
 ## distancia a lo largo del rayo hasta una caja orientada (o -1 si no la toca). Método de las "losas".

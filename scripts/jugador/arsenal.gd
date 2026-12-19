@@ -1075,7 +1075,8 @@ func shoot() -> void:
 					dmg *= 0.75
 				intensidad = clampf(sqrt(dmg / 30.0), 0.45, 1.65)
 				if obj is Zombi and obj.rig.P.has(pieza):
-					Efectos.perforar(obj.rig.P[pieza], punto_bala, dir, intensidad, pieza)
+					if not obj.romper_bloques(pieza, punto_bala, dir, dmg):
+						Efectos.perforar(obj.rig.P[pieza], punto_bala, dir, intensidad, pieza)
 				else:
 					Efectos.blood_at(J, punto_bala, normal, intensidad)
 				var estaba_vivo: bool = obj.vivo()
@@ -1145,13 +1146,23 @@ func _rayo_bala(origin: Vector3, dir: Vector3, rango: float) -> Dictionary:
 		q.exclude = excluir
 		res = J.get_world_3d().direct_space_state.intersect_ray(q)
 		var c: Object = res.get("collider")
-		if res.is_empty() or c == null or not c.has_meta("objetivo") or c.has_meta("pieza"):
+		if res.is_empty() or c == null or not c.has_meta("objetivo"):
 			break
-		var imp: Dictionary = c.get_meta("objetivo").impacto_bala(origin, dir)
-		if not imp.is_empty() and (Vector3(imp.punto) - origin).dot(dir) <= rango:
-			res.position = imp.punto
-			res.pieza = imp.pieza
-			break
+		var objetivo = c.get_meta("objetivo")
+		if c.has_meta("pieza"):
+			var nombre: String = c.get_meta("pieza")
+			if not (objetivo is Zombi) or not objetivo._piezas_rotas.has(nombre):
+				break
+			var t: float = objetivo.distancia_impacto_pieza(nombre, origin, dir)
+			if t >= 0.0 and t <= rango:
+				res.position = origin + dir * t
+				break
+		else:
+			var imp: Dictionary = objetivo.impacto_bala(origin, dir)
+			if not imp.is_empty() and (Vector3(imp.punto) - origin).dot(dir) <= rango:
+				res.position = imp.punto
+				res.pieza = imp.pieza
+				break
 		excluir.append(res.rid)
 		res = {}
 	return res
@@ -1286,8 +1297,10 @@ func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary) ->
 	var imp_v: Vector3 = look * float(w.Knockback) if man.en_pie() else (look * 0.4 + Vector3.DOWN).normalized() * float(w.Knockback) * 2.5
 	var contundente: bool = str(w.get("Sound", "Flesh")) == "Blunt"
 	var fuerza := clampf(dmg / 45.0, 0.5, 1.5)
-	if man is Zombi and (not contundente or crit):
-		Efectos.herida(man.rig.P[pieza], ppos, -look, 0.35 * fuerza, not contundente)
+	if man is Zombi:
+		var rotura: bool = man.romper_bloques(pieza, ppos, look, dmg * (0.78 if contundente else 1.0))
+		if not rotura and (not contundente or crit):
+			Efectos.herida(man.rig.P[pieza], ppos, -look, 0.35 * fuerza, not contundente)
 	var killed: bool = man.recibir_danio(dmg, pieza, imp_v)
 	if man is Zombi and equipado in ["Machete", "Hacha"]:
 		man.trauma_cortante(pieza, dmg, look)
