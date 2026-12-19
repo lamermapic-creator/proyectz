@@ -1,3 +1,8 @@
+## Visibilidad bajo el agua y zancada con A y D
+
+- La sangre en suspensión conserva el mismo color base desde las dos caras del agua. El rojo se atenúa según la distancia a la nube y la niebla detrás de ella deja de aclararla. Las corrientes desplazan las zonas de ondulación fina.
+- Con un arma, el pie guía abre más espacio y el otro completa el recorrido antes de despegar de nuevo. La pelvis se balancea menos y se mantienen las velocidades de desplazamiento en guardia y al apuntar.
+
 ## Marcha lateral armada
 
 - A y D comparten el paso lateral con el arma baja y al apuntar. La guardia conserva su velocidad y aumenta la cadencia mediante pasos de alcance parecido y vuelos más breves.

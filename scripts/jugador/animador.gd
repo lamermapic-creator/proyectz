@@ -1153,9 +1153,9 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 	var lateral_armado := lat_k * jugador._marcha_lateral_armada if esc_fondo <= 0.0 else 0.0
 	# El alcance lateral se conserva en guardia y al apuntar. La velocidad
 	# real ya gobierna la fase, así que la guardia recorre el ciclo más deprisa.
-	var zancada_lateral := clampf(speed * 0.68, 1.45, 1.666) + maxf(0.0, speed - 2.45) * 0.18
+	var zancada_lateral := clampf(speed * 0.55, 1.16, 1.35) + maxf(0.0, speed - 2.45) * 0.22
 	zan = lerpf(zan, zancada_lateral, lateral_armado)
-	fr = lerpf(fr, lerpf(0.32, 0.18, smoothstep(2.45, 3.10, speed)), lateral_armado)
+	fr = lerpf(fr, 0.45, lateral_armado)
 	# Acotar el recorrido real del apoyo, también al frenar entre carrera y marcha.
 	if esc_fondo <= 0.0:
 		zan = minf(zan, 2.8 / maxf(0.2, 1.0 - fr))
@@ -1223,10 +1223,10 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			var lk: Vector3 = pie_actual.anim_lock
 			var desfase := Rbx.flat(lk - hip_g)
 			var alcance := leg_len * lerpf(0.80, 0.52, _cambio_ritmo if esc_fondo <= 0.0 else 0.0)
-			var alcance_lateral := lerpf(0.67, 0.52, smoothstep(2.45, 3.10, speed))
+			var alcance_lateral := 0.83
 			alcance = lerpf(alcance, alcance_lateral, lateral_armado)
 			var bajo_cadera := (lk - frame.origin).dot(frame.basis.x) * float(pie_actual.side)
-			var recoge := lateral_armado > 0.55 and bajo_cadera < min_foot_x + 0.05 and desfase.dot(vel_dir) < -0.15
+			var recoge := lateral_armado > 0.55 and bajo_cadera < -0.17 and desfase.dot(vel_dir) < -0.15
 			if recoge or (desfase.length() > alcance and desfase.dot(vel_dir) < 0.0):
 				pie_actual.ap_paso = true
 				pie_actual.ap_x = 0.0
@@ -1298,9 +1298,9 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 					var apoyo: Vector3 = otro.pos if otro.get("anim_lock") == null else otro.anim_lock
 					var guia := float(f.side) * direccion > 0.0
 					var futuro := frame.origin + vel_h * (fr * ritmo_periodo * 0.90)
-					var fin := futuro + frame.basis * Vector3(float(f.side) * (0.67 if guia else 0.26), 0.0, 0.08 if guia else -0.05)
+					var fin := futuro + frame.basis * Vector3(float(f.side) * (1.03 if guia else 0.12), 0.0, 0.08 if guia else -0.05)
 					var ancho := (fin - apoyo).dot(frame.basis.x) * float(f.side)
-					fin -= frame.basis.x * float(f.side) * (ancho - clampf(ancho, 0.62, 1.25))
+					fin -= frame.basis.x * float(f.side) * (ancho - clampf(ancho, 0.48, 1.81))
 					var piso := _suelo_pie(fin, body_gy)
 					fin.y = piso[0]
 					f.paso_lateral = {"inicio": anterior, "fin": fin, "normal": piso[1], "guia": guia, "direccion": direccion}
@@ -1338,7 +1338,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			var arco := (paso.inicio as Vector3).lerp(paso.fin, curva.x)
 			# Si cambia el sentido durante el vuelo, mezclar hacia el paso de recuperación.
 			var sigue := smoothstep(-0.10, 0.85, eje.x * float(paso.direccion))
-			p = p.lerp(arco, sigue * 0.45)
+			p = p.lerp(arco, sigue * 0.88)
 			y = arco.y + curva.y * (0.185 if paso.guia else 0.145)
 			f.normal = Vector3.UP.lerp(paso.normal, curva.x)
 			roll = curva.z
@@ -1347,7 +1347,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			var apoyo: Vector3 = otro.pos if otro.get("anim_lock") == null else otro.anim_lock
 			var lado: float = f.side
 			var ancho := (p - apoyo).dot(frame.basis.x) * lado
-			p -= frame.basis.x * lado * maxf(0.0, ancho - 1.37) * lateral_armado * progresion_lateral
+			p -= frame.basis.x * lado * maxf(0.0, ancho - 1.78) * lateral_armado * progresion_lateral
 		var pos := Vector3(p.x, y, p.z)
 		# Dar espacio a la cadera sin empujar la bota de apoyo.
 		var margen := _margen_apoyo(lateral_armado, en_paso)
@@ -2850,8 +2850,8 @@ func update_rig(dt: float) -> void:
 		# La IK ya baja la pelvis para alcanzar el apoyo. Absorber solo la carga
 		# de la pisada, sin sumar otro agache al cruzar ni al invertir el rumbo.
 		crouch += 0.075 * lat_k + 0.032 * _flexion_lateral
-		cic_x += 0.075 * _transferencia_lateral
-		pelvis_roll -= 0.036 * _transferencia_lateral
+		cic_x += 0.042 * _transferencia_lateral
+		pelvis_roll -= 0.019 * _transferencia_lateral
 		waistR += 0.024 * _transferencia_lateral
 		# agachado bajo un techo bajo (túnel): se agacha un poco más para que la cabeza no lo atraviese
 		var techo_t := 0.0

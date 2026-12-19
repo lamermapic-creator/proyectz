@@ -57,8 +57,11 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> Dictionary:
 	var arrastre := 0.0
 	var suma_periodos := 0.0
 	var cuadros_estables := 0
+	var huellas := {}
+	var zancadas: Array[float] = []
 	var velocidad_esperada := 2.45 if apuntando else 3.10
 	for codigo in [KEY_A, KEY_D, KEY_A, KEY_D]:
+		huellas.clear()
 		tecla(codigo, true)
 		for i in roundi(68.0 / 60.0 / dt):
 			j.aiming = apuntando
@@ -75,6 +78,12 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> Dictionary:
 				# process_frame se emite antes de animar. Comparar dos poses terminadas
 				# evita mezclar la ubicación física nueva con el pie del cuadro previo.
 				var dibujado := a._bota_izq if nombre == "LeftFoot" else a._bota_der
+				# Medir contactos reales. El controlador puede adelantar el despegue
+				# aunque el periodo teórico siga siendo correcto.
+				if apoyado and apoyos_previos.get(nombre) == null and i * dt > 0.22:
+					if huellas.has(nombre):
+						zancadas.append(Rbx.flat(dibujado - huellas[nombre]).length())
+					huellas[nombre] = dibujado
 				if apoyado and apoyos_previos.get(nombre) != null:
 					arrastre += Rbx.flat(dibujado - apoyos_previos[nombre]).length()
 				apoyos_previos[nombre] = dibujado if apoyado else null
@@ -112,7 +121,13 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> Dictionary:
 	print("MARCHA_AD apuntando=", apuntando, " velocidad=", velocidad, " separación mínima=", margen, " ancho=", amplitud, " sin apoyo=", sin_apoyo, " clips=", clips_vistos.size(), " flexión mínima=", flexion_minima, " cruces=", cruces)
 	print("Descenso de pelvis ", caida)
 	print("MARCHA_TORSO apuntando=", apuntando, " giro=", giro_torso, " inclinación=", inclinacion_torso, " distancia máxima por cuadro=", salto_del_pie)
-	var paso_correcto := margen > 0.30 and cruces == 0
+	zancadas.sort()
+	var mediana := 0.0
+	if not zancadas.is_empty():
+		var centro := (zancadas.size() - 1) * 0.5
+		mediana = (zancadas[floori(centro)] + zancadas[ceili(centro)]) * 0.5
+	print("ZANCADA apuntando=", apuntando, " mediana=", mediana, " muestras=", zancadas.size())
+	var paso_correcto := mediana > 1.10 and zancadas.size() >= 3 and margen > 0.30 and cruces == 0
 	var estable := caida < 0.22 and maximo_lateral > 0.9 and paso_correcto and amplitud < 1.9 and altura < 0.55 and sin_apoyo == 0 and clips_vistos.size() == 2 and flexion_minima > 15.0
 	var torso_erguido := giro_torso < 7.0 and inclinacion_torso < 5.0
 	var planta_estable := arrastre < (5.2 if apuntando else 4.2)

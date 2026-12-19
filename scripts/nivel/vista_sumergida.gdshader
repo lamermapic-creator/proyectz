@@ -23,8 +23,14 @@ void fragment() {
 	if (rayo.y > 0.001) {
 		distancia = min(distancia, max(0.0, (nivel - CAMERA_POSITION_WORLD.y) / rayo.y));
 	}
-	float neblina = 1.0 - exp(-distancia * 0.121);
-	float pigmento = densidad_tinte(CAMERA_POSITION_WORLD, CAMERA_POSITION_WORLD + rayo * min(distancia, 35.0));
-	ALBEDO = mix(vec3(0.075, 0.165, 0.135), vec3(0.29, 0.032, 0.035), clamp(pigmento * 1.45, 0.0, 1.0));
-	ALPHA = clamp(neblina * 0.85 + pigmento * 0.69, 0.0, 0.97) * inmersion;
+	// La niebla detrás de la nube no debe iluminar el pigmento.
+	float neblina = 1.0 - exp(-distancia * 0.175);
+	vec2 tinta = densidad_tinte(CAMERA_POSITION_WORLD, CAMERA_POSITION_WORLD + rayo * min(distancia, 35.0));
+	float opacidad = tinta.x * 0.92;
+	float profundidad = max(nivel - CAMERA_POSITION_WORLD.y, 0.0);
+	vec3 agua = color_canal(vec3(0.012, 0.038, 0.031) *
+		exp(-profundidad * 0.35) * (1.0 + 0.38 * rayo.y));
+	float alfa = mix(neblina, 1.0, opacidad);
+	ALBEDO = mix(agua * neblina, sangre_en_suspension(tinta), opacidad) / max(alfa, 0.0001);
+	ALPHA = alfa * inmersion;
 }
