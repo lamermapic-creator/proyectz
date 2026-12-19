@@ -1,3 +1,9 @@
+## Impactos en el Canal y manchas acumuladas
+
+- Los cuerpos rígidos desplazan agua al entrar. El empuje y el frenado dependen de cuánto se sumergen. Los casquillos pierden velocidad, y los disparos tienen un recorrido corto y menor daño bajo el agua.
+- Los impactos generan ondas, salpicaduras y un sonido que escala con su intensidad. La luz refractada dibuja ondulaciones en las zonas claras del lecho.
+- Cada gota simulada que alcanza un sólido deja una marca o agranda una cercana. En el agua aporta tinte según su tamaño y sigue dispersándose con la corriente.
+
 ## Visibilidad bajo el agua y zancada con A y D
 
 - La sangre en suspensión conserva el mismo color base desde las dos caras del agua. El rojo se atenúa según la distancia a la nube y la niebla detrás de ella deja de aclararla. Las corrientes desplazan las zonas de ondulación fina.

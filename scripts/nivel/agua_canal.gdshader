@@ -73,18 +73,22 @@ void fragment() {
 	for (int i = 0; i < rastros_activos; i++) {
 		vec4 evento = rastros[i];
 		float edad = reloj - evento.z;
-		if (edad > 0.0 && edad < 2.0 && evento.w > 0.0) {
+		if (edad > 0.0 && edad < 2.0 && evento.w != 0.0) {
 			vec2 delta = p - evento.xy + vec2(-0.024, 0.34) * edad * 0.35;
 			float radio2 = dot(delta, delta);
-			float limite_rastro = edad * 2.8 + 1.75;
+			bool impacto = evento.w < 0.0;
+			float velocidad = impacto ? 4.1 : 2.8;
+			float limite_rastro = edad * velocidad + 1.75;
 			if (radio2 > limite_rastro * limite_rastro) {
 				continue;
 			}
 			float radio = sqrt(radio2);
-			float distancia = radio - edad * 2.8;
-			float frente = exp(-distancia * distancia * 1.8) * (1.0 - edad * 0.5) * evento.w;
+			float distancia = radio - edad * velocidad;
+			float ancho = impacto ? 6.5 : 1.8;
+			float frente = exp(-distancia * distancia * ancho) * (1.0 - edad * 0.5) * abs(evento.w);
+			frente *= impacto ? inversesqrt(1.0 + radio) : 1.0;
 			inclinacion += delta / max(radio, 0.08) * frente * sin(distancia * 8.0) * 0.18;
-			espuma_rastro += pow(frente, 2.5) * 0.46;
+			espuma_rastro += pow(frente, 2.5) * (impacto ? 0.60 : 0.46);
 		}
 	}
 
@@ -121,9 +125,19 @@ void fragment() {
 	ivec2 tam = textureSize(escena, 0);
 	ivec2 pixel = clamp(ivec2(refractada * vec2(tam)), ivec2(0), tam - 1);
 	vec3 color_fondo = texelFetch(escena, pixel, 0).rgb;
+	// La luz enfocada por la superficie alcanza sobre todo las zonas claras del lecho.
+	vec3 fondo_mundo = (INV_VIEW_MATRIX * vec4(fondo, 1.0)).xyz;
+	vec2 suelo = fondo_mundo.xz + inclinacion * absorcion * 6.0;
+	vec2 fase_luz = vec2(dot(suelo, vec2(3.4, 2.7)), dot(suelo, vec2(-2.8, 3.9)));
+	fase_luz += vec2(-1.5, 1.1) * reloj + remolino * 6.0;
+	float concentracion = pow(0.5 + 0.5 * cos(sin(fase_luz.x) * 2.4 + fase_luz.y), 6.0);
+	float detalle_luz = 1.0 - smoothstep(0.85, 3.0, length(fwidth(fase_luz)));
+	float luz_fondo = smoothstep(0.09, 0.58, max(max(color_fondo.r, color_fondo.g), color_fondo.b));
+	color_fondo *= 1.0 + concentracion * detalle_luz * luz_fondo * continuidad *
+		smoothstep(0.15, 0.55, bajo_superficie) * exp(-absorcion * 0.24) * 0.27;
 	vec3 refraccion = color_fondo * transmision + color_canal(vec3(0.012, 0.038, 0.031)) * (1.0 - transmision);
 	if (tintes_activos > 0 && vista_sumergida < 0.98) {
-		vec3 fin = (INV_VIEW_MATRIX * vec4(fondo, 1.0)).xyz;
+		vec3 fin = fondo_mundo;
 		fin = mundo + normalize(fin - mundo + vec3(0.0, -0.0001, 0.0)) * absorcion;
 		vec2 tinta = densidad_tinte(mundo, fin);
 		refraccion = mix(refraccion, sangre_en_suspension(tinta), tinta.x * 0.92 * (1.0 - vista_sumergida));

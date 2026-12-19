@@ -1028,6 +1028,7 @@ func shoot() -> void:
 	var acerto := false
 	var impacto_superficie := Vector3.INF
 	var impactos_audibles := 0
+	var agua := J.get_tree().get_first_node_in_group("volumen_agua")
 	var r0 := deg_to_rad(spread) * sqrt(randf())
 	var a0 := randf() * TAU
 	var eje0 := Rbx.look(Rbx.look_at(Vector3.ZERO, eje) * Rbx.ang(cos(a0) * r0, sin(a0) * r0, 0))
@@ -1037,8 +1038,21 @@ func shoot() -> void:
 			var rp := deg_to_rad(pell) * sqrt(randf())
 			var ap := randf() * TAU
 			dir = Rbx.look(Rbx.look_at(Vector3.ZERO, eje0) * Rbx.ang(cos(ap) * rp, sin(ap) * rp, 0))
-		var res := forzado if not forzado.is_empty() else _rayo_bala(desde, dir, float(w.Range) + desde.distance_to(origin))
-		var punto_bala := origin + dir * float(w.Range)
+		var rango := float(w.Range) + desde.distance_to(origin)
+		var fin_aire := desde + dir * rango
+		var entrada := float(agua.entrada_gota(desde, fin_aire)) if agua != null and forzado.is_empty() else -1.0
+		var cruce := desde.lerp(fin_aire, entrada) if entrada >= 0.0 else fin_aire
+		var alcance_agua := float(agua.alcance_sumergido(n_balas > 1)) if entrada >= 0.0 else 0.0
+		var recorrido := minf(rango, desde.distance_to(cruce) + alcance_agua)
+		var res := forzado if not forzado.is_empty() else _rayo_bala(desde, dir, recorrido)
+		var punto_bala := desde + dir * recorrido if res.is_empty() else Vector3(res.position)
+		var incide_agua := entrada >= 0.0 and (punto_bala - cruce).dot(dir) >= -0.001
+		var energia := 1.0
+		if incide_agua:
+			var distancia := maxf(0.0, (punto_bala - cruce).dot(dir))
+			energia = 0.38 * exp(-3.1 * distancia / alcance_agua)
+			if entrada > 0.0:
+				agua.impacto_agua(cruce, dir, 0.26 if n_balas > 1 else 0.37)
 		var tipo_superficie := "none"
 		var intensidad := clampf(sqrt(float(w.Damage) / 28.0) * (0.67 if n_balas > 1 else 1.0), 0.35, 1.55)
 		var normal := Vector3.UP
@@ -1055,7 +1069,7 @@ func shoot() -> void:
 				tipo_superficie = "flesh"
 				var obj = col.get_meta("objetivo")
 				var pieza: String = res.pieza if res.has("pieza") else col.get_meta("pieza")
-				var dmg: float = w.Damage * Maniqui.mult_pieza(pieza, w)
+				var dmg: float = w.Damage * Maniqui.mult_pieza(pieza, w) * energia
 				# caída de daño con la distancia
 				if punto_bala.distance_to(origin) > float(w.Range) * 0.5:
 					dmg *= 0.75
@@ -1066,21 +1080,22 @@ func shoot() -> void:
 				var killed := false
 				if obj.has_method("recibir_disparo"):
 					var factor := 0.75 if punto_bala.distance_to(origin) > float(w.Range) * 0.5 else 1.0
-					killed = obj.recibir_disparo(dmg, pieza, dir * ImpactoBalistico.impulso(equipado) * factor, punto_bala)
+					killed = obj.recibir_disparo(dmg, pieza, dir * ImpactoBalistico.impulso(equipado) * factor * energia, punto_bala)
 				elif estaba_vivo:
-					killed = obj.recibir_danio(dmg, pieza, dir * (45.0 if n_balas == 1 else 12.0))
-				if obj is Zombi and equipado == "Francotirador":
+					killed = obj.recibir_danio(dmg, pieza, dir * (45.0 if n_balas == 1 else 12.0) * energia)
+				if obj is Zombi and equipado == "Francotirador" and not incide_agua:
 					obj.trauma_cortante(pieza, dmg, dir)
 				if estaba_vivo:
 					acerto = true
 					mato = mato or killed
 					cabeza = cabeza or pieza == "Head"
-			elif impacto_superficie == Vector3.INF:
+			elif impacto_superficie == Vector3.INF and not incide_agua:
 				impacto_superficie = punto_bala
 		# trazadoras: todas las balas; de los perdigones, solo algunas
-		if (n_balas == 1 or nb % 3 == 0) and (punto_bala - origin).dot(dir) > 0.0:
-			Efectos.tracer(J, origin, punto_bala)
-		if tipo_superficie != "none":
+		var fin_trazadora := cruce if incide_agua else punto_bala
+		if (n_balas == 1 or nb % 3 == 0) and (fin_trazadora - origin).dot(dir) > 0.0:
+			Efectos.tracer(J, origin, fin_trazadora)
+		if tipo_superficie == "flesh" or (tipo_superficie == "surface" and not incide_agua):
 			var audible := impactos_audibles < 3
 			Efectos.impacto(J, punto_bala, normal, tipo_superficie, intensidad, res.get("collider"),
 				dir, int(res.get("shape", -1)), audible)
@@ -1130,7 +1145,7 @@ func _rayo_bala(origin: Vector3, dir: Vector3, rango: float) -> Dictionary:
 		if res.is_empty() or c == null or not c.has_meta("objetivo") or c.has_meta("pieza"):
 			break
 		var imp: Dictionary = c.get_meta("objetivo").impacto_bala(origin, dir)
-		if not imp.is_empty():
+		if not imp.is_empty() and (Vector3(imp.punto) - origin).dot(dir) <= rango:
 			res.position = imp.punto
 			res.pieza = imp.pieza
 			break

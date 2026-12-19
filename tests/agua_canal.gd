@@ -10,7 +10,44 @@ func _esperar(cuadros: int) -> void:
 		await physics_frame
 
 
+func _probar_disparo() -> bool:
+	var j := preload("res://escenas/jugador.tscn").instantiate() as Jugador
+	j.position = Vector3(6, 40, 75)
+	current_scene.add_child(j)
+	j.set_process(false)
+	j.set_physics_process(false)
+	j.get_node("Animador").set_process(false)
+	j.arsenal.set_process(false)
+	j.arsenal._equipar("Pistola")
+	j.arsenal.switching = null
+	j.arsenal.modelo_mano.visible = true
+	j.arsenal.draw_until = -100.0
+	j.aiming = true
+	j.en_suelo = true
+	var blanco := Maniqui.new()
+	current_scene.add_child(blanco)
+	blanco.set_process(false)
+	var objetivo := Vector3(114.0, -3.82, 100.0)
+	blanco.global_position += objetivo - blanco.centro()
+	var modelo := j.arsenal.modelo_mano as Node3D
+	var boca := modelo.get_node("Muzzle") as Node3D
+	var vida := blanco.health
+	for distancia in [5.0, 0.45]:
+		j.camara.global_position = objetivo + Vector3.BACK * distancia
+		j.camara.look_at(objetivo)
+		modelo.global_transform = j.camara.global_transform
+		boca.global_transform = j.camara.global_transform
+		j.arsenal.last_shot = -100.0
+		await _esperar(2)
+		j.arsenal.shoot()
+		print("DISPARO_AGUA distancia=", distancia, " disparo=", j.arsenal.last_shot > -100.0, " vida=", blanco.health)
+		if j.arsenal.last_shot == -100.0 or (distancia > 1.0 and blanco.health != vida):
+			return false
+	return blanco.health < vida and blanco.vivo()
+
+
 func probar() -> void:
+	seed(33)
 	change_scene_to_file("res://escenas/barrio_canal.tscn")
 	await scene_changed
 	var agua := current_scene.get_node("Canal/Agua")
@@ -60,6 +97,21 @@ func probar() -> void:
 	moto.paso(1.0 / 60.0, {})
 	var v_seca := absf(moto.velocidad())
 
+	# Un casquillo se expulsa por la ruta real. Debe frenarse aun cuando su capa
+	# no se use para las colisiones del jugador.
+	Efectos.casquillo(j, Vector3(115, -2.75, 67), Vector3.RIGHT)
+	var casquillo: RigidBody3D = Efectos._casquillos.back()
+	var inicial := casquillo.linear_velocity.x
+	await _esperar(33)
+	var casquillo_ok := absf(casquillo.linear_velocity.x) < inicial * 0.46 and casquillo.global_position.y < -3.22
+	var a := Vector3(115, 5, 74)
+	var b := Vector3(115, -80, 74)
+	var cruce: float = agua.entrada_gota(a, b)
+	var punto := a.lerp(b, cruce)
+	var cruce_ok: bool = cruce > 0.0 and absf(punto.y - agua.altura_en(punto)) < 0.02
+	cruce_ok = cruce_ok and agua.entrada_gota(Vector3(110, -3.5, 0), Vector3(115, -3.5, 0)) == 0.0 \
+		and agua.entrada_gota(Vector3(95, -3.5, 0), Vector3(139, -3.5, 0)) > 0.0
+
 	var objeto := RigidBody3D.new()
 	var forma := CollisionShape3D.new()
 	var esfera := SphereShape3D.new()
@@ -83,9 +135,31 @@ func probar() -> void:
 	var sin_manchas_en_fondo: bool = Efectos._decals == manchas_antes and agua._tintes.size() > 1
 	await _esperar(840)
 	var se_diluye: bool = agua._tintes.is_empty()
-	var sangre_ok := disuelta and sin_manchas_en_fondo and se_diluye
+	# Dos gotas caen juntas. La segunda debe aumentar el área de la primera.
+	var soporte := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var caja := BoxShape3D.new()
+	caja.size = Vector3(3.0, 0.3, 3.0)
+	col.shape = caja
+	soporte.add_child(col)
+	current_scene.add_child(soporte)
+	soporte.global_position = Vector3(12, 30, 74)
+	var cantidades: Array[float] = []
+	for i in 2:
+		var gota := Efectos.GotaSangre.new()
+		gota.diametro = 0.13
+		current_scene.add_child(gota)
+		gota.global_position = soporte.global_position + Vector3.UP
+		await _esperar(34)
+		var marca := soporte.get_child(1) if soporte.get_child_count() > 1 else null
+		cantidades.append(float(marca.get_meta("tamano")) if marca != null else 0.0)
+	var manchas_ok := cantidades[0] > 0.0 and cantidades[1] > cantidades[0] and soporte.get_child_count() == 2
+	var sangre_ok := disuelta and sin_manchas_en_fondo and se_diluye and manchas_ok
+	print("CONTACTO_AGUA casquillo=", casquillo_ok, " cruce=", cruce_ok, " manchas=", cantidades)
 	print("SANGRE_AGUA disuelta=", disuelta, " sin_manchas=", sin_manchas_en_fondo, " se_diluye=", se_diluye)
-	var ok := cambian_olas and andar_ok and moto_ok and flota and sangre_ok
+	var disparo_ok := await _probar_disparo()
+	print("ALCANCE_SUMERGIDO ok=", disparo_ok)
+	var ok := disparo_ok and cambian_olas and andar_ok and moto_ok and flota and sangre_ok and casquillo_ok and cruce_ok
 	print("AGUA_CANAL jugador=", velocidad_mojado, "/", velocidad_seco, " profundidad=", profundidad,
 		" moto=", v_mojada, "/", v_seca, " profundidad moto=", moto_mojada,
 		" sale=", salio, " flota=", flota, " olas=", cambian_olas, " fallos=", int(not ok))

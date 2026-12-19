@@ -24,7 +24,7 @@ Para regenerar el GLB desde la raíz del repo, ejecutar `blender -b -t 2 --pytho
 
 Izquierda, shader anterior. Derecha, refracción limitada a muestras bajo el agua. La espuma del cauce y las estelas se calculan por separado del contorno de los personajes.
 
-El Canal tiene una zona de vadeo poco profunda. El shader y el volumen de agua usan las mismas ondas y la misma corriente. La profundidad regula la resistencia para el jugador, los zombis y la moto. Los cuerpos rígidos reciben empuje y arrastre. El shader lee el color y la profundidad de la escena, refracta el fondo y dibuja reflejos, espuma y estelas. Las pruebas se ejecutan con `godot --headless --fixed-fps 60 -s tests/agua_canal.gd`.
+El Canal tiene una zona de vadeo poco profunda. El shader y el volumen de agua usan las mismas ondas y la misma corriente. La profundidad regula la resistencia para el jugador, los zombis y la moto. Los cuerpos rígidos reciben empuje y arrastre según cuánto se sumergen. Al entrar, su masa y velocidad regulan el frenado y las salpicaduras. Los casquillos pierden velocidad dentro del agua y los disparos se atenúan hasta detenerse. El shader lee el color y la profundidad de la escena, refracta el fondo y dibuja reflejos, luz enfocada en el fondo, espuma y estelas. Las pruebas se ejecutan con `godot --headless --fixed-fps 60 -s tests/agua_canal.gd`.
 
 - En el juego, abre **Opciones → Calidad gráfica → Alta** para usar escala 3D del 100 %, MSAA 2×, sombras de 4096 y SSAO en los renderizadores compatibles. **Media** conserva la resolución y los reflejos del agua con un coste menor. **Baja** sustituye el reflejo de la escena por el del cielo.
 - En el editor, selecciona **Forward+** en el selector de renderizador, arriba a la derecha, si la GPU admite Vulkan o Direct3D 12. **Compatibility** permite usar el agua en equipos con OpenGL y conserva los efectos principales.
@@ -34,6 +34,6 @@ El Canal tiene una zona de vadeo poco profunda. El shader y el volumen de agua u
 
 ## Vista sumergida y dispersión
 
-La cámara bajo la superficie activa una pasada de absorción y neblina en función de la distancia visible en el agua. Por encima de ella se mantiene la refracción del fondo. Las dos vistas consultan hasta ocho nubes de tinte con las mismas posiciones y concentraciones. Las gotas interceptan primero la superficie del canal si la alcanzan antes que una pared o el lecho. El tinte se amplía, se desplaza con la corriente y se atenúa durante 13 segundos. `tests/agua_canal.gd` comprueba la entrada desde el aire, los impactos sumergidos y la desaparición del tinte.
+La cámara bajo la superficie activa una pasada de absorción y neblina en función de la distancia visible en el agua. Por encima de ella se mantiene la refracción del fondo. Las dos vistas consultan hasta ocho nubes de tinte con las mismas posiciones y concentraciones. Las gotas interceptan primero la superficie del canal si la alcanzan antes que una pared o el lecho. Si la gota llega primero a un sólido, deja una marca o se suma a la más cercana. El tinte se amplía, se desplaza con la corriente y se atenúa durante 13 segundos. `tests/agua_canal.gd` comprueba la entrada desde el aire, los impactos sumergidos y la desaparición del tinte.
 
 [Vista desde arriba y bajo la superficie](capturas/sangre-disuelta.jpg).

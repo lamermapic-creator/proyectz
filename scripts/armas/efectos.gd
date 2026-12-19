@@ -3,6 +3,8 @@ class_name Efectos
 ## humo, casquillos y sonidos: grabaciones CC0 en `res://sonidos/` (ver `sonido`) o, si falta el archivo, sintetizados.
 
 static var _decals := 0
+static var _manchas: Array[MeshInstance3D] = []
+const CAPA_CASQUILLOS := 1 << 19
 const SANGRE_HUMEDA := preload("res://scripts/armas/sangre_humeda.gdshader")
 const AudioSuperficies := preload("res://scripts/armas/audio_superficies.gd")
 static var _sonidos := {}
@@ -36,6 +38,7 @@ static func limpiar() -> void:
 	_tex_destello = null
 	_tex_humo = null
 	_casquillos.clear()
+	_manchas.clear()
 	_vigilando = false
 
 
@@ -76,7 +79,7 @@ static func _borrar_en(nodo: Node, t: float) -> void:
 
 
 ## chispas / salpicaduras: count partículas en un cono alrededor de la normal
-static func burst(ctx: Node, pos: Vector3, normal: Vector3, color: Color, count: int, speed: float, size: float, life: float, gravity: float) -> void:
+static func burst(ctx: Node, pos: Vector3, normal: Vector3, color: Color, count: int, speed: float, size: float, life: float, gravity: float, agua := false) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.emitting = false
@@ -102,7 +105,18 @@ static func burst(ctx: Node, pos: Vector3, normal: Vector3, color: Color, count:
 	q.height = size * 0.44
 	q.radial_segments = 6
 	q.rings = 3
-	q.material = _mat_unshaded(color)
+	if agua:
+		if not _mat_cache.has("gotas_agua"):
+			_vigilar()
+			var material_agua := StandardMaterial3D.new()
+			material_agua.albedo_color = Color(0.57, 0.76, 0.74, 0.58)
+			material_agua.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			material_agua.roughness = 0.14
+			_mat_cache["gotas_agua"] = material_agua
+		q.material = _mat_cache["gotas_agua"]
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		q.material = _mat_unshaded(color)
 	p.mesh = q
 	_raiz(ctx).add_child(p)
 	p.global_position = pos
@@ -111,8 +125,25 @@ static func burst(ctx: Node, pos: Vector3, normal: Vector3, color: Color, count:
 
 
 ## mancha plana sobre una superficie (agujero de bala, charco de sangre)
-static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: float, life: float, superficie: StaticBody3D = null, sangre := false) -> void:
-	if _decals >= 140:
+static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: float, life: float, superficie: Node3D = null, sangre := false) -> void:
+	var padre: Node = superficie if superficie != null else _raiz(ctx)
+	if sangre:
+		for i in range(_manchas.size() - 1, -1, -1):
+			var marca := _manchas[i]
+			if marca.get_parent() != padre or marca.global_basis.y.normalized().dot(normal) < 0.94:
+				continue
+			var tam: float = marca.get_meta("tamano")
+			var delta := pos - marca.global_position
+			if absf(delta.dot(normal)) < 0.024 and delta.length() < (tam + size) * 0.29:
+				# Sumar área a la mancha en vez de dibujar dos superficies coplanares.
+				var nuevo := sqrt(tam * tam + size * size)
+				marca.set_meta("tamano", nuevo)
+				_animar_mancha(marca, Vector3(nuevo, 1.0, nuevo * float(marca.get_meta("oval"))), life)
+				return
+		if _manchas.size() >= 112:
+			var antigua: MeshInstance3D = _manchas.pop_front()
+			antigua.queue_free()
+	elif _decals - _manchas.size() >= 44:
 		return
 	_decals += 1
 	var mi := MeshInstance3D.new()
@@ -146,26 +177,36 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 			_vigilar()
 			_mat_cache[k] = mat
 		mi.material_override = _mat_cache[k]
-	var padre: Node = superficie if superficie != null else _raiz(ctx)
 	padre.add_child(mi)
 	var n := normal.normalized()
 	var ref := Vector3.FORWARD if absf(n.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT
 	var x := ref.cross(n).normalized()
 	var z := x.cross(n).normalized()
 	var b := Basis(x, n, z).rotated(n, randf() * TAU)
-	# un poco irregular: ligeramente ovalada
+	var oval := randf_range(0.72, 1.18)
 	var ancho := size if sangre else 1.0
-	b = b * Basis.from_scale(Vector3(ancho, 1.0, ancho * randf_range(0.64, 1.18)))
-	mi.global_transform = Transform3D(b, pos + n * 0.003)
-	var tw := mi.create_tween()
-	if superficie != null:
-		var escala_final := mi.scale
-		mi.scale = escala_final * Vector3(0.3, 1.0, 0.3)
-		tw.tween_property(mi, "scale", escala_final, 0.26).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_interval(life)
-	tw.tween_property(mi, "scale", mi.scale * Vector3(0.01, 1.0, 0.01), 1.5)
-	mi.tree_exiting.connect(func(): _decals -= 1)
-	tw.tween_callback(mi.queue_free)
+	mi.global_transform = Transform3D(b * Basis.from_scale(Vector3(ancho, 1.0, ancho * oval)), pos + n * 0.009)
+	mi.tree_exiting.connect(func():
+		_decals -= 1
+		_manchas.erase(mi))
+	var final := mi.scale
+	if sangre:
+		_manchas.append(mi)
+		mi.set_meta("tamano", size)
+		mi.set_meta("oval", final.z / final.x)
+		mi.scale = final * Vector3(0.44, 1.0, 0.44)
+	_animar_mancha(mi, final, life)
+
+
+static func _animar_mancha(marca: MeshInstance3D, final: Vector3, vida: float) -> void:
+	if marca.has_meta("tween_mancha"):
+		(marca.get_meta("tween_mancha") as Tween).kill()
+	var tw := marca.create_tween()
+	marca.set_meta("tween_mancha", tw)
+	tw.tween_property(marca, "scale", final, 0.19).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_interval(vida)
+	tw.tween_property(marca, "scale", final * Vector3(0.01, 1.0, 0.01), 1.5)
+	tw.tween_callback(marca.queue_free)
 
 
 ## Marca adherida a la pieza animada. El mismo nodo acompaña al cuerpo al pasar a ragdoll.
@@ -216,7 +257,7 @@ class GotaSangre extends MeshInstance3D:
 
 	func _physics_process(dt: float) -> void:
 		tiempo += dt
-		if tiempo > 1.25:
+		if tiempo > 4.0:
 			queue_free()
 			return
 		var desde := global_position
@@ -229,23 +270,23 @@ class GotaSangre extends MeshInstance3D:
 		var agua_pos := desde.lerp(hasta, entrada) if entrada >= 0.0 else Vector3.ZERO
 		var espacio := get_world_3d().direct_space_state
 		while true:
-			var rayo := PhysicsRayQueryParameters3D.create(desde, hasta, 1, excluir)
+			var rayo := PhysicsRayQueryParameters3D.create(desde, hasta, 1 | Ragdoll.CAPA, excluir)
 			var golpe := espacio.intersect_ray(rayo)
 			var agua_primero := entrada >= 0.0 and (golpe.is_empty() or
 				desde.distance_squared_to(agua_pos) <= desde.distance_squared_to(golpe.position))
 			if agua_primero:
-				agua.call("disolver_sangre", agua_pos, clampf(pow(diametro, 3.0) * 8.0, 0.006, 0.20))
+				agua.call("disolver_sangre", agua_pos, pow(diametro, 3.0) * 13.0)
 				queue_free()
 				return
 			if golpe.is_empty():
 				global_position = hasta
 				return
-			var suelo := golpe.collider as StaticBody3D
-			if suelo != null and not suelo is AnimatableBody3D:
+			var suelo := golpe.collider as PhysicsBody3D
+			if suelo is StaticBody3D or suelo is RigidBody3D:
 				var normal: Vector3 = golpe.normal
 				var presion := maxf(0.0, -normal.dot(velocidad))
 				var expansion := clampf(1.0 + presion * 0.06, 1.0, 2.4)
-				Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), diametro * expansion, 32, suelo, true)
+				Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), maxf(0.115, diametro * expansion * 1.35), 42, suelo, true)
 				queue_free()
 				return
 			# Jugador y moto también usan la capa 1. La gota atraviesa sus cajas de juego.
@@ -285,7 +326,8 @@ static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, de
 		padre.add_child(gota)
 		GotaSangre.activas += 1
 		gota.tree_exiting.connect(func(): GotaSangre.activas -= 1)
-		gota.global_position = pos
+		gota.global_position = pos + salida * 0.025
+		gota.reset_physics_interpolation()
 
 
 ## trazadora: un trazo luminoso que viaja de la boca del cañón al impacto
@@ -467,8 +509,11 @@ const MAX_CASQUILLOS := 30
 
 static func casquillo(ctx: Node, pos: Vector3, dir: Vector3, escopeta := false, vel_base := Vector3.ZERO) -> void:
 	var b := RigidBody3D.new()
-	b.collision_layer = 0
+	b.collision_layer = CAPA_CASQUILLOS
 	b.collision_mask = 1
+	b.set_meta("radio_agua", 0.095 if escopeta else 0.058)
+	b.set_meta("flotabilidad", 0.78 if escopeta else 0.18)
+	b.set_meta("arrastre_agua", 18.0)
 	b.mass = 0.05
 	b.continuous_cd = true
 	b.contact_monitor = true
@@ -513,6 +558,10 @@ static func casquillo(ctx: Node, pos: Vector3, dir: Vector3, escopeta := false, 
 	var sonado := [false]
 	b.body_entered.connect(func(_o):
 		if not sonado[0] and is_instance_valid(b):
+			var agua := b.get_tree().get_first_node_in_group("volumen_agua")
+			if agua != null and agua.contiene(b.global_position):
+				sonado[0] = true
+				return
 			sonado[0] = true
 			sonido(b, "Shell", b.global_position, 0.5, 1.0))
 	_casquillos.append(b)
@@ -582,6 +631,7 @@ static func _generar(tipo: String) -> AudioStreamWAV:
 		"Pump": dur = 0.35
 		"Bolt": dur = 0.4
 		"Shell": dur = 0.12
+		"Splash": dur = 0.37
 	var n := int(dur * RATE)
 	var out := PackedFloat32Array()
 	out.resize(n)
@@ -618,6 +668,12 @@ static func _generar(tipo: String) -> AudioStreamWAV:
 					var tc2: float = t - c0
 					if tc2 >= 0:
 						v += (sin(TAU * 1500.0 * tc2) * 0.5 + ruido * 0.5) * exp(-tc2 * 110.0) * 0.6
+			"Splash":
+				lp += (ruido - lp) * 0.29
+				lp2 += (ruido - lp2) * 0.047
+				var ataque := 1.0 - exp(-t * 220.0)
+				var burbujas := pow(0.5 + 0.5 * sin(TAU * (25.0 * t + 32.0 * t * t)), 4.0)
+				v = ataque * (lp * exp(-35.0 * t) * 0.74 + lp2 * burbujas * exp(-10.0 * t) * 1.2)
 			"Shell":
 				v = (sin(TAU * 1100.0 * t) * 0.4 + ruido * 0.4) * exp(-t * 70.0)
 			"Empty", "Hit":
