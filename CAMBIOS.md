@@ -1,3 +1,8 @@
+## Marcha lateral armada
+
+- A y D comparten el paso lateral con el arma baja y al apuntar. La guardia conserva su velocidad y aumenta la cadencia mediante pasos de alcance parecido y vuelos más breves.
+- El pie guía abre el paso y el otro recoge el apoyo sin cruzarse. El controlador conserva el torso erguido y evita empujar la bota dos veces al resolver la posición de la pierna.
+
 ## Agua en calma y sangre disuelta
 
 - El Canal tiene ondulaciones y reflejos más suaves. La cámara sumergida muestra absorción de luz, neblina por distancia y reflexión interna en la superficie.

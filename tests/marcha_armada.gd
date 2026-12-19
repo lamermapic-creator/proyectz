@@ -19,14 +19,20 @@ func probar() -> void:
 	j.arsenal._equipar("Rifle")
 	j.arsenal.switching = null
 	var fallos := 0
+	var periodos: Array[float] = []
 	for apuntando in [false, true]:
 		j.teletransportar(Vector3(-100, 0, 100), 0.0)
-		fallos += await comprobar_marcha(j, apuntando)
+		var medida := await comprobar_marcha(j, apuntando)
+		fallos += int(not medida.ok)
+		periodos.append(medida.periodo)
+	if periodos[0] > periodos[1] * 0.94 or periodos[0] <= 0:
+		printerr("MAL la marcha con arma baja debe completar antes el ciclo")
+		fallos += 1
 	print("MARCHA_ARMADA modos=2 fallos=", fallos)
 	quit(fallos)
 
 
-func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
+func comprobar_marcha(j: Jugador, apuntando: bool) -> Dictionary:
 	var a := j.arsenal.anim
 	var dt := maxf(0.001, j.get_process_delta_time())
 	for i in roundi(65.0 / 60.0 / dt):
@@ -43,13 +49,15 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 	var clips_vistos := {}
 	var flexion_minima := INF
 	var cruces := 0
-	var distancia_en_cruce := INF
 	var giro_torso := 0.0
 	var inclinacion_torso := 0.0
 	var salto_del_pie := 0.0
 	var pies_previos := {}
 	var apoyos_previos := {}
 	var arrastre := 0.0
+	var suma_periodos := 0.0
+	var cuadros_estables := 0
+	var velocidad_esperada := 2.45 if apuntando else 3.10
 	for codigo in [KEY_A, KEY_D, KEY_A, KEY_D]:
 		tecla(codigo, true)
 		for i in roundi(68.0 / 60.0 / dt):
@@ -72,7 +80,11 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 				apoyos_previos[nombre] = dibujado if apoyado else null
 				pies_previos[nombre] = pos
 			if a.lat_k > 0.65:
-				velocidad = maxf(velocidad, j.vel_real.length())
+				var velocidad_actual := j.vel_real.length()
+				velocidad = maxf(velocidad, velocidad_actual)
+				if a.lat_k > 0.89 and velocidad_actual > velocidad_esperada - 0.06:
+					suma_periodos += a.ritmo_periodo
+					cuadros_estables += 1
 				var pecho: Node3D = j.rig.P.UpperTorso
 				var frente := Rbx.flat(-pecho.global_basis.z).normalized()
 				giro_torso = maxf(giro_torso, rad_to_deg(frente.angle_to(-j.global_basis.z)))
@@ -91,18 +103,19 @@ func comprobar_marcha(j: Jugador, apuntando: bool) -> int:
 				var separacion := (der - izq).dot(j.global_basis.x)
 				if separacion < -0.025:
 					cruces += 1
-					distancia_en_cruce = minf(distancia_en_cruce, absf((der - izq).dot(j.global_basis.z)))
 				margen = minf(margen, separacion)
 				amplitud = maxf(amplitud, separacion)
 				altura = maxf(altura, absf(der.y - izq.y))
 		tecla(codigo, false)
-	var velocidad_esperada := 2.45 if apuntando else 3.10
-	print("APOYO apuntando=", apuntando, " arrastre acumulado=", arrastre)
-	print("MARCHA_AD apuntando=", apuntando, " velocidad=", velocidad, " ancho=", amplitud, " sin apoyo=", sin_apoyo, " clips=", clips_vistos.size(), " flexión mínima=", flexion_minima, " cruces=", cruces, " separación delante=", distancia_en_cruce)
+	var periodo := suma_periodos / maxi(cuadros_estables, 1)
+	print("APOYO apuntando=", apuntando, " arrastre acumulado=", arrastre, " periodo=", periodo)
+	print("MARCHA_AD apuntando=", apuntando, " velocidad=", velocidad, " separación mínima=", margen, " ancho=", amplitud, " sin apoyo=", sin_apoyo, " clips=", clips_vistos.size(), " flexión mínima=", flexion_minima, " cruces=", cruces)
 	print("Descenso de pelvis ", caida)
 	print("MARCHA_TORSO apuntando=", apuntando, " giro=", giro_torso, " inclinación=", inclinacion_torso, " distancia máxima por cuadro=", salto_del_pie)
-	var paso_correcto := margen > 0.32 if apuntando else cruces > 0 and margen > -0.24 and distancia_en_cruce > 0.68
+	var paso_correcto := margen > 0.30 and cruces == 0
 	var estable := caida < 0.22 and maximo_lateral > 0.9 and paso_correcto and amplitud < 1.9 and altura < 0.55 and sin_apoyo == 0 and clips_vistos.size() == 2 and flexion_minima > 15.0
 	var torso_erguido := giro_torso < 7.0 and inclinacion_torso < 5.0
 	var planta_estable := arrastre < (5.2 if apuntando else 4.2)
-	return 0 if estable and planta_estable and torso_erguido and salto_del_pie < minf(0.42, 0.09 + 10.0 * dt) and absf(velocidad - velocidad_esperada) < 0.05 else 1
+	var fluido := salto_del_pie < minf(0.42, 0.09 + 10.0 * dt)
+	var ritmo_ok := cuadros_estables > 0 and absf(velocidad - velocidad_esperada) < 0.05
+	return {"ok": estable and planta_estable and torso_erguido and fluido and ritmo_ok, "periodo": periodo}

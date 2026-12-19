@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Marcha lateral armada. A y D comparten las curvas de pie guía y recogida. La velocidad real controla su cadencia. La prueba `tests/marcha_armada.gd` mide el apoyo, la continuidad al invertir y la duración del ciclo en ambos modos a 30, 60 y 120 FPS.
+
 - La sangre que entra en el agua se convierte en tinte antes de tocar el fondo. El shader compartido usa el mismo conjunto de nubes desde ambas caras del agua. Mantener los límites de densidad y vida, la comprobación de profundidad y la prueba `tests/agua_canal.gd`.
 
 - Agua del Canal. Conservar la prueba de profundidad al refractar. El color refractado se lee sin mipmaps y la espuma no se deriva del borde de cualquier objeto. Mantener el límite de estelas activas y verificar que el freno de mano no deja marcas sumergidas en `tests/agua_canal.gd`.
