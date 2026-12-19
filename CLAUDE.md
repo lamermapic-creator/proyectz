@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Heridas de zombis. Las perforaciones consultan las mallas del GLB y se conservan en las piezas durante la caída. Los cortes sueltan una sola unión y conservan las demás. Ver `tests/heridas_zombi.gd`. Los fragmentos se regeneran con `animaciones/blender/gore/fragmentos.py`.
+
 - Impactos en el Canal. Los casquillos usan una capa que detecta el agua. El disparo y las gotas comparten la detección del primer cruce. Mantener las pruebas de alcance sumergido, frenado y acumulación de manchas en `tests/agua_canal.gd`.
 
 - Marcha lateral armada. A y D comparten las curvas de pie guía y recogida. La velocidad real controla su cadencia. La prueba `tests/marcha_armada.gd` mide el apoyo, la continuidad al invertir y la duración del ciclo y la distancia entre huellas sucesivas del mismo pie en ambos modos a 30, 60 y 120 FPS.

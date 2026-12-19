@@ -1,3 +1,9 @@
+## Perforaciones y desmembramiento de zombis
+
+- Los impactos dejan perforaciones irregulares sobre la ropa y la piel. La cabeza, el torso y las extremidades expulsan sangre con distinto caudal y duración.
+- Las gotas salen en chorros breves, se estiran con la velocidad y se acumulan sobre el suelo. Las que alcanzan el agua alimentan el tinte del canal.
+- El trauma acumulado puede separar diferentes ramas del ragdoll. Las articulaciones internas siguen funcionando y ambos extremos muestran tejido expuesto. Los fragmentos angulares generados en Blender caen y chocan con el escenario.
+
 ## Impactos en el Canal y manchas acumuladas
 
 - Los cuerpos rígidos desplazan agua al entrar. El empuje y el frenado dependen de cuánto se sumergen. Los casquillos pierden velocidad, y los disparos tienen un recorrido corto y menor daño bajo el agua.

@@ -6,6 +6,8 @@ static var _decals := 0
 static var _manchas: Array[MeshInstance3D] = []
 const CAPA_CASQUILLOS := 1 << 19
 const SANGRE_HUMEDA := preload("res://scripts/armas/sangre_humeda.gdshader")
+const PERFORACION := preload("res://scripts/armas/perforacion.gdshader")
+const FRAGMENTOS := preload("res://modelos/efectos/fragmentos.glb")
 const AudioSuperficies := preload("res://scripts/armas/audio_superficies.gd")
 static var _sonidos := {}
 static var _mat_cache := {}
@@ -209,17 +211,169 @@ static func _animar_mancha(marca: MeshInstance3D, final: Vector3, vida: float) -
 	tw.tween_callback(marca.queue_free)
 
 
-## Marca adherida a la pieza animada. El mismo nodo acompaña al cuerpo al pasar a ragdoll.
-static func herida(parte: Node3D, punto: Vector3, normal: Vector3, tamano: float, corte: bool, seccion := false) -> void:
-	var marcas := parte.get_node_or_null("Heridas") as Node3D
+## La cara sale del volumen de la pieza, no de la caja general del zombi.
+static func perforar(parte: Node3D, punto: Vector3, direccion: Vector3, fuerza: float, zona: String) -> void:
+	var mitad: Vector3 = parte.get_meta("size") * 0.5
+	var local := parte.to_local(punto).clamp(-mitad, mitad)
+	var distancias := mitad - local.abs()
+	var eje := distancias.min_axis_index()
+	var normal := Vector3.ZERO
+	normal[eje] = -1.0 if local[eje] < 0.0 else 1.0
+	local[eje] = normal[eje] * mitad[eje]
+	local = _superficie_visible(parte, local, normal) + normal * 0.012
+	var marca := MeshInstance3D.new()
+	marca.name = "Perforacion"
+	marca.transform = Transform3D(Basis.looking_at(-normal,
+		Vector3.RIGHT if absf(normal.y) > 0.9 else Vector3.UP), local)
+	marca.rotate_object_local(Vector3.FORWARD, randf_range(-0.55, 0.55))
+	var ancho := lerpf(0.22, 0.44, clampf(fuerza / 1.7, 0.0, 1.0))
+	marca.scale = Vector3(ancho, ancho * randf_range(0.81, 1.19), 1.0)
+	marca.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_vigilar()
+	if not _mat_cache.has("perforacion"):
+		var malla := QuadMesh.new()
+		malla.size = Vector2.ONE
+		var mat := ShaderMaterial.new()
+		mat.shader = PERFORACION
+		malla.material = mat
+		_mat_cache["perforacion"] = malla
+	marca.mesh = _mat_cache["perforacion"]
+	_agregar_herida(parte, marca)
+	marca.set_instance_shader_parameter("semilla", randf() * TAU)
+	var afuera := (parte.global_basis * normal).normalized()
+	var salida := (afuera - direccion * 0.18).normalized()
+	var perfil := Vector3(0.90, 0.39, 0.10)
+	if zona == "Head":
+		perfil = Vector3(1.12, 0.26, 0.065)
+	elif "Torso" in zona:
+		perfil = Vector3(0.95, 0.62, 0.13)
+	elif "Hand" in zona or "Foot" in zona:
+		perfil = Vector3(0.63, 0.24, 0.11)
+	blood_at(parte, marca.global_position, salida, fuerza * perfil.x, 0.89)
+	chorro(parte, local, normal, fuerza * perfil.x, perfil.y, perfil.z)
+
+
+## Ajustar el impacto a la ropa del GLB, que sobresale de la caja de combate.
+static func _superficie_visible(parte: Node3D, punto: Vector3, normal: Vector3) -> Vector3:
+	var mejor := -INF
+	var contacto := punto
+	var inicio := punto + normal * 0.28
+	var fin := punto - normal * 0.20
+	for hijo in parte.get_children():
+		var visual := hijo as MeshInstance3D
+		if visual == null or visual.mesh == null or not visual.visible:
+			continue
+		var inversa := visual.transform.affine_inverse()
+		var a := inversa * inicio
+		var b := inversa * fin
+		if visual.mesh.get_aabb().intersects_segment(a, b) == null:
+			continue
+		if not visual.mesh.has_meta("caras_impacto"):
+			visual.mesh.set_meta("caras_impacto", visual.mesh.get_faces())
+		var caras: PackedVector3Array = visual.mesh.get_meta("caras_impacto")
+		for i in range(0, caras.size(), 3):
+			var hit = Geometry3D.segment_intersects_triangle(a, b, caras[i], caras[i + 1], caras[i + 2])
+			if hit == null:
+				continue
+			var muestra: Vector3 = visual.transform * hit
+			var profundidad := normal.dot(muestra - punto)
+			if profundidad > mejor:
+				mejor = profundidad
+				contacto = muestra
+	return contacto
+
+
+static func _agregar_herida(parte: Node3D, marca: Node3D) -> void:
+	var marcas := parte.get_node_or_null("Heridas")
 	if marcas == null:
 		marcas = Node3D.new()
 		marcas.name = "Heridas"
 		parte.add_child(marcas)
-	if marcas.get_child_count() >= 4:
-		var antigua := marcas.get_child(0)
-		marcas.remove_child(antigua)
-		antigua.queue_free()
+	if marcas.get_child_count() >= 5:
+		for antigua in marcas.get_children():
+			if antigua.has_meta("seccion_abierta"):
+				continue
+			marcas.remove_child(antigua)
+			antigua.queue_free()
+			break
+	marcas.add_child(marca, true)
+
+
+class ChorroSangre extends Node3D:
+	var direccion := Vector3.UP
+	var fuerza := 1.0
+	var vida := 0.5
+	var intervalo := 0.1
+	var siguiente := 0.025
+
+	func _physics_process(dt: float) -> void:
+		vida -= dt
+		siguiente -= dt
+		if vida <= 0.0:
+			queue_free()
+		elif siguiente <= 0.0:
+			siguiente += intervalo
+			var salida := (global_basis * direccion + Vector3.DOWN * (0.3 - vida * 0.22)).normalized()
+			Efectos.blood_at(self, global_position + salida * 0.075, salida,
+				fuerza * lerpf(0.58, 1.0, clampf(vida * 1.8, 0.0, 1.0)), 0.48, 0.14)
+
+
+## Un emisor por pieza sigue la pose del modelo y del ragdoll.
+static func chorro(parte: Node3D, punto: Vector3, normal: Vector3, fuerza: float, vida: float, intervalo: float) -> void:
+	var nodo := parte.get_node_or_null("ChorroSangre") as ChorroSangre
+	if nodo == null:
+		nodo = ChorroSangre.new()
+		nodo.name = "ChorroSangre"
+		parte.add_child(nodo)
+	nodo.position = punto
+	nodo.direccion = normal
+	nodo.fuerza = fuerza
+	nodo.vida = vida
+	nodo.intervalo = intervalo
+
+
+static func fragmentar(ctx: Node3D, punto: Vector3, direccion: Vector3, ancho: float) -> void:
+	var arbol := ctx.get_tree()
+	var padre: Node = arbol.current_scene if arbol.current_scene != null else ctx
+	if not _mat_cache.has("fragmentos"):
+		_vigilar()
+		var fuente := FRAGMENTOS.instantiate()
+		var mallas: Array[Mesh] = []
+		for nodo in fuente.find_children("*", "MeshInstance3D", true, false):
+			mallas.append(nodo.mesh)
+		fuente.free()
+		_mat_cache["fragmentos"] = mallas
+	var mallas: Array = _mat_cache["fragmentos"]
+	if mallas.is_empty():
+		return
+	var activos := arbol.get_node_count_in_group("fragmentos_gore")
+	for i in mini(4, 42 - activos):
+		var pieza := RigidBody3D.new()
+		pieza.add_to_group("fragmentos_gore")
+		pieza.collision_layer = 0
+		pieza.collision_mask = 1
+		pieza.continuous_cd = true
+		pieza.mass = 0.06
+		var tam := clampf(ancho * randf_range(0.19, 0.42), 0.09, 0.42)
+		var visual := MeshInstance3D.new()
+		visual.mesh = mallas.pick_random()
+		visual.scale = Vector3.ONE * tam
+		pieza.add_child(visual)
+		var col := CollisionShape3D.new()
+		var caja := BoxShape3D.new()
+		caja.size = Vector3.ONE * tam * 0.83
+		col.shape = caja
+		pieza.add_child(col)
+		padre.add_child(pieza)
+		pieza.global_position = punto + direccion * randf_range(0.08, 0.19)
+		pieza.linear_velocity = direccion * randf_range(2.2, 5.2) + Vector3(randf_range(-2, 2), randf_range(1, 4), randf_range(-2, 2))
+		pieza.angular_velocity = Vector3(randf(), randf(), randf()) * 11.0
+		pieza.reset_physics_interpolation()
+		_borrar_en(pieza, 9.0)
+
+
+## Marca adherida a la pieza animada. El mismo nodo acompaña al cuerpo al pasar a ragdoll.
+static func herida(parte: Node3D, punto: Vector3, normal: Vector3, tamano: float, corte: bool, seccion := false) -> void:
 	var mitad: Vector3 = parte.get_meta("size", Vector3.ONE) * 0.5
 	var local := parte.to_local(punto)
 	var n := (parte.global_basis.inverse() * normal).normalized()
@@ -229,21 +383,31 @@ static func herida(parte: Node3D, punto: Vector3, normal: Vector3, tamano: float
 	n = Vector3.ZERO
 	n[eje] = signf(local[eje])
 	var superficie := Node3D.new()
-	marcas.add_child(superficie)
+	superficie.name = "Seccion" if seccion else "Marca"
+	if seccion:
+		superficie.set_meta("seccion_abierta", true)
+	_agregar_herida(parte, superficie)
 	superficie.position = local
 	superficie.basis = Basis.looking_at(-n, Vector3.RIGHT if absf(n.y) > 0.9 else Vector3.UP)
 	if not seccion:
 		superficie.basis = superficie.basis.rotated(n, randf() * TAU)
-	for i in 3:
+	for i in (5 if seccion else 3):
 		var capa := MeshInstance3D.new()
 		var malla := BoxMesh.new()
-		var k := 1.0 - i * 0.27
+		var k := (1.0 - i * 0.24) if i < 3 else 0.20
 		malla.size = Vector3(tamano * k, tamano * k * (0.20 if corte else 0.88), 0.018 if seccion else 0.008)
 		capa.mesh = malla
 		capa.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		capa.material_override = _mat_unshaded(([Color8(107, 16, 20), Color8(64, 8, 12), Color8(178, 108, 89)] if seccion else [Color8(92, 25, 24), Color8(53, 8, 9), Color8(27, 5, 7)])[i])
+		var colores := [Color8(115, 17, 24), Color8(77, 10, 18), Color8(170, 105, 91),
+			Color8(153, 31, 35), Color8(97, 13, 21)] if seccion else [Color8(92, 25, 24), Color8(53, 8, 9), Color8(27, 5, 7)]
+		capa.material_override = _mat_unshaded(colores[i])
 		superficie.add_child(capa)
 		capa.position.z = 0.01 + i * 0.006
+		if seccion and i > 0:
+			capa.rotation.z = randf_range(-0.44, 0.44)
+			if i >= 3:
+				capa.position.x = tamano * (-0.23 if i == 3 else 0.28)
+				capa.position.y = tamano * randf_range(-0.29, 0.29)
 
 
 class GotaSangre extends MeshInstance3D:
@@ -280,20 +444,24 @@ class GotaSangre extends MeshInstance3D:
 				return
 			if golpe.is_empty():
 				global_position = hasta
+				if mesh != null and velocidad.length_squared() > 0.05:
+					var eje := velocidad.normalized()
+					var base := Basis.looking_at(eje, Vector3.RIGHT if absf(eje.y) > 0.97 else Vector3.UP)
+					global_basis = base.scaled_local(Vector3(diametro, diametro, diametro * clampf(velocidad.length() * 0.17, 1.0, 2.75)))
 				return
 			var suelo := golpe.collider as PhysicsBody3D
 			if suelo is StaticBody3D or suelo is RigidBody3D:
 				var normal: Vector3 = golpe.normal
 				var presion := maxf(0.0, -normal.dot(velocidad))
 				var expansion := clampf(1.0 + presion * 0.06, 1.0, 2.4)
-				Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), maxf(0.115, diametro * expansion * 1.35), 42, suelo, true)
+				Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), maxf(0.16, diametro * expansion * 1.9), 49, suelo, true)
 				queue_free()
 				return
 			# Jugador y moto también usan la capa 1. La gota atraviesa sus cajas de juego.
 			excluir.append(golpe.rid)
 
 
-static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, densidad := 1.0) -> void:
+static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, densidad := 1.0, apertura := 0.58) -> void:
 	var escena := ctx.get_tree().current_scene
 	var padre: Node = escena if escena != null else ctx
 	var agua := ctx.get_tree().get_first_node_in_group("volumen_agua")
@@ -309,19 +477,21 @@ static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, de
 		esfera.radial_segments = 8
 		esfera.rings = 4
 		var material := StandardMaterial3D.new()
-		material.albedo_color = Color("591017")
-		material.roughness = 0.27
+		material.albedo_color = Color("8b1827")
+		material.roughness = 0.46
+		material.metallic_specular = 0.24
 		esfera.material = material
 		_mat_cache["gota_malla"] = esfera
 	var malla: SphereMesh = _mat_cache["gota_malla"]
 	for i in mini(roundi(20 * fuerza * densidad), GotaSangre.MAXIMAS - GotaSangre.activas):
 		var gota := GotaSangre.new()
-		gota.diametro = randf_range(0.045, 0.15) * minf(fuerza, 1.85)
+		var escala := randf_range(0.055, 0.155) if i % 3 == 0 else randf_range(0.038, 0.087)
+		gota.diametro = escala * clampf(fuerza, 0.70, 1.70)
 		gota.mesh = malla
 		gota.agua = agua
 		gota.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		gota.scale = Vector3.ONE * gota.diametro
-		var dispersion := Vector3(randf_range(-0.58, 0.58), randf_range(-0.35, 0.48), randf_range(-0.58, 0.58))
+		var dispersion := Vector3(randf_range(-apertura, apertura), randf_range(-apertura, apertura), randf_range(-apertura, apertura))
 		gota.velocidad = (salida + dispersion).normalized() * randf_range(3.0, 12.0) * minf(fuerza, 2.2)
 		padre.add_child(gota)
 		GotaSangre.activas += 1
@@ -576,7 +746,6 @@ static func casquillo(ctx: Node, pos: Vector3, dir: Vector3, escopeta := false, 
 static func impacto(ctx: Node, pos: Vector3, normal: Vector3, tipo: String, fuerza := 1.0,
 		contacto: Object = null, direccion := Vector3.ZERO, forma := -1, audible := true) -> void:
 	if tipo == "flesh":
-		blood_at(ctx, pos, normal, fuerza)
 		if audible:
 			sonido(ctx, "BulletBody", pos, clampf(fuerza * 0.72, 0.32, 0.9))
 	elif tipo == "surface":

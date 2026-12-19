@@ -1075,7 +1075,9 @@ func shoot() -> void:
 					dmg *= 0.75
 				intensidad = clampf(sqrt(dmg / 30.0), 0.45, 1.65)
 				if obj is Zombi and obj.rig.P.has(pieza):
-					Efectos.herida(obj.rig.P[pieza], punto_bala, normal, 0.20 * intensidad, false)
+					Efectos.perforar(obj.rig.P[pieza], punto_bala, dir, intensidad, pieza)
+				else:
+					Efectos.blood_at(J, punto_bala, normal, intensidad)
 				var estaba_vivo: bool = obj.vivo()
 				var killed := false
 				if obj.has_method("recibir_disparo"):
@@ -1083,8 +1085,9 @@ func shoot() -> void:
 					killed = obj.recibir_disparo(dmg, pieza, dir * ImpactoBalistico.impulso(equipado) * factor * energia, punto_bala)
 				elif estaba_vivo:
 					killed = obj.recibir_danio(dmg, pieza, dir * (45.0 if n_balas == 1 else 12.0) * energia)
-				if obj is Zombi and equipado == "Francotirador" and not incide_agua:
-					obj.trauma_cortante(pieza, dmg, dir)
+				if obj is Zombi and not incide_agua:
+					var fractura := 1.0 if equipado == "Francotirador" else (0.47 if n_balas > 1 else 0.28)
+					obj.trauma_cortante(pieza, dmg * fractura, dir)
 				if estaba_vivo:
 					acerto = true
 					mato = mato or killed

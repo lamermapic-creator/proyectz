@@ -595,12 +595,17 @@ func _desprender(union: Joint3D, motor: RigPersonaje.Motor, direccion: Vector3) 
 	var punto := (parte.global_transform * motor.c1).origin
 	var hacia_base := (base.global_position - parte.global_position).normalized()
 	var tam: Vector3 = parte.get_meta("size")
-	var ancho := minf(tam.x, tam.z) * 0.85
+	var local := (parte.global_basis.inverse() * hacia_base).abs()
+	var eje := local.max_axis_index()
+	var ancho := minf(tam[(eje + 1) % 3], tam[(eje + 2) % 3]) * 0.96
 	Efectos.sonido(self, "Sever", punto, 0.88)
 	Efectos.herida(parte, punto, hacia_base, ancho, false, true)
 	Efectos.herida(base, punto, -hacia_base, ancho, false, true)
-	Efectos.blood_at(self, punto, (direccion - hacia_base + Vector3.UP * 0.5).normalized(), 2.8, 2.0)
-	Efectos.blood_at(self, punto, hacia_base, 1.65, 1.5)
+	var salida := (direccion - hacia_base + Vector3.UP * 0.5).normalized()
+	Efectos.blood_at(self, punto, salida, 1.8, 0.85)
+	Efectos.fragmentar(self, punto, salida, ancho)
+	Efectos.chorro(base, motor.c0.origin, base.global_basis.inverse() * -hacia_base, 1.42, 0.86, 0.13)
+	Efectos.chorro(parte, motor.c1.origin, parte.global_basis.inverse() * hacia_base, 0.83, 0.43, 0.15)
 	var impulso := (direccion * 2.8 - hacia_base * 1.7 + Vector3.UP * 0.65) * miembro.mass
 	# La primera fase coloca y suelta los cuerpos. Da el impulso una vez arrancada.
 	if _fase == 0:
@@ -608,13 +613,6 @@ func _desprender(union: Joint3D, motor: RigPersonaje.Motor, direccion: Vector3) 
 		await get_tree().physics_frame
 	if is_instance_valid(miembro) and not miembro.is_queued_for_deletion():
 		miembro.apply_impulse(impulso, punto - miembro.global_position)
-		for i in 3:
-			await get_tree().create_timer(0.14 + i * 0.07, false, true).timeout
-			if not is_instance_valid(parte) or not is_instance_valid(base) or _mezcla >= 0.0:
-				return
-			var salida := (base.global_position - parte.global_position).normalized()
-			Efectos.blood_at(self, (base.global_transform * motor.c0).origin, -salida, 1.15 - i * 0.25, 1.4)
-
 
 ## ---------------------------------------------------------------- simulación
 func _physics_process(dt: float) -> void:
