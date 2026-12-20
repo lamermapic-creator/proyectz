@@ -125,7 +125,10 @@ var L := {
 	"moto": null, "levanta": null,
 }
 
+const VisualHUD := preload("res://scripts/ui/hud_visual.gd")
+const EstadoHUD := preload("res://scripts/ui/hud_estado.gd")
 var _hud: Dictionary = {}
+var _medidor_ruido: MedidorRuido
 var arsenal: Arsenal
 var empuje := Vector3.ZERO
 var _notif_hasta := 0.0
@@ -170,9 +173,9 @@ func _ready() -> void:
 		trucos.name = "MenuTrucos"
 		add_child(trucos)
 	# medidor de ruido del HUD (lo que oyen los zombis)
-	var medidor := MedidorRuido.new()
-	medidor.name = "MedidorRuido"
-	add_child(medidor)
+	_medidor_ruido = MedidorRuido.new()
+	_medidor_ruido.name = "MedidorRuido"
+	add_child(_medidor_ruido)
 	Opciones.aplicar(get_tree())
 	# los sonidos se cargan ya (si no, el primer disparo/golpe daba un tirón al prepararlos)
 	Efectos.precargar()
@@ -253,132 +256,90 @@ func _excluir() -> Array:
 ## ---------------------------------------------------------------- HUD
 func _crear_hud() -> void:
 	var capa := CanvasLayer.new()
+	capa.name = "HUDJugador"
 	add_child(capa)
-	var base := Panel.new()
-	base.anchor_top = 1.0
-	base.anchor_bottom = 1.0
-	base.offset_left = 20
-	base.offset_top = -142
-	base.offset_right = 475
-	base.offset_bottom = -20
-	var estilo := StyleBoxFlat.new()
-	estilo.bg_color = Color(0.045, 0.06, 0.07, 0.9)
-	estilo.border_color = Color(0.45, 0.38, 0.30, 0.9)
-	estilo.set_border_width_all(1)
-	estilo.set_corner_radius_all(7)
-	base.add_theme_stylebox_override("panel", estilo)
-	capa.add_child(base)
-	base.visible = false
-	var mapa = preload("res://scripts/ui/hud_mapa.gd").new()
-	mapa.jugador = self
-	capa.add_child(mapa)
-	mapa.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	mapa.offset_left = 20
-	mapa.offset_right = 252
-	mapa.offset_top = -155
-	mapa.offset_bottom = -16
-	mapa.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var disco := Panel.new()
-	disco.position = Vector2(15, 13)
-	disco.size = Vector2(96, 96)
-	var aro := StyleBoxFlat.new()
-	aro.bg_color = Color(0.08, 0.10, 0.11, 0.95)
-	aro.border_color = Color8(194, 137, 95)
-	aro.set_border_width_all(2)
-	aro.set_corner_radius_all(48)
-	disco.add_theme_stylebox_override("panel", aro)
-	base.add_child(disco)
-	var flecha := Polygon2D.new()
-	flecha.polygon = PackedVector2Array([Vector2(0, -25), Vector2(14, 17), Vector2(0, 10), Vector2(-14, 17)])
-	flecha.color = Color8(222, 170, 128)
-	flecha.position = Vector2(48, 48)
-	disco.add_child(flecha)
-	_hud["flecha"] = flecha
-	var titulo := Label.new()
-	titulo.text = "ESTADO"
-	titulo.position = Vector2(126, 12)
-	titulo.add_theme_font_size_override("font_size", 15)
-	titulo.add_theme_color_override("font_color", Color8(218, 204, 188))
-	base.add_child(titulo)
-	
-	var caja := VBoxContainer.new()
-	caja.position = Vector2(126, 45)
-	base.add_child(caja)
-	caja.add_theme_constant_override("separation", 14)
-	for k in ["vida", "estamina"]:
-		var fila := HBoxContainer.new()
-		fila.add_theme_constant_override("separation", 8)
-		caja.add_child(fila)
-		var fondo := ColorRect.new()
-		fondo.custom_minimum_size = Vector2(260, 14)
-		fondo.color = Color(0, 0, 0, 0.45)
-		fila.add_child(fondo)
-		var barra := ColorRect.new()
-		barra.size = Vector2(260, 14)
-		barra.color = Color8(170, 30, 30) if k == "vida" else Color8(220, 190, 80)
-		fondo.add_child(barra)
-		_hud[k] = barra
-		# rótulo (y la vida en número)
-		var rot := Label.new()
-		rot.text = "VIDA" if k == "vida" else "ESTAMINA"
-		rot.add_theme_font_size_override("font_size", 12)
-		rot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		rot.custom_minimum_size = Vector2(0, 14)
-		_contorno(rot, 4)
-		rot.modulate = Color(1, 1, 1, 0.85)
-		fila.add_child(rot)
-		_hud[k + "_txt"] = rot
-	var aviso := Label.new()
-	aviso.add_theme_font_size_override("font_size", 22)
-	aviso.anchor_left = 0.5
-	aviso.anchor_right = 0.5
-	aviso.anchor_top = 0.63  # (2026-10-27) más arriba: no pisa la barra de armas (abajo a la derecha)
-	aviso.offset_left = -300
-	aviso.offset_right = 300
+	var estado := EstadoHUD.new()
+	estado.position = Vector2(20, 20)
+	estado.size = Vector2(214, 121)
+	capa.add_child(estado)
+	VisualHUD.compactar(estado, Vector2.ZERO)
+	_hud.estado = estado
+
+	var brujula := preload("res://scripts/ui/hud_mapa.gd").new()
+	capa.add_child(brujula)
+	brujula.anchor_top = 1.0
+	brujula.anchor_bottom = 1.0
+	brujula.offset_left = 20
+	brujula.offset_right = 82
+	brujula.offset_top = -82
+	brujula.offset_bottom = -20
+	VisualHUD.compactar(brujula, Vector2.DOWN)
+	_hud.brujula = brujula
+
+	var centro := CenterContainer.new()
+	capa.add_child(centro)
+	centro.anchor_right = 1.0
+	centro.anchor_top = 0.70
+	centro.anchor_bottom = 0.70
+	centro.offset_left = 24
+	centro.offset_right = -24
+	var aviso := VisualHUD.texto(18, VisualHUD.TINTA, true)
 	aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_contorno(aviso, 6)
-	capa.add_child(aviso)
-	_hud["aviso"] = aviso
-	var ayuda := Label.new()
-	ayuda.text = "Tab: rueda de armas · I: inventario · Clic der: apuntar (arma de fuego) / guardia (arma blanca o sin arma) · Clic izq: disparar/golpear (sin arma: puñetazos) · Clic der + Espacio: bloquear (a tiempo: parada) · Clic der + doble Espacio: empujón · G: patada (en el suelo: pisotón) · R: recargar · X: apoyar arma · F: recoger / subir a la moto · Shift: correr (tumbado: levantarse y correr) · C: agacharse · Z: cuerpo a tierra (corriendo: rápido) · Espacio: saltar/sortear · Q/E: asomarse · V: hombro · H: esta ayuda · Rueda: acercar/alejar cámara · Colgado: A/D moverse (Shift: rápido), Espacio subir, S soltarse · Esc: pausa" + (" · F1: trucos · F4: estamina infinita · F5: balas infinitas · F6: ver ruido · F7: zombis sordos · F8: zombis ciegos" if OS.is_debug_build() else "")
-	# ayuda de controles: oculta (H la muestra/oculta), en un recuadro que no se sale de la pantalla
-	ayuda.add_theme_font_size_override("font_size", 15)
-	ayuda.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	aviso.add_theme_stylebox_override("normal", VisualHUD.placa())
+	# Escalar el contenedor mantiene el centro visual estable al cambiar de mensaje.
+	VisualHUD.compactar(centro, Vector2(0.5, 0.5))
+	centro.add_child(aviso)
+	aviso.hide()
+	_hud.aviso = aviso
+
+	var ayuda := PanelContainer.new()
+	capa.add_child(ayuda)
+	ayuda.anchor_left = 0.17
+	ayuda.anchor_right = 0.83
 	ayuda.anchor_top = 1.0
 	ayuda.anchor_bottom = 1.0
-	ayuda.anchor_right = 0.62
-	ayuda.offset_top = -170
-	ayuda.offset_bottom = -24
-	ayuda.offset_left = 24
-	ayuda.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	var sb_ay := StyleBoxFlat.new()
-	sb_ay.bg_color = Color(0, 0, 0, 0.55)
-	sb_ay.set_corner_radius_all(6)
-	sb_ay.set_content_margin_all(10)
-	ayuda.add_theme_stylebox_override("normal", sb_ay)
-	ayuda.visible = false
-	capa.add_child(ayuda)
-	_hud["ayuda"] = ayuda
-	_hud["ayuda_pie"] = ayuda.text
-	# velocímetro de la moto (abajo a la izquierda; solo en la moto)
-	var velo := Label.new()
-	velo.add_theme_font_size_override("font_size", 40)
-	velo.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	velo.add_theme_constant_override("outline_size", 6)
-	velo.anchor_left = 0.0
-	velo.anchor_right = 0.0
-	velo.anchor_top = 1.0
-	velo.anchor_bottom = 1.0
-	velo.offset_left = 28
-	velo.offset_right = 290
-	velo.offset_top = -150
-	velo.offset_bottom = -44
-	velo.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	velo.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	velo.visible = false
-	capa.add_child(velo)
-	_hud["velo"] = velo
-	# daño (viñeta, de dónde te pegan) y pantalla de muerte
+	ayuda.offset_top = -249
+	ayuda.offset_bottom = -26
+	ayuda.add_theme_stylebox_override("panel", VisualHUD.placa())
+	var contenido := VBoxContainer.new()
+	contenido.add_theme_constant_override("separation", 8)
+	ayuda.add_child(contenido)
+	var titulo_ayuda := VisualHUD.texto(19, VisualHUD.OCRE, true)
+	titulo_ayuda.text = "Controles · H para cerrar"
+	contenido.add_child(titulo_ayuda)
+	var controles := VisualHUD.texto(16)
+	controles.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	contenido.add_child(controles)
+	_hud.ayuda = ayuda
+	_hud.controles = controles
+	ayuda.hide()
+
+	var panel_moto := PanelContainer.new()
+	capa.add_child(panel_moto)
+	panel_moto.anchor_top = 1.0
+	panel_moto.anchor_bottom = 1.0
+	panel_moto.offset_left = 20
+	panel_moto.offset_right = 192
+	panel_moto.offset_top = -133
+	panel_moto.offset_bottom = -20
+	VisualHUD.compactar(panel_moto, Vector2.DOWN)
+	panel_moto.add_theme_stylebox_override("panel", VisualHUD.placa())
+	var cuadro_moto := VBoxContainer.new()
+	cuadro_moto.add_theme_constant_override("separation", 1)
+	panel_moto.add_child(cuadro_moto)
+	var unidades := VisualHUD.texto(12, VisualHUD.SUAVE)
+	unidades.text = "VELOCIDAD · KM/H"
+	cuadro_moto.add_child(unidades)
+	var velocidad := VisualHUD.texto(38, VisualHUD.TINTA, true)
+	cuadro_moto.add_child(velocidad)
+	var marcha := VisualHUD.texto(13, VisualHUD.OCRE, true)
+	cuadro_moto.add_child(marcha)
+	panel_moto.hide()
+	_hud.moto = panel_moto
+	_hud.velo = velocidad
+	_hud.marcha = marcha
+
 	hud_danio = HudDanio.new()
 	add_child(hud_danio)
 	Arsenal._ignorar_raton(capa)
@@ -395,36 +356,59 @@ static func _contorno(l: Label, px := 5) -> void:
 	l.add_theme_constant_override("shadow_offset_y", 2)
 
 
+func mostrando_controles() -> bool:
+	return is_instance_valid(_hud.get("ayuda")) and _hud.ayuda.visible
+
+
 func notify(txt: String) -> void:
-	_hud["aviso"].text = txt
+	var aviso: Label = _hud.aviso
+	aviso.text = txt
+	var ancho := VisualHUD.CONDENSADA.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 30.0
+	aviso.custom_minimum_size.x = minf(maxf(142.0, ancho), clampf(get_viewport().get_visible_rect().size.x - 48.0, 80.0, 510.0))
+	aviso.modulate.a = 1.0
+	aviso.show()
 	_notif_hasta = ahora() + 2.5
 
 
 func _update_hud() -> void:
 	if _notif_inicio and reloj > 0.5:
 		_notif_inicio = false
-		notify("H: ver los controles")
-	_hud["vida"].size.x = 260.0 * clampf(health / max_health, 0, 1)
-	_hud["vida_txt"].text = "VIDA %d" % ceili(health)
+		notify("H · Ver los controles")
+	var vida := clampf(health / max_health, 0.0, 1.0)
+	var energia := clampf(stamina / C.PLAYER.StaminaMax, 0.0, 1.0)
+	if _medidor_ruido:
+		_hud.estado.actualizar(get_process_delta_time(), ceili(health), vida, energia,
+			_medidor_ruido.ruido(), _medidor_ruido.visto, exhausted, stance)
 	if hud_danio and camara.is_inside_tree():
-		hud_danio.actualizar(get_process_delta_time(), health / max_health, camara.global_rotation.y, health <= 0.0,
+		hud_danio.actualizar(get_process_delta_time(), vida, camara.global_rotation.y, health <= 0.0,
 			MUERTE_REINICIO - (reloj - _muerte_t))
-	_hud["estamina"].size.x = 260.0 * stamina / C.PLAYER.StaminaMax
-	_hud["estamina"].color = Color8(150, 90, 40) if exhausted else Color8(220, 190, 80)
-	_hud["estamina_txt"].text = "ESTAMINA %d%%" % roundi(100.0 * stamina / C.PLAYER.StaminaMax)
-	_hud["flecha"].rotation = -camara.global_rotation.y
-	if ahora() > _notif_hasta:
-		_hud["aviso"].text = ""
-	# en la moto: velocidad (km/h: 1 stud = 0.31 m), marcha y ayuda de los mandos
-	var velo: Label = _hud["velo"]
-	velo.visible = moto != null
+	if _hud.aviso.visible:
+		var restante := _notif_hasta - ahora()
+		_hud.aviso.modulate.a = clampf(restante * 3.2, 0, 1)
+		if restante <= 0.0:
+			_hud.aviso.hide()
+			_hud.aviso.text = ""
+	_hud.brujula.visible = health > 0.0 and not mostrando_controles()
+	_hud.brujula.offset_top = -183 if moto != null else -82
+	_hud.brujula.offset_bottom = -121 if moto != null else -20
+	var yaw_camara := camara.global_rotation.y
+	_hud.brujula.actualizar(yaw_camara, yaw_camara - global_rotation.y)
+	_hud.moto.visible = moto != null and not _hud.ayuda.visible
 	if moto != null:
-		var kmh := absf(moto.velocidad()) * C.STUD * 3.6
-		var m_txt := "R" if moto.velocidad() < -0.5 else str(moto.marcha)
-		velo.text = "%d km/h\n%sª%s" % [roundi(kmh), m_txt, " · luces" if moto.luces else ""]
-		_hud["ayuda"].text = "W: gas · S: freno / marcha atrás · A/D: girar · Espacio: freno de mano (derrapar) · En el aire: Shift/Ctrl inclinarse · Clic der: apuntar · Clic izq: disparar/golpear · Tab: rueda de armas de una mano · F: bajarse (en marcha, saltar) · L: luces · V: hombro · H: esta ayuda · Esc: pausa"
-	else:
-		_hud["ayuda"].text = _hud["ayuda_pie"]
+		var velocidad := moto.velocidad()
+		_hud.velo.text = "%d" % roundi(absf(velocidad) * C.STUD * 3.6)
+		_hud.marcha.text = ("REVERSA" if velocidad < -0.5 else "MARCHA %d" % moto.marcha) + ("   ·   LUCES" if moto.luces else "")
+	if _hud.ayuda.visible:
+		_hud.controles.text = ("W/S · Gas y freno/reversa       A/D · Girar       Espacio · Derrapar\n"
+			+ "F · Bajar o saltar en marcha       L · Luces       Shift/Ctrl · Inclinarse en el aire\n"
+			+ "Clic der/izq · Apuntar/atacar       Tab · Rueda       V · Hombro       Esc · Pausa") if moto != null else (
+			"WASD · Moverse       Shift · Correr       Espacio · Saltar o sortear\n"
+			+ "C · Agacharse       Z · Tumbarse       Q/E · Asomarse       V · Hombro\n"
+			+ "Clic der/izq · Apuntar o guardia / atacar       G · Patada       R · Recargar\n"
+			+ "Tab · Rueda       I · Inventario       F · Interactuar       X · Apoyar arma\n"
+			+ "Guardia + Espacio · Bloquear (doble: empujar)       Esc · Pausa\n"
+			+ "Colgado: A/D · Moverse, Espacio · Subir, S · Soltarse       Rueda del ratón · Cámara"
+			+ ("\nF1 · Trucos       F4/F5 · Estamina/balas infinitas       F6–F8 · Ruido/oído/vista" if OS.is_debug_build() else ""))
 
 
 ## ---------------------------------------------------------------- entrada

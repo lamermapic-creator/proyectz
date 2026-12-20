@@ -1,3 +1,9 @@
+## HUD de partida
+
+- La salud, la estamina, el ruido y la sospecha comparten un panel compacto. La salud deja un rastro breve al recibir daño y la sospecha solo aparece cuando un zombi está atento.
+- La ficha del arma activa muestra el cargador y la reserva en una sola línea de números. Se distingue cuándo queda poca munición, cuándo el cargador está vacío y cuándo se está recargando.
+- La brújula y el indicador de postura conservan una presentación compacta. La moto tiene un velocímetro con marcha y luces. Los avisos se mantienen compactos y el texto de recogida aparece en una línea baja junto al objeto.
+
 ## Rotura localizada de zombis por bloques
 
 - Los 15 segmentos de cada variante tienen una cuadrícula destructible horneada en Blender. Los impactos fuertes arrancan bloques de la zona golpeada, dejan cavidades con tejido expuesto y expulsan escombros físicos.

@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- HUD de partida. `hud_estado.gd` presenta salud, estamina y los datos de `MedidorRuido`. Los controles y la ficha del arma comparten la tipografía de `hud_visual.gd`. Los elementos de lectura ignoran el ratón.
+
 - Rotura de zombis. Regenerar los perfiles de bloques con `animaciones/blender/gore/bloques_zombis.py` cuando cambien los GLB. Conservar las 180 combinaciones y las pruebas de huecos, acumulación de impactos y disparo real en `tests/rotura_zombis.gd`.
 
 - Heridas de zombis. Las perforaciones consultan las mallas del GLB y se conservan en las piezas durante la caída. Los cortes sueltan una sola unión y conservan las demás. Ver `tests/heridas_zombi.gd`. Los fragmentos se regeneran con `animaciones/blender/gore/fragmentos.py`.

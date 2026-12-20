@@ -36,6 +36,7 @@ var hit_color := Color.WHITE
 var rest_motivo := ""
 var balas_infinitas := false      # F5: pruebas
 var golpes_pendientes := []     # [hora, arma]
+const PIXEL_RECOGIDA := 0.008
 var suelo := []                 # armas en el suelo: {name, mag, reserve, nodo, etiqueta}
 
 var _hud := {}
@@ -512,14 +513,17 @@ func soltar_en_suelo(datos: Dictionary, pos: Vector3, yaw: float) -> void:
 	# tumbada en el suelo
 	mdl.global_transform = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), PI / 2), pos + Vector3(0, 0.12, 0))
 	var et := Label3D.new()
-	et.text = "[F] Recoger: " + Armas.WEAPONS[datos.name].Tip
+	et.text = "F · " + Armas.WEAPONS[datos.name].Tip
 	et.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	et.font_size = 40
-	et.pixel_size = 0.008
-	et.outline_size = 8
+	et.font = VisualHUD.CONDENSADA
+	et.font_size = 24
+	et.pixel_size = PIXEL_RECOGIDA
+	et.modulate = VisualHUD.TINTA
+	et.outline_modulate = Color(0.035, 0.039, 0.039, 0.95)
+	et.outline_size = 5
 	et.visible = false
 	J.get_parent().add_child(et)
-	et.global_position = pos + Vector3(0, 1.4, 0)
+	et.global_position = pos + Vector3(0, 0.62, 0)
 	suelo.append({"name": datos.name, "mag": datos.mag, "reserve": datos.reserve, "nodo": mdl, "etiqueta": et})
 
 
@@ -1969,11 +1973,17 @@ func actualizar(dt: float) -> void:
 	# armas en el suelo: aviso al acercarse
 	var candidato := _recogible() if ir_a_recoger == null else {}
 	for s in suelo:
-		(s.etiqueta as Label3D).visible = is_same(s, candidato)
+		var etiqueta := s.etiqueta as Label3D
+		etiqueta.visible = is_same(s, candidato) and not J.mostrando_controles()
+		if etiqueta.visible:
+			# Cerca de la cámara la perspectiva ampliaría demasiado el texto.
+			var distancia := J.camara.global_position.distance_to(etiqueta.global_position)
+			etiqueta.pixel_size = PIXEL_RECOGIDA * clampf(distancia / 4.2, 0.44, 1.0)
 	_actualizar_hud()
 
 
 ## ---------------------------------------------------------------- HUD de armas
+const VisualHUD := preload("res://scripts/ui/hud_visual.gd")
 const MIRA_TELE_SHADER := """
 shader_type canvas_item;
 void fragment() {
@@ -2094,44 +2104,43 @@ func _crear_hud() -> void:
 	capa.add_child(tele)
 	capa.move_child(tele, 0)
 	_hud.tele = tele
-	# panel del arma (abajo a la derecha)
+	# Ficha ligera del arma activa, con un solo renglón para la munición.
 	var panel := VBoxContainer.new()
+	capa.add_child(panel)
 	panel.anchor_left = 1.0
 	panel.anchor_right = 1.0
 	panel.anchor_top = 1.0
 	panel.anchor_bottom = 1.0
-	panel.offset_left = -300
-	panel.offset_top = -150
-	panel.offset_right = -28
-	panel.offset_bottom = -44
+	panel.offset_left = -226
+	panel.offset_right = -20
+	panel.offset_top = -116
+	panel.offset_bottom = -20
 	panel.alignment = BoxContainer.ALIGNMENT_END
-	capa.add_child(panel)
-	var nom := Label.new()
+	panel.add_theme_constant_override("separation", 0)
+	VisualHUD.compactar(panel, Vector2.ONE)
+	var nom := VisualHUD.texto(18, VisualHUD.TINTA, true)
 	nom.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	nom.add_theme_font_size_override("font_size", 16)
-	nom.modulate = Color(1, 1, 1, 0.9)
-	Jugador._contorno(nom, 5)
+	nom.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	Jugador._contorno(nom, 4)
 	panel.add_child(nom)
 	var fila := HBoxContainer.new()
 	fila.alignment = BoxContainer.ALIGNMENT_END
+	fila.add_theme_constant_override("separation", 7)
 	panel.add_child(fila)
-	var mag := Label.new()
-	mag.add_theme_font_size_override("font_size", 40)
-	Jugador._contorno(mag, 8)
+	var mag := VisualHUD.texto(43, VisualHUD.TINTA, true)
+	Jugador._contorno(mag, 5)
 	fila.add_child(mag)
-	var res := Label.new()
-	res.add_theme_font_size_override("font_size", 22)
-	res.modulate = Color(1, 1, 1, 0.9)
-	Jugador._contorno(res, 6)
+	var res := VisualHUD.texto(24, VisualHUD.SUAVE, true)
+	res.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	Jugador._contorno(res, 5)
 	fila.add_child(res)
-	var rec := Label.new()
-	rec.text = "RECARGANDO…"
+	var rec := VisualHUD.texto(13, VisualHUD.OCRE, true)
 	rec.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	rec.add_theme_color_override("font_color", Color8(240, 200, 90))
-	Jugador._contorno(rec, 5)
+	Jugador._contorno(rec, 4)
 	panel.add_child(rec)
 	_hud.panel = panel
 	_hud.nombre = nom
+	_hud.municion = fila
 	_hud.mag = mag
 	_hud.res = res
 	_hud.rec = rec
@@ -2154,21 +2163,29 @@ func _crear_hud() -> void:
 func _actualizar_hud() -> void:
 	var w := cfg()
 	var vivo := J.health > 0
-	_hud.panel.visible = not w.is_empty()
-	_hud.rec.visible = recargando > 0.0
-	if not w.is_empty():
-		_hud.nombre.text = String(w.Tip).to_upper()
-		if w.Kind == "Gun":
-			var d := datos_equipado()
-			_hud.mag.text = str(d.mag)
-			_hud.mag.add_theme_color_override("font_color", Color8(220, 80, 60) if d.mag <= int(floor(w.Mag * 0.25)) else Color8(230, 225, 215))
-			_hud.res.text = " / ∞" if balas_infinitas else " / " + str(d.reserve)
-		else:
-			_hud.mag.text = "—"
-			_hud.res.text = ""
-			_hud.mag.add_theme_color_override("font_color", Color8(230, 225, 215))
-	# mira
 	var gun: bool = not w.is_empty() and w.Kind == "Gun"
+	var panel: VBoxContainer = _hud.panel
+	panel.visible = vivo and not w.is_empty() and not J.mostrando_controles()
+	_hud.municion.visible = gun
+	if not gun:
+		_hud.rec.hide()
+	var altura := 89 if gun else 26
+	if panel.visible and gun and (recargando > 0.0 or int(datos_equipado().mag) == 0):
+		altura += 18
+	panel.offset_top = -20 - altura
+	if panel.visible:
+		_hud.nombre.text = String(w.Tip).to_upper()
+	if panel.visible and gun:
+		var d := datos_equipado()
+		var baja: bool = d.mag <= int(floor(w.Mag * 0.25))
+		var tono := VisualHUD.ALERTA if baja else VisualHUD.TINTA
+		_hud.mag.text = "%02d" % int(d.mag)
+		if _hud.mag.get_theme_color("font_color") != tono:
+			_hud.mag.add_theme_color_override("font_color", tono)
+		_hud.res.text = "/ ∞" if balas_infinitas else "/ %d" % int(d.reserve)
+		_hud.rec.text = "RECARGANDO…" if recargando > 0.0 else ("CARGADOR VACÍO" if int(d.mag) == 0 else "")
+		_hud.rec.visible = not _hud.rec.text.is_empty()
+	# mira
 	_hud.mira.visible = vivo
 	var gap := 0.0
 	if gun:
