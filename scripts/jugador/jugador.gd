@@ -254,9 +254,57 @@ func _excluir() -> Array:
 func _crear_hud() -> void:
 	var capa := CanvasLayer.new()
 	add_child(capa)
+	var base := Panel.new()
+	base.anchor_top = 1.0
+	base.anchor_bottom = 1.0
+	base.offset_left = 20
+	base.offset_top = -142
+	base.offset_right = 475
+	base.offset_bottom = -20
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = Color(0.045, 0.06, 0.07, 0.9)
+	estilo.border_color = Color(0.45, 0.38, 0.30, 0.9)
+	estilo.set_border_width_all(1)
+	estilo.set_corner_radius_all(7)
+	base.add_theme_stylebox_override("panel", estilo)
+	capa.add_child(base)
+	base.visible = false
+	var mapa = preload("res://scripts/ui/hud_mapa.gd").new()
+	mapa.jugador = self
+	capa.add_child(mapa)
+	mapa.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	mapa.offset_left = 20
+	mapa.offset_right = 252
+	mapa.offset_top = -155
+	mapa.offset_bottom = -16
+	mapa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var disco := Panel.new()
+	disco.position = Vector2(15, 13)
+	disco.size = Vector2(96, 96)
+	var aro := StyleBoxFlat.new()
+	aro.bg_color = Color(0.08, 0.10, 0.11, 0.95)
+	aro.border_color = Color8(194, 137, 95)
+	aro.set_border_width_all(2)
+	aro.set_corner_radius_all(48)
+	disco.add_theme_stylebox_override("panel", aro)
+	base.add_child(disco)
+	var flecha := Polygon2D.new()
+	flecha.polygon = PackedVector2Array([Vector2(0, -25), Vector2(14, 17), Vector2(0, 10), Vector2(-14, 17)])
+	flecha.color = Color8(222, 170, 128)
+	flecha.position = Vector2(48, 48)
+	disco.add_child(flecha)
+	_hud["flecha"] = flecha
+	var titulo := Label.new()
+	titulo.text = "ESTADO"
+	titulo.position = Vector2(126, 12)
+	titulo.add_theme_font_size_override("font_size", 15)
+	titulo.add_theme_color_override("font_color", Color8(218, 204, 188))
+	base.add_child(titulo)
+	
 	var caja := VBoxContainer.new()
-	caja.position = Vector2(24, 24)
-	capa.add_child(caja)
+	caja.position = Vector2(126, 45)
+	base.add_child(caja)
+	caja.add_theme_constant_override("separation", 14)
 	for k in ["vida", "estamina"]:
 		var fila := HBoxContainer.new()
 		fila.add_theme_constant_override("separation", 8)
@@ -363,6 +411,8 @@ func _update_hud() -> void:
 			MUERTE_REINICIO - (reloj - _muerte_t))
 	_hud["estamina"].size.x = 260.0 * stamina / C.PLAYER.StaminaMax
 	_hud["estamina"].color = Color8(150, 90, 40) if exhausted else Color8(220, 190, 80)
+	_hud["estamina_txt"].text = "ESTAMINA %d%%" % roundi(100.0 * stamina / C.PLAYER.StaminaMax)
+	_hud["flecha"].rotation = -camara.global_rotation.y
 	if ahora() > _notif_hasta:
 		_hud["aviso"].text = ""
 	# en la moto: velocidad (km/h: 1 stud = 0.31 m), marcha y ayuda de los mandos
