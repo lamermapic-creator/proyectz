@@ -200,7 +200,7 @@ void fragment() {
 	// Una suma fuerte cambia la inclinación de forma gradual, sin cortar el
 	// reflejo con un límite recto independiente en cada eje.
 	inclinacion += impacto.xy / (1.0 + length(impacto.xy)) +
-		pendientes_pie * (1.8 / (1.0 + 2.9 * length(pendientes_pie)));
+		pendientes_pie * (2.12 / (1.0 + 3.1 * length(pendientes_pie)));
 	espuma_rastro += impacto.w * burbujas;
 
 	vec3 n_mundo = normalize(vec3(-inclinacion.x, 1.0, -inclinacion.y));

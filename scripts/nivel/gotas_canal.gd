@@ -11,6 +11,8 @@ class Gota:
 	var radio: float
 	var vida := 0.0
 	var alargamiento := 1.0
+	var ropa := false
+	var origen_rid := RID()
 
 
 func _ready() -> void:
@@ -59,17 +61,39 @@ func emitir(punto: Vector3, entrada: Vector3, intensidad: float, ancho: float) -
 		_gotas.append(gota)
 
 
+func gotear(punto: Vector3, impulso: Vector3, humedad: float, origen: RID) -> void:
+	if _gotas.size() >= LIMITE:
+		return
+	var gota := Gota.new()
+	gota.posicion = punto
+	gota.velocidad = impulso.limit_length(10.0) * 0.28 + Vector3(randf_range(-0.23, 0.23), -0.52, randf_range(-0.23, 0.23))
+	gota.radio = lerpf(0.034, 0.069, humedad) * randf_range(0.76, 1.12)
+	gota.alargamiento = 1.50
+	gota.ropa = true
+	gota.origen_rid = origen
+	_gotas.append(gota)
+
+
 func avanzar(dt: float, agua: Node) -> void:
 	var g: Vector3 = Vector3.DOWN * agua.GRAVEDAD
 	for i in range(_gotas.size() - 1, -1, -1):
 		var gota := _gotas[i]
 		gota.vida += dt
+		var anterior := gota.posicion
 		gota.posicion += (gota.velocidad + 0.5 * g * dt) * dt
 		gota.velocidad = (gota.velocidad + g * dt) * exp(-dt * 0.94)
-		if gota.vida > 1.3 or not agua.contiene_xz(gota.posicion):
+		var dentro: bool = agua.contiene_xz(gota.posicion)
+		if gota.vida > 1.3 or (not dentro and not gota.ropa):
 			_gotas.remove_at(i)
-		elif gota.velocidad.y < 0.0 and gota.posicion.y <= agua.altura_en(gota.posicion):
-			agua.retorno_gota(gota.posicion, gota.velocidad.y, gota.radio)
+			continue
+		if gota.ropa:
+			var rayo := PhysicsRayQueryParameters3D.create(anterior, gota.posicion, 1, [gota.origen_rid])
+			if not get_world_3d().direct_space_state.intersect_ray(rayo).is_empty():
+				_gotas.remove_at(i)
+				continue
+		if dentro and gota.velocidad.y < 0.0 and gota.posicion.y <= agua.altura_en(gota.posicion):
+			if not gota.ropa:
+				agua.retorno_gota(gota.posicion, gota.velocidad.y, gota.radio)
 			_gotas.remove_at(i)
 
 

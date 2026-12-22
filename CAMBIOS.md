@@ -1,3 +1,8 @@
+## Reacción del agua y goteo al salir
+
+- Al correr o caer, el personaje desplaza más agua. La fuerza de cada apoyo aumenta con la velocidad, de modo que caminar, correr y saltar producen reacciones distintas.
+- Las partes sumergidas del jugador retienen humedad. Al salir, botas y ropa gotean según cuánto se mojaron. Las gotas conservan parte de la velocidad del jugador y desaparecen al tocar el suelo o volver al agua.
+
 ## Superficie de agua que transmite el movimiento
 
 - El agua de la piscina y del Canal calcula localmente la altura y la velocidad de la superficie. Los pies empujan el agua durante el movimiento y desplazan más volumen al apoyarse o caer.

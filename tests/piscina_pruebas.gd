@@ -89,6 +89,51 @@ func _probar_superficie() -> bool:
 	return not vuelo and viaja > 0.01 and rebote > 0.004 and cancela and fuera
 
 
+func _probar_movimiento(agua: Node) -> bool:
+	var centro: Vector3 = agua.global_position
+	centro.y -= 0.58
+	agua.paso_en_agua(centro, Vector3.FORWARD * 2.2, 0.62)
+	await esperar(16)
+	var marcha: float = agua._superficie.altura_maxima
+	await esperar(205)
+	agua.paso_en_agua(centro, Vector3.FORWARD * 6.8, 0.62)
+	await esperar(16)
+	var carrera: float = agua._superficie.altura_maxima
+	print("PRESION_AGUA marcha=", marcha, " carrera=", carrera)
+	return marcha > 0.01 and carrera > marcha * 1.40
+
+
+func _probar_ropa(j: Jugador, agua: Node) -> bool:
+	# De pie a un paso del borde. Mover al personaje unos centímetros por encima
+	# del borde representa salir del volumen sin usar el teletransporte del juego.
+	var orilla: Vector3 = agua.global_position + Vector3.RIGHT * (agua.ancho_agua * 0.5 - 0.72)
+	orilla.y -= 0.45 / 0.31
+	orilla.z += 4.2
+	j.teletransportar(orilla, 0.0)
+	await esperar(76)
+	var ropa = agua._ropa_mojada.get(j.get_instance_id())
+	if ropa == null:
+		return false
+	var botas: bool = ropa.humedad[0] > 0.64 and ropa.humedad[1] > 0.64
+	var torso_seco: bool = ropa.humedad[11] < 0.001
+	var secas_antes: int = ropa.gotas_emitidas
+	j.global_position += Vector3(1.52, 1.85, 0.0)
+	j.velocity = Vector3.ZERO
+	j.vel_real = Vector3.ZERO
+	j.set_physics_process(false)
+	await esperar(38)
+	var emitidas: int = ropa.gotas_emitidas - secas_antes
+	await esperar(210)
+	var seco: bool = ropa.seca() and not agua._ropa_mojada.has(j.get_instance_id())
+	var gotas_totales: int = ropa.gotas_emitidas
+	await esperar(18)
+	var finaliza: bool = gotas_totales == ropa.gotas_emitidas
+	j.set_physics_process(true)
+	print("ROPA_MOJADA botas=", botas, " torso_seco=", torso_seco, " gotas_salida=", emitidas,
+		" seca=", seco, " termina=", finaliza)
+	return botas and torso_seco and emitidas >= 3 and seco and finaliza
+
+
 func probar() -> void:
 	change_scene_to_file("res://escenas/pruebas_movimiento.tscn")
 	await scene_changed
@@ -112,7 +157,9 @@ func probar() -> void:
 	var centro: Vector3 = agua.global_position
 	var limite: bool = agua.contiene_xz(centro) and not agua.contiene_xz(Vector3.ZERO)
 	var interaccion := _probar_superficie() and _probar_desplazamiento()
-	var ok := interaccion and giro and mover_superficie and vadeando and silencio and limite
+	var presion := await _probar_movimiento(agua)
+	var ropa := await _probar_ropa(j, agua)
+	var ok := ropa and presion and interaccion and giro and mover_superficie and vadeando and silencio and limite
 	print("PISCINA_PRUEBAS vadeo=", vadeando, " superficie=", mover_superficie,
 		" disipa=", silencio, " interacción=", interaccion, " límite=", limite, " fallos=", int(not ok))
 	current_scene.queue_free()

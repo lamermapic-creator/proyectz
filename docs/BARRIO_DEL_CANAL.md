@@ -56,3 +56,6 @@ Desde el punto de inicio, ve a la izquierda y un poco hacia atrás. El cartel **
 Los pies desplazan la superficie mientras se mueven, al apoyarse y al caer. El campo de agua calcula cómo viaja la perturbación entre puntos vecinos. Las ondas reflejan en los bordes físicos y se amortiguan en el borde móvil del campo. La cuadrícula de 64 × 64 cubre la piscina y sigue a la cámara en el Canal. La altura y los reflejos se interpolan entre los pasos de simulación. La moto y los cuerpos que se desplazan sobre la superficie conservan sus estelas continuas. Ejecuta `godot --headless --fixed-fps 60 -s tests/piscina_pruebas.gd` para verificar los apoyos, el rebote y la disipación.
 
 [Ver la piscina en la Zona de pruebas](capturas/piscina-pruebas.jpg).
+
+
+Al salir de la piscina o del Canal, solo gotean las piezas que estuvieron bajo la superficie. Las botas y la ropa pierden agua a ritmos distintos. La simulación conserva la velocidad lateral de las gotas al caminar y termina cuando las piezas se secan.

@@ -1,6 +1,7 @@
 extends Area3D
 ## El plano y los efectos físicos muestrean las mismas ondas en studs.
 const SuperficieAgua := preload("res://scripts/nivel/superficie_agua.gd")
+const RopaMojada := preload("res://scripts/nivel/ropa_mojada.gd")
 const GotasCanal := preload("res://scripts/nivel/gotas_canal.gd")
 const SUPERFICIE := preload("res://scripts/nivel/agua_canal.gdshader")
 const GRAVEDAD: float = preload("res://scripts/config/zconfig.gd").WORLD.Gravity
@@ -26,6 +27,7 @@ var _t := 0.0
 var _superficie := SuperficieAgua.new()
 var _revision_publicada := -1
 var _pies_en_agua := {}
+var _ropa_mojada := {}
 var _corriente_mundo := Vector3.ZERO
 var _ondas := PackedVector4Array()
 var _rastros := PackedVector4Array()
@@ -185,7 +187,7 @@ func impacto_agua(punto: Vector3, velocidad: Vector3, intensidad: float, ancho :
 	if volumen_superficial:
 		var centro := Vector2(punto.x, punto.z)
 		if _superficie.abarca(centro):
-			_superficie.empujar(centro, Vector2(velocidad.x, velocidad.z), ancho, intensidad * 7.5)
+			_superficie.empujar(centro, Vector2(velocidad.x, velocidad.z), ancho * 1.12, intensidad * 11.2)
 			# Intensidad negativa conserva el registro sin dibujar un segundo anillo.
 			_agregar_rastro(punto, -intensidad)
 		else:
@@ -199,7 +201,8 @@ func impacto_agua(punto: Vector3, velocidad: Vector3, intensidad: float, ancho :
 		return
 	_proxima_salpicadura = _t + 0.04
 	Efectos.sonido.call_deferred(self, "Splash", punto, intensidad * 0.68, lerpf(1.48, 0.86, intensidad))
-	_gotas.emitir(punto, velocidad, intensidad, ancho)
+	var volumen := minf(1.0, intensidad * (1.22 if volumen_superficial else 1.0))
+	_gotas.emitir(punto, velocidad, volumen, ancho)
 
 
 func paso_en_agua(punto: Vector3, velocidad: Vector3, peso: float) -> bool:
@@ -215,13 +218,15 @@ func paso_en_agua(punto: Vector3, velocidad: Vector3, peso: float) -> bool:
 	# La presión bajo el pie se reparte en un radio mayor si el apoyo queda profundo.
 	var apoyo := clampf(peso, 0.0, 1.0)
 	var fuerza := apoyo * lerpf(0.54, 0.26, smoothstep(0.12, 1.75, profundidad))
+	fuerza *= lerpf(1.08, 1.89, smoothstep(1.3, 6.9, marcha))
 	var dir := Vector2(velocidad.x, velocidad.z) / marcha
 	_superficie.empujar(Vector2(punto.x, punto.z), dir, 0.52 + profundidad * 0.15, fuerza * 9.2)
 	if _gotas != null and _t >= _proxima_salpicadura:
 		punto.y = nivel
 		_proxima_salpicadura = _t + 0.045
-		if profundidad < 0.99 and marcha > 1.7:
-			_gotas.emitir(punto, velocidad * 0.37, fuerza * 0.50, 0.14)
+		if profundidad < 1.61 and marcha > 1.7:
+			var espuma := fuerza * lerpf(0.57, 0.22, smoothstep(0.34, 1.61, profundidad))
+			_gotas.emitir(punto, velocidad * 0.55, espuma, 0.18)
 		Efectos.sonido.call_deferred(self, "Splash", punto, peso * 0.19, 1.22 - profundidad * 0.12)
 	return true
 
@@ -366,13 +371,32 @@ func _physics_process(dt: float) -> void:
 		# Los bípedos desplazan agua con cada apoyo, en posiciones alternas.
 		if cuerpo is Jugador:
 			_desplazar_con_pies(cuerpo, velocidad, profundidad, dt)
+			var id := cuerpo.get_instance_id()
+			if profundidad > 0.045 and contiene_xz(pies) and not _ropa_mojada.has(id):
+				_ropa_mojada[id] = RopaMojada.new(cuerpo)
 		if cuerpo is Moto:
 			var ancho := 0.40 + absf(cuerpo.global_basis.x.dot(Rbx.flat(velocidad).normalized())) * 0.45
 			_registrar_estela(cuerpo, pies, velocidad, profundidad, ancho)
 
+	_actualizar_ropa_mojada(dt)
 	_superficie.avanzar(dt)
 	if _gotas != null:
 		_gotas.avanzar(dt, self)
+
+
+func _actualizar_ropa_mojada(dt: float) -> void:
+	for id in _ropa_mojada.keys():
+		var ropa: RopaMojada = _ropa_mojada[id]
+		var cuerpo := ropa.jugador.get_ref() as Jugador
+		if cuerpo == null:
+			_ropa_mojada.erase(id)
+			continue
+		var goteos := ropa.avanzar(self, dt)
+		if _gotas != null:
+			for punto in goteos:
+				_gotas.gotear(Vector3(punto.x, punto.y, punto.z), cuerpo.vel_real, punto.w, cuerpo.get_rid())
+		if ropa.seca() and not _cuerpos.has(cuerpo):
+			_ropa_mojada.erase(id)
 
 
 func _desplazar_con_pies(jugador: Jugador, velocidad: Vector3, profundidad: float, dt: float) -> void:
@@ -396,8 +420,9 @@ func _desplazar_con_pies(jugador: Jugador, velocidad: Vector3, profundidad: floa
 		var capa := altura_en(pie) - pie.y
 		if capa < -0.1 or capa > 1.76:
 			continue
-		var fuerza := smoothstep(0.55, 9.0, rapidez) * lerpf(1.0, 0.32, smoothstep(0.14, 1.56, capa))
-		_superficie.empujar(Vector2(pie.x, pie.z), Vector2(mov.x, mov.z), 0.48 + maxf(0.0, capa) * 0.17, fuerza * 15.0 * dt)
+		var fuerza := smoothstep(0.55, 9.0, rapidez) * lerpf(1.0, 0.43, smoothstep(0.14, 1.56, capa))
+		var impulso := lerpf(16.0, 25.0, smoothstep(2.0, 8.5, Rbx.flat(velocidad).length()))
+		_superficie.empujar(Vector2(pie.x, pie.z), Vector2(mov.x, mov.z), 0.48 + maxf(0.0, capa) * 0.17, fuerza * impulso * dt)
 
 
 func _contacto_pies(cuerpo: Node3D, pies: Vector3, velocidad: Vector3, desnivel: float, dt: float) -> void:
