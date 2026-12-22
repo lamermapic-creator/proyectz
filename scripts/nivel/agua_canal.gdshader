@@ -21,6 +21,11 @@ uniform float reloj = 0.0;
 uniform float vista_sumergida = 0.0;
 uniform int pasos_reflejo = 9;
 uniform int rastros_activos = 0;
+uniform vec3 dir_luz = vec3(-0.77, 0.48, -0.41);
+uniform vec3 color_destello = vec3(1.0, 0.77, 0.50);
+uniform float fuerza_destello = 0.22;
+uniform vec3 reflejo_bajo = vec3(0.39, 0.47, 0.51);
+uniform vec3 reflejo_alto = vec3(0.15, 0.27, 0.39);
 varying vec3 mundo;
 
 float azar(vec2 p) {
@@ -257,7 +262,7 @@ void fragment() {
 	vec3 r = reflect(-vista, n_vista);
 	vec3 exterior = normalize(mat3(INV_VIEW_MATRIX) * r);
 	float horizonte = clamp(exterior.y, 0.0, 1.0);
-	vec3 color_reflejo = mix(vec3(0.39, 0.47, 0.51), vec3(0.15, 0.27, 0.39), sqrt(horizonte));
+	vec3 color_reflejo = mix(reflejo_bajo, reflejo_alto, sqrt(horizonte));
 	color_reflejo = mix(color_reflejo, vec3(0.56, 0.60, 0.61),
 		smoothstep(0.46, 0.78, ruido(exterior.xz * 8.0 / (0.5 + horizonte))) * 0.55);
 	if (vista_sumergida < 0.3 && pasos_reflejo > 0 && fresnel > 0.11 && exterior.y > 0.0 && bajo_superficie > 0.23 && continuidad > 0.6) {
@@ -284,14 +289,14 @@ void fragment() {
 		}
 	}
 
-	float destello = pow(max(dot(exterior, normalize(vec3(-0.77, 0.48, -0.41))), 0.0), 72.0);
+	float destello = pow(max(dot(exterior, normalize(dir_luz)), 0.0), 72.0);
 	vec2 limite = canal.zw - abs(p - canal.xy);
 	float orilla = (1.0 - smoothstep(0.12, 1.2, min(limite.x, limite.y))) *
 		smoothstep(0.50, 0.79, ruido(p * vec2(1.8, 2.7) + vec2(0.0, reloj * 0.70)));
 	// La espuma se deposita en el margen del cauce y en las estelas.
 	float espuma = clamp(orilla * 0.29 + espuma_rastro, 0.0, 0.48);
 	vec3 agua = mix(refraccion, color_reflejo, fresnel);
-	agua += vec3(1.0, 0.77, 0.50) * destello * 0.22;
+	agua += color_destello * destello * fuerza_destello;
 	float incidencia = max(0.0, dot(-n_vista, vista));
 	// Reflexión interna fuera de la abertura por la que se ve el cielo.
 	float ventana = smoothstep(0.645, 0.715, incidencia);

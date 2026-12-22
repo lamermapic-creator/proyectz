@@ -64,7 +64,7 @@ if [ ${#SOLO[@]} -eq 0 ]; then
 		fallos=$((fallos + 1)); resumen+=("FALLO menu_redisenado --barrio")
 	fi
 	# Balística, variedad física de muertes y manejo de moto.
-	for prueba in balistica:BALISTICA heridas_zombi:HERIDAS_ZOMBI rotura_zombis:ROTURA_ZOMBIS manejo_moto:MANEJO_MOTO suspension_dinamica:SUSPENSION_DINAMICA detalles_moto:DETALLES_MOTO variedad_ragdoll:VARIEDAD_RAGDOLL cornisa_bucle:CORNISA marcha_armada:MARCHA_ARMADA peso_marcha:PESO_MARCHA guardia:GUARDIA audio_superficies:AUDIO_SUPERFICIES mando:MANDO rueda_combate:RUEDA acceso_moto:ACCESO_MOTO barrio_interiores:BARRIO sobrevivir_barrio:SOBREVIVIR recogibles_canal:RECOGIBLES muerte_sigilo:MUERTE_SIGILO agua_canal:AGUA_CANAL piscina_pruebas:PISCINA_PRUEBAS; do
+	for prueba in balistica:BALISTICA heridas_zombi:HERIDAS_ZOMBI rotura_zombis:ROTURA_ZOMBIS manejo_moto:MANEJO_MOTO suspension_dinamica:SUSPENSION_DINAMICA detalles_moto:DETALLES_MOTO variedad_ragdoll:VARIEDAD_RAGDOLL cornisa_bucle:CORNISA marcha_armada:MARCHA_ARMADA peso_marcha:PESO_MARCHA guardia:GUARDIA audio_superficies:AUDIO_SUPERFICIES mando:MANDO rueda_combate:RUEDA acceso_moto:ACCESO_MOTO barrio_interiores:BARRIO sobrevivir_barrio:SOBREVIVIR recogibles_canal:RECOGIBLES muerte_sigilo:MUERTE_SIGILO ciclo_dia_noche:CICLO_DIA_NOCHE agua_canal:AGUA_CANAL piscina_pruebas:PISCINA_PRUEBAS; do
 		archivo="${prueba%%:*}"; marca="${prueba##*:}"
 		salida="$("$GODOT" --headless --path "$RAIZ" --fixed-fps 60 -s "res://tests/$archivo.gd" 2>&1)"
 		grep -E "^($marca|MANEJO |VARIEDAD |MAL )" <<<"$salida"

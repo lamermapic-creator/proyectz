@@ -127,6 +127,10 @@ func _ready() -> void:
 		for m in J.get_tree().get_nodes_in_group(Moto.GRUPO):
 			(m as Moto).levantar())
 
+	var ciclo := _ciclo()
+	if ciclo != null:
+		_seccion_ciclo(v, ciclo)
+
 	var ruta := J.get_parent().scene_file_path
 	if ruta == "res://escenas/barrio_canal.tscn":
 		_agregar_destinos(v, ZONAS_BARRIO, 1.0)
@@ -141,6 +145,32 @@ func _ajustar_panel() -> void:
 	_panel.offset_right = minf(724.0, ancho - 24.0)
 	for rejilla in _rejillas:
 		rejilla.columns = 2 if ancho >= 715.0 else 1
+
+
+func _ciclo() -> CicloDiaNoche:
+	if J == null or J.get_parent() == null:
+		return null
+	return J.get_parent().get_node_or_null("CicloDiaNoche") as CicloDiaNoche
+
+
+func _seccion_ciclo(padre: Control, ciclo: CicloDiaNoche) -> void:
+	_seccion(padre, "Ciclo día/noche")
+	var horas := _rejilla(padre)
+	_accion(horas, "Amanecer", func(): ciclo.poner_hora(6.35))
+	_accion(horas, "Mediodía", func(): ciclo.poner_hora(12.0))
+	_accion(horas, "Atardecer", func(): ciclo.poner_hora(17.55))
+	_accion(horas, "Noche", func(): ciclo.poner_hora(22.4))
+	_accion(horas, "Una hora atrás", func(): ciclo.poner_hora(ciclo.hora - 1.0))
+	_accion(horas, "Una hora adelante", func(): ciclo.poner_hora(ciclo.hora + 1.0))
+	var ritmo := _rejilla(padre)
+	_accion(ritmo, "Ciclo 1x", func(): ciclo.poner_velocidad(1.0))
+	_accion(ritmo, "Ciclo 60x", func(): ciclo.poner_velocidad(60.0))
+	_accion(ritmo, "Ciclo 300x", func(): ciclo.poner_velocidad(300.0))
+	_accion(ritmo, "Pausar ciclo", func(): ciclo.pausar_ciclo(not ciclo.pausado))
+	var luna := _rejilla(padre)
+	_accion(luna, "Siguiente fase lunar", func(): ciclo.avanzar_fase())
+	_accion(luna, "Luna llena", func(): ciclo.poner_indice_fase(0))
+	_accion(luna, "Luna nueva", func(): ciclo.poner_indice_fase(4))
 
 
 func _agregar_destinos(padre: Control, destinos: Array, escala: float) -> void:
