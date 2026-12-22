@@ -1407,6 +1407,10 @@ func _parar_animada(body_yaw: float) -> void:
 func _sonido_paso(punto: Vector3, volumen: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	if jugador.profundidad_agua > 0.045:
+		var agua := get_tree().get_first_node_in_group("volumen_agua")
+		if agua != null and agua.paso_en_agua(punto, jugador.vel_real, volumen):
+			return
 	var contacto := jugador.raycast(punto + Vector3.UP * 0.35, Vector3.DOWN * 0.9)
 	Efectos.paso(jugador, punto, contacto.get("collider"), volumen, 0.92 + step_k * 0.12, int(contacto.get("shape", -1)))
 

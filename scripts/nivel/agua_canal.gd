@@ -1,5 +1,6 @@
 extends Area3D
 ## El plano y los efectos físicos muestrean las mismas ondas en studs.
+const GotasCanal := preload("res://scripts/nivel/gotas_canal.gd")
 const SUPERFICIE := preload("res://scripts/nivel/agua_canal.gdshader")
 const GRAVEDAD: float = preload("res://scripts/config/zconfig.gd").WORLD.Gravity
 const VISTA_SUMERGIDA := preload("res://scripts/nivel/vista_sumergida.gdshader")
@@ -36,6 +37,9 @@ var _proxima_limpieza := 0.0
 var _actualizar_rastros := true
 var _calidad := -1
 var _proxima_salpicadura := 0.0
+var _proximo_retorno := 0.0
+var _entradas := {}
+var _gotas: GotasCanal
 var _material: ShaderMaterial
 var _material_sumergido: ShaderMaterial
 var _pantalla_sumergida: MeshInstance3D
@@ -75,6 +79,8 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		set_process(false)
 		return
+	_gotas = GotasCanal.new()
+	add_child(_gotas)
 	_material_sumergido = ShaderMaterial.new()
 	_material_sumergido.shader = VISTA_SUMERGIDA
 	_material_sumergido.render_priority = 25
@@ -163,22 +169,42 @@ func alcance_sumergido(perdigones: bool) -> float:
 	return 0.55 if perdigones else 1.35
 
 
-func impacto_agua(punto: Vector3, velocidad: Vector3, intensidad: float) -> void:
-	if not is_processing() or intensidad < 0.045:
+func impacto_agua(punto: Vector3, velocidad: Vector3, intensidad: float, ancho := 0.17) -> void:
+	if intensidad < 0.045:
 		return
 	punto.y = altura_en(punto)
 	_agregar_rastro(punto, intensidad)
-	if intensidad >= 0.06 and _t >= _proxima_salpicadura:
-		var camara := get_viewport().get_camera_3d()
-		if camara != null and camara.global_position.distance_squared_to(punto) < 3025.0:
-			_proxima_salpicadura = _t + 0.065
-			Efectos.sonido.call_deferred(self, "Splash", punto, intensidad * 0.68, lerpf(1.55, 0.82, intensidad))
-			if intensidad < 0.25:
-				return
-			var direccion := (Vector3.UP + Rbx.flat(velocidad).limit_length(6.0) * 0.095).normalized()
-			Efectos.burst.call_deferred(self, punto + Vector3.UP * 0.045, direccion, Color("a8baba"),
-				4 + roundi(intensidad * 12.0), lerpf(2.8, 8.5, intensidad), lerpf(0.12, 0.35, intensidad),
-				lerpf(0.25, 0.54, intensidad), GRAVEDAD, true)
+	if _gotas == null or _t < _proxima_salpicadura:
+		return
+	var camara := get_viewport().get_camera_3d()
+	if camara == null or camara.global_position.distance_squared_to(punto) > 3025.0:
+		return
+	_proxima_salpicadura = _t + 0.04
+	Efectos.sonido.call_deferred(self, "Splash", punto, intensidad * 0.68, lerpf(1.48, 0.86, intensidad))
+	_gotas.emitir(punto, velocidad, intensidad, ancho)
+
+
+func paso_en_agua(punto: Vector3, velocidad: Vector3, peso: float) -> bool:
+	if not contiene_xz(punto):
+		return false
+	var nivel := altura_en(punto)
+	var profundidad := nivel - punto.y
+	if profundidad < 0.045 or profundidad > 1.1:
+		return false
+	if _gotas != null and _t >= _proxima_salpicadura:
+		punto.y = nivel
+		_proxima_salpicadura = _t + 0.045
+		var fuerza := peso * lerpf(0.31, 0.08, smoothstep(0.12, 0.95, profundidad))
+		_gotas.emitir(punto, velocidad * 0.42, fuerza, 0.17)
+		Efectos.sonido.call_deferred(self, "Splash", punto, peso * 0.22, 1.18 + peso * 0.24)
+	return true
+
+
+func retorno_gota(punto: Vector3, velocidad: float, radio: float) -> void:
+	if _t < _proximo_retorno or radio < 0.065 or velocidad > -3.8:
+		return
+	_proximo_retorno = _t + 0.14
+	_agregar_rastro(punto, clampf(-velocidad * radio * 0.15, 0.04, 0.095))
 
 
 func _agregar_rastro(punto: Vector3, intensidad: float) -> void:
@@ -267,6 +293,7 @@ func _salir(cuerpo: Node3D) -> void:
 		return
 	_cuerpos.erase(cuerpo)
 	_contactos.erase(cuerpo.get_instance_id())
+	_entradas.erase(cuerpo.get_instance_id())
 	_cerrar_estela(cuerpo.get_instance_id())
 	_sumergidos.erase(cuerpo.get_instance_id())
 	_formas_contacto.erase(cuerpo.get_instance_id())
@@ -297,12 +324,53 @@ func _physics_process(dt: float) -> void:
 			pies.y -= Zombi.CENTRO
 		elif cuerpo is Moto:
 			velocidad = cuerpo.vel_mundo()
-		var profundidad := clampf(altura_en(pies) - pies.y, 0.0, 1.8)
+		var desnivel := altura_en(pies) - pies.y
+		_contacto_pies(cuerpo, pies, velocidad, desnivel, dt)
+		if cuerpo is Jugador and cuerpo.moto == null and not cuerpo.en_suelo and cuerpo.velocity.y < 0.0:
+			var inmerso := smoothstep(0.0, 0.87, desnivel)
+			cuerpo.velocity.y *= exp(-dt * 9.0 * inmerso)
+		var profundidad := clampf(desnivel, 0.0, 1.8)
 		cuerpo.profundidad_agua = lerpf(cuerpo.profundidad_agua, profundidad, 1.0 - exp(-dt * 16.0))
 		var ancho := 0.48 if cuerpo is Jugador else 0.40
 		if cuerpo is Moto:
 			ancho += absf(cuerpo.global_basis.x.dot(Rbx.flat(velocidad).normalized())) * 0.45
 		_registrar_estela(cuerpo, pies, velocidad, profundidad, ancho)
+
+	if _gotas != null:
+		_gotas.avanzar(dt, self)
+
+
+func _contacto_pies(cuerpo: Node3D, pies: Vector3, velocidad: Vector3, desnivel: float, dt: float) -> void:
+	var id := cuerpo.get_instance_id()
+	if (cuerpo is Jugador and (cuerpo.moto != null or is_instance_valid(cuerpo.ragdoll))) \
+			or (cuerpo is Zombi and is_instance_valid(cuerpo._ragdoll)):
+		_entradas.erase(id)
+		return
+	if not contiene_xz(pies):
+		_entradas.erase(id)
+		return
+	var previa: Dictionary = _entradas.get(id, {"punto": pies - velocidad * dt, "mojado": false})
+	if desnivel < -0.10:
+		_entradas[id] = {"punto": pies, "mojado": false}
+		return
+	if bool(previa.mojado):
+		return
+	_entradas[id] = {"punto": pies, "mojado": desnivel >= 0.025}
+	if desnivel < 0.025:
+		return
+	var anterior: Vector3 = previa.punto
+	# La diferencia entre dos posiciones conserva la caída aunque el controlador
+	# haya frenado la velocidad justo antes de tocar el suelo del canal.
+	var entrada := (pies - anterior) / dt
+	if entrada.length() > maxf(48.0, velocidad.length() * 2.2):
+		return
+	entrada.y = minf(entrada.y, velocidad.y)
+	if entrada.y >= -2.4:
+		return
+	var fraccion := entrada_gota(anterior, pies)
+	var punto := anterior.lerp(pies, fraccion) if fraccion >= 0.0 else pies
+	var intensidad := clampf((-entrada.y - 1.8) / 12.0, 0.15, 1.0)
+	impacto_agua(punto, entrada, intensidad, 0.66 if cuerpo is Jugador else 0.52)
 
 
 func _paso_rigido(cuerpo: RigidBody3D, dt: float) -> void:
@@ -327,7 +395,7 @@ func _paso_rigido(cuerpo: RigidBody3D, dt: float) -> void:
 		_sumergidos[id] = true
 		if velocidad.y < -1.1:
 			var intensidad := clampf(-velocidad.y * sqrt(cuerpo.mass) * 0.065, 0.06, 1.0)
-			impacto_agua(punto, velocidad, intensidad)
+			impacto_agua(punto, velocidad, intensidad, maxf(0.12, radio))
 			var freno := minf(0.52, intensidad * 0.58) * minf(1.0, inmersion * 2.0)
 			cuerpo.apply_central_impulse(relativa * (cuerpo.mass * freno))
 	# Integración exponencial para que el arrastre no invierta la velocidad al cruzar deprisa.
@@ -368,6 +436,7 @@ func _process(dt: float) -> void:
 		_calidad = clampi(Opciones.calidad, 0, 2)
 		_material.set_shader_parameter("pasos_reflejo", [0, 5, 9][_calidad])
 	_publicar_estelas(reloj_visual)
+	_gotas.dibujar()
 	if not _actualizar_rastros and reloj_visual < _proxima_limpieza:
 		return
 	var activos := PackedVector4Array()
@@ -423,9 +492,7 @@ func _registrar_estela(cuerpo: Node3D, punto: Vector3, velocidad: Vector3, inmer
 				_contactos[id] = _t
 				_proxima_salpicadura = _t + 0.07
 				punto.y = altura_en(punto) + 0.04
-				var direccion := (Vector3.UP + Rbx.flat(velocidad).limit_length(6.0) * 0.12).normalized()
-				Efectos.burst.call_deferred(self, punto, direccion, Color("9cb5b0"),
-					3 + roundi(fuerza * 4.0), lerpf(2.6, 5.2, fuerza), 0.14, 0.29, GRAVEDAD, true)
+				_gotas.emitir(punto, velocidad * 0.42, fuerza * 0.22, radio * 0.76)
 
 
 func _guardar_estela(frente: Vector4, perfil: Vector4) -> void:

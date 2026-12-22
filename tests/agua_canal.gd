@@ -82,6 +82,45 @@ func _probar_estela(agua: Node) -> bool:
 	return sigue_el_giro and ancho and quedan_ondas and sin_anillos and se_disipa
 
 
+func _probar_salto(j: Jugador, agua: Node, fondo: Vector3) -> bool:
+	j.teletransportar(fondo, 0.0)
+	j.set_stance(0)
+	for i in 32:
+		await physics_frame
+		if j.en_suelo:
+			break
+	var origen: int = agua._indice
+	j.jump_or_vault()
+	var arriba := false
+	for i in 75:
+		arriba = arriba or j.global_position.y - j.center_cur > agua.altura_en(j.global_position) + 0.18
+		await physics_frame
+	var cantidad := posmod(agua._indice - origen, agua.RASTROS)
+	var impacto: Vector4 = agua._rastros[posmod(agua._indice - 1, agua.RASTROS)]
+	await _esperar(15)
+	var sin_repetir: bool = cantidad == 1 and posmod(agua._indice - origen, agua.RASTROS) == 1
+	print("SALTO_AGUA emergio=", arriba, " impacto=", impacto.w, " contactos=", cantidad)
+	return arriba and sin_repetir and impacto.w > 0.35
+
+
+func _probar_gotas(agua: Node) -> bool:
+	var gotas := preload("res://scripts/nivel/gotas_canal.gd").new()
+	current_scene.add_child(gotas)
+	var punto := Vector3(112, -3.22, 83)
+	punto.y = agua.altura_en(punto)
+	gotas.emitir(punto, Vector3(0, -10.5, 0), 0.72, 0.65)
+	var cantidad := gotas._gotas.size()
+	var pico := 0.0
+	for i in 80:
+		gotas.avanzar(1.0 / 60.0, agua)
+		for gota in gotas._gotas:
+			pico = maxf(pico, gota.posicion.y - punto.y)
+	var retorna := gotas._gotas.is_empty()
+	gotas.queue_free()
+	print("GOTAS_AGUA cantidad=", cantidad, " pico=", snappedf(pico, 0.001), " retorna=", retorna)
+	return cantidad >= 40 and pico >= 0.65 and retorna
+
+
 func probar() -> void:
 	seed(33)
 	change_scene_to_file("res://escenas/barrio_canal.tscn")
@@ -89,6 +128,8 @@ func probar() -> void:
 	var agua := current_scene.get_node("Canal/Agua")
 	var j := current_scene.get_node("Jugador") as Jugador
 	var fondo := Vector3(112, -4.65, 58)
+	j.invencible = true
+	var salto_ok := await _probar_salto(j, agua, fondo)
 	var y_antes: float = agua.altura_en(fondo)
 	j.teletransportar(fondo, 0.0)
 	await _esperar(18)
@@ -194,9 +235,10 @@ func probar() -> void:
 	print("CONTACTO_AGUA casquillo=", casquillo_ok, " cruce=", cruce_ok, " manchas=", cantidades)
 	print("SANGRE_AGUA disuelta=", disuelta, " sin_manchas=", sin_manchas_en_fondo, " se_diluye=", se_diluye)
 	var estela_ok := await _probar_estela(agua)
+	var gotas_ok := _probar_gotas(agua)
 	var disparo_ok := await _probar_disparo()
 	print("ALCANCE_SUMERGIDO ok=", disparo_ok)
-	var ok := estela_ok and disparo_ok and cambian_olas and andar_ok and moto_ok and flota and sangre_ok and casquillo_ok and cruce_ok
+	var ok := gotas_ok and salto_ok and estela_ok and disparo_ok and cambian_olas and andar_ok and moto_ok and flota and sangre_ok and casquillo_ok and cruce_ok
 	print("AGUA_CANAL jugador=", velocidad_mojado, "/", velocidad_seco, " profundidad=", profundidad,
 		" moto=", v_mojada, "/", v_seca, " profundidad moto=", moto_mojada,
 		" sale=", salio, " flota=", flota, " olas=", cambian_olas, " fallos=", int(not ok))

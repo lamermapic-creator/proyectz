@@ -31,6 +31,11 @@ Al moverse un objeto, el agua levanta una cresta delante y dibuja una estela en 
 
 [Estela de un cuerpo al girar](capturas/estela-canal.jpg).
 
+
+La entrada por salto produce una depresión y una cresta radial. Las gotas se levantan según la velocidad de entrada y vuelven a caer con gravedad y arrastre. El vadeo normal desplaza la superficie con poca espuma. Cada paso en agua poco profunda puede levantar unas gotas.
+
+[Comparación del vadeo y la caída tras un salto](capturas/vadeo-y-salto.jpg).
+
 - En el juego, abre **Opciones → Calidad gráfica → Alta** para usar escala 3D del 100 %, MSAA 2×, sombras de 4096 y SSAO en los renderizadores compatibles. **Media** conserva la resolución y los reflejos del agua con un coste menor. **Baja** sustituye el reflejo de la escena por el del cielo.
 - En el editor, selecciona **Forward+** en el selector de renderizador, arriba a la derecha, si la GPU admite Vulkan o Direct3D 12. **Compatibility** permite usar el agua en equipos con OpenGL y conserva los efectos principales.
 - En **Ajustes del proyecto → Rendering → Anti Aliasing**, MSAA 4× puede ayudar con bordes en una GPU con margen. El menú del juego aplica su propio ajuste de MSAA al arrancar. Para que 4× afecte al juego, cambia el perfil Alta en `scripts/ui/opciones.gd`.
