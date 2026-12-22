@@ -17,6 +17,9 @@ const HORAS_POR_SEGUNDO := 24.0 / SEGUNDOS_CICLO
 const ELEVACION_MAX := 36.0
 const AZIMUT_ALBA := -174.25
 const AZIMUT_OCASO := 5.75
+# En este tramo el disco está oculto y la luz lunar apagada.
+const INICIO_CAMBIO_FASE := 8.0
+const FIN_CAMBIO_FASE := 16.0
 const FASES := [
 	{"fase": 0.500, "nombre": "Luna llena"},
 	{"fase": 0.625, "nombre": "Gibosa menguante"},
@@ -80,11 +83,9 @@ var _luna_luz: DirectionalLight3D
 var _ambiente: WorldEnvironment
 var _cielo: ShaderMaterial
 var _agua: Node
-var _hacia_luz := Vector3.UP
 var _energia_luz := 0.0
 var _energia_solar := 0.0
 var _energia_relleno := 0.0
-var _luna_manda := false
 
 
 func _ready() -> void:
@@ -130,7 +131,12 @@ func direccion_luna() -> Vector3:
 
 
 func fase_lunar() -> float:
-	return float(FASES[indice_fase()].fase)
+	var fase := float(FASES[indice_fase()].fase)
+	if numero_dia == 1 or hora < INICIO_CAMBIO_FASE or hora >= FIN_CAMBIO_FASE:
+		return fase
+	# Avanza un octavo de órbita sin retroceder al pasar de 0.875 a 0.
+	var progreso := smoothstep(INICIO_CAMBIO_FASE, FIN_CAMBIO_FASE, hora)
+	return fposmod(fase - (1.0 - progreso) / FASES.size(), 1.0)
 
 
 func nombre_fase() -> String:
@@ -142,7 +148,7 @@ func indice_fase() -> int:
 
 
 func numero_noche() -> int:
-	if hora < HORA_AMANECER:
+	if hora < INICIO_CAMBIO_FASE:
 		return maxi(1, numero_dia - 1)
 	return numero_dia
 
@@ -152,7 +158,14 @@ func iluminacion_lunar() -> float:
 
 
 func poner_hora(nueva: float) -> void:
-	hora = fposmod(nueva, 24.0)
+	# Los botones ±1 h pueden cruzar medianoche. El calendario comienza el día 1.
+	var dias := floori(nueva / 24.0)
+	if numero_dia + dias < 1:
+		numero_dia = 1
+		hora = 0.0
+	else:
+		numero_dia += dias
+		hora = fposmod(nueva, 24.0)
 	_aplicar()
 
 
@@ -184,11 +197,7 @@ func energia_luz() -> float:
 func _avanzar(dt: float) -> void:
 	if dt <= 0.0:
 		return
-	hora += dt * HORAS_POR_SEGUNDO
-	while hora >= 24.0:
-		hora -= 24.0
-		numero_dia += 1
-	_aplicar()
+	poner_hora(hora + dt * HORAS_POR_SEGUNDO)
 
 
 func _hora_solar(h: float) -> float:
@@ -235,13 +244,13 @@ func _sincronizar_sombras() -> void:
 	if _energia_solar > 0.0:
 		sol_k = smoothstep(0.008, 0.16, _sol.light_energy)
 	var luna_k := smoothstep(0.008, 0.16, _luna_luz.light_energy) * (1.0 - sol_k)
-	var relleno_k := 0.0
-	if _energia_solar <= 0.001 and _energia_relleno > 0.0 and luna_k <= 0.001:
-		relleno_k = smoothstep(0.008, 0.09, _sol.light_energy)
+	# El relleno ya se atenúa al crecer la energía lunar. Su sombra sigue esa
+	# curva hasta apagarse, incluso si la luna sale a mitad de la noche.
+	var relleno_k := smoothstep(0.008, 0.09, _energia_relleno)
 	_sol.shadow_opacity = maxf(sol_k, relleno_k)
-	_sol.shadow_enabled = _sol.shadow_opacity > 0.01
+	_sol.shadow_enabled = _sol.shadow_opacity > 0.0
 	_luna_luz.shadow_opacity = luna_k
-	_luna_luz.shadow_enabled = luna_k > 0.01
+	_luna_luz.shadow_enabled = luna_k > 0.0
 
 
 func _duplicar_cielo() -> void:
@@ -268,7 +277,9 @@ func _aplicar() -> void:
 	# La luna no ilumina mientras el sol sigue sobre el horizonte; después entra con un fundido.
 	var puerta_luna := 0.0 if sol.y > 0.0 else smoothstep(0.0, -0.08, sol.y)
 	var energia_luna := lerpf(0.12, 0.32, ilum) * smoothstep(-0.03, 0.15, luna.y) * puerta_luna
-	var puerta_relleno := smoothstep(-0.05, -0.10, sol.y)
+	# La misma luz sirve de sol y de relleno. Gira solo mientras está apagada.
+	var giro_relleno := smoothstep(-0.05, -0.07, sol.y)
+	var puerta_relleno := smoothstep(-0.07, -0.12, sol.y)
 	var energia_relleno := 0.10 * puerta_relleno * (1.0 - smoothstep(0.0, 0.07, energia_luna))
 	_energia_relleno = energia_relleno
 	var ambiente_noche := lerpf(0.50, 0.54, ilum)
@@ -290,24 +301,10 @@ func _aplicar() -> void:
 	# El relleno nocturno mira siempre al mismo punto alto, para no girar la sombra.
 	var hacia_relleno := Vector3(0.18, 0.42, 0.12).normalized()
 	# El sol se apaga antes de orientar su luz al relleno, y la luna tiene su propia luz.
-	var energia_sol_luz := energia_sol
-	var hacia_sol_luz := hacia_sol
-	var color_sol: Color = clave.sol_color
-	if energia_sol <= 0.001 and energia_relleno > 0.0:
-		hacia_sol_luz = hacia_relleno
-		energia_sol_luz = energia_relleno
-		color_sol = Color(0.58, 0.64, 0.78)
-	elif energia_sol <= 0.001:
-		energia_sol_luz = 0.0
-	if _luna_manda:
-		if energia_sol_luz > energia_luna + 0.015 and energia_sol_luz > 0.04:
-			_luna_manda = false
-	elif energia_luna > energia_sol_luz + 0.015 and energia_luna > 0.04:
-		_luna_manda = true
-	var hacia := hacia_luna if _luna_manda else hacia_sol_luz
-	var energia := energia_luna if _luna_manda else energia_sol_luz
-	_hacia_luz = hacia
-	_energia_luz = maxf(energia, 0.0)
+	var energia_sol_luz := energia_sol + energia_relleno
+	var hacia_sol_luz := hacia_sol.slerp(hacia_relleno, giro_relleno)
+	var color_sol := (clave.sol_color as Color).lerp(Color(0.58, 0.64, 0.78), giro_relleno)
+	_energia_luz = maxf(energia_sol_luz, energia_luna)
 	_orientar_luz(_sol, hacia_sol_luz)
 	_sol.light_color = color_sol
 	_sol.light_energy = maxf(energia_sol_luz, 0.0)
@@ -335,15 +332,10 @@ func _aplicar() -> void:
 		_cielo.set_shader_parameter("ciclo_noche", noche)
 		_cielo.set_shader_parameter("ciclo_estrellas", smoothstep(0.22, 0.78, noche) * (1.0 - smoothstep(-0.16, 0.05, sol.y)))
 		_cielo.set_shader_parameter("luz_lunar", ilum)
-	var peso_agua := 0.0
-	var suma_luces := energia_sol_luz + energia_luna
-	if suma_luces > 0.0001:
-		peso_agua = energia_luna / suma_luces
-	var hacia_agua := hacia_sol_luz.lerp(hacia_luna, peso_agua)
-	if hacia_agua.length_squared() < 0.0001:
-		hacia_agua = hacia
-	else:
-		hacia_agua = hacia_agua.normalized()
+	# Si ambas luces casi se apagan, la primera contribución lunar no debe
+	# cambiar por sí sola la dirección del reflejo de 0 a 100 %.
+	var peso_agua := energia_luna / maxf(0.04, energia_sol_luz + energia_luna)
+	var hacia_agua := hacia_sol_luz.slerp(hacia_luna, peso_agua)
 	_aplicar_agua(clave, hacia_agua, noche, ilum)
 
 
@@ -356,7 +348,7 @@ func _aplicar_agua(clave: Dictionary, hacia: Vector3, noche: float, ilum: float)
 	if material == null:
 		return
 	var destello: Color = clave.destello
-	var fuerza := lerpf(0.33, lerpf(0.08, 0.20, ilum), noche)
+	var fuerza := lerpf(0.22, lerpf(0.08, 0.20, ilum), noche)
 	material.set_shader_parameter("dir_luz", hacia)
 	material.set_shader_parameter("color_destello", destello)
 	material.set_shader_parameter("fuerza_destello", fuerza)

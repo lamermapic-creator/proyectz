@@ -105,6 +105,97 @@ func _comprobar_luna_tras_horizonte(c: CicloDiaNoche, luna_luz: DirectionalLight
 		comprobar(adelantos == 0, "la luna no ilumina ni proyecta sombra con el sol sobre el horizonte en la fase %d" % fase)
 
 
+## Ocho días consecutivos, sin saltar la medianoche ni el cambio de fase.
+## --barrido-60 usa el paso de un fotograma a 60 FPS en vez de acelerar el barrido.
+func _barrer_ciclo(c: CicloDiaNoche, sol: DirectionalLight3D, luna: DirectionalLight3D) -> void:
+	var fps := 60 if "--barrido-60" in OS.get_cmdline_user_args() else 4
+	var dt := 1.0 / fps
+	var pasos := int(CicloDiaNoche.SEGUNDOS_CICLO) * fps
+	var agua := current_scene.get_node("Canal/Agua").get("_material") as ShaderMaterial
+	var cielo := c._cielo
+	c.numero_dia = 1
+	c.desfase_fase = 0
+	c.poner_hora(9.75)
+	comprobar(is_equal_approx(agua.get_shader_parameter("fuerza_destello"), 0.22), "destello al entrar en el barrio")
+	for fase in 8:
+		var salto_astro := 0.0
+		var salto_luz := 0.0
+		var salto_energia := 0.0
+		var salto_sombra := 0.0
+		var salto_agua := 0.0
+		var adelantos := 0
+		var dia_ok := true
+		var noche_ok := true
+		var vio_noche := false
+		for i in pasos:
+			var disco: Vector3 = cielo.get_shader_parameter("dir_luna")
+			var astro: Vector3 = cielo.get_shader_parameter("dir_sol")
+			var ds := sol.global_basis.z
+			var dl := luna.global_basis.z
+			var dominante := c.energia_luz()
+			var reflejo: Vector3 = agua.get_shader_parameter("dir_luz")
+			var es := sol.light_energy
+			var el := luna.light_energy
+			var ss := sol.shadow_opacity if sol.shadow_enabled else 0.0
+			var sl := luna.shadow_opacity if luna.shadow_enabled else 0.0
+			var agua_antes: float = agua.get_shader_parameter("fuerza_destello")
+			c._avanzar(dt)
+			var nueva_luna: Vector3 = cielo.get_shader_parameter("dir_luna")
+			var nuevo_sol: Vector3 = cielo.get_shader_parameter("dir_sol")
+			var destello: float = agua.get_shader_parameter("fuerza_destello")
+			salto_astro = maxf(salto_astro, maxf(disco.angle_to(nueva_luna), astro.angle_to(nuevo_sol)))
+			salto_luz = maxf(salto_luz, maxf(ds.angle_to(sol.global_basis.z), dl.angle_to(luna.global_basis.z)))
+			salto_luz = maxf(salto_luz, reflejo.angle_to(agua.get_shader_parameter("dir_luz")))
+			salto_energia = maxf(salto_energia, absf(dominante - c.energia_luz()))
+			salto_energia = maxf(salto_energia, maxf(absf(es - sol.light_energy), absf(el - luna.light_energy)))
+			var sombra_sol := sol.shadow_opacity if sol.shadow_enabled else 0.0
+			var sombra_luna := luna.shadow_opacity if luna.shadow_enabled else 0.0
+			salto_sombra = maxf(salto_sombra, maxf(absf(ss - sombra_sol), absf(sl - sombra_luna)))
+			salto_agua = maxf(salto_agua, absf(agua_antes - destello))
+			if nuevo_sol.y > 0.0 and (luna.light_energy > 0.0 or luna.shadow_enabled):
+				adelantos += 1
+			if c.fraccion_noche() == 0.0:
+				dia_ok = dia_ok and is_equal_approx(destello, 0.22)
+			if c.fraccion_noche() == 1.0:
+				vio_noche = true
+				noche_ok = noche_ok and c.indice_fase() == fase and is_equal_approx(c.fase_lunar(), float(CicloDiaNoche.FASES[fase].fase))
+				noche_ok = noche_ok and is_equal_approx(destello, lerpf(0.08, 0.20, c.iluminacion_lunar()))
+		print("BARRIDO fase=%d fps=%d pasos=%d grados_astro=%.6f grados_luz=%.6f energia=%.6f opacidad=%.6f agua=%.6f adelantos=%d" % [
+			fase, fps, pasos, rad_to_deg(salto_astro), rad_to_deg(salto_luz), salto_energia, salto_sombra, salto_agua, adelantos])
+		comprobar(salto_astro < 0.006 * dt, "posición continua de los discos en la fase %d" % fase)
+		comprobar(salto_luz < 0.5 * dt, "orientación continua de las luces en la fase %d" % fase)
+		comprobar(salto_energia < 0.10 * dt, "energía continua en la fase %d" % fase)
+		comprobar(salto_sombra < 0.5 * dt, "opacidad continua en la fase %d" % fase)
+		comprobar(adelantos == 0, "la luna espera al ocaso en la fase %d" % fase)
+		comprobar(dia_ok and salto_agua < 0.02 * dt, "destello diurno y transición del agua en la fase %d" % fase)
+		comprobar(vio_noche and noche_ok, "fase y destello nocturnos %d" % fase)
+	comprobar(c.numero_dia == 9 and c.indice_fase() == 0 and is_equal_approx(c.hora, 9.75), "tras ocho días vuelve la fase inicial")
+	c.numero_dia = 1
+	c.poner_hora(9.75)
+
+
+func _comprobar_medianoche(c: CicloDiaNoche, trucos: MenuTrucos) -> void:
+	var botones := {}
+	for b in trucos._raiz.find_children("*", "Button", true, false):
+		botones[(b as Button).text] = b
+	c.desfase_fase = 0
+	for dia in [1, 8, 9]:
+		c.numero_dia = dia
+		c.poner_hora(23.25)
+		var fase := c.indice_fase()
+		botones["Una hora adelante"].pressed.emit()
+		comprobar(c.numero_dia == dia + 1 and c.hora == 0.25 and c.indice_fase() == fase, "F1 avanza la fecha desde el día %d" % dia)
+		c.numero_dia = dia + 1
+		c.poner_hora(0.25)
+		botones["Una hora atrás"].pressed.emit()
+		comprobar(c.numero_dia == dia and c.hora == 23.25 and c.indice_fase() == fase, "F1 retrocede al día %d sin cambiar la luna" % dia)
+	c.numero_dia = 1
+	c.poner_hora(0.25)
+	botones["Una hora atrás"].pressed.emit()
+	comprobar(c.numero_dia == 1 and c.hora == 0.0, "el reloj se detiene al principio del día 1")
+	c.poner_hora(9.75)
+
+
 func probar() -> void:
 	comprobar(CicloDiaNoche.SEGUNDOS_DIA == 900.0, "el día dura 15 minutos reales")
 	comprobar(CicloDiaNoche.SEGUNDOS_NOCHE == 900.0, "la noche dura 15 minutos reales")
@@ -235,6 +326,7 @@ func probar() -> void:
 		energia_previa = sol.light_energy
 		dir_previa = sol.global_transform.basis.z
 	_barrer_transicion(c, sol, luna_luz)
+	_barrer_ciclo(c, sol, luna_luz)
 	_comprobar_luna_tras_horizonte(c, luna_luz)
 
 	c.poner_hora(10.0)
@@ -252,6 +344,7 @@ func probar() -> void:
 	var trucos := jugador.get_node_or_null("MenuTrucos") as MenuTrucos
 	comprobar(trucos != null, "en desarrollo existe el menú de trucos")
 	if trucos != null:
+		_comprobar_medianoche(c, trucos)
 		var textos: Array[String] = []
 		for b in trucos._raiz.find_children("*", "Button", true, false):
 			textos.append((b as Button).text)
