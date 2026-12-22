@@ -1163,8 +1163,9 @@ func shoot() -> void:
 				if punto_bala.distance_to(origin) > float(w.Range) * 0.5:
 					dmg *= 0.75
 				intensidad = clampf(sqrt(dmg / 30.0), 0.45, 1.65)
+				var energia_impacto: float = dmg / float(w.HeadMult) if pieza == "Head" else dmg
 				if obj is Zombi and obj.rig.P.has(pieza):
-					if not obj.romper_bloques(pieza, punto_bala, dir, dmg):
+					if not obj.romper_bloques(pieza, punto_bala, dir, energia_impacto):
 						Efectos.perforar(obj.rig.P[pieza], punto_bala, dir, intensidad, pieza)
 				else:
 					Efectos.blood_at(J, punto_bala, normal, intensidad)
@@ -1177,7 +1178,7 @@ func shoot() -> void:
 					killed = obj.recibir_danio(dmg, pieza, dir * (45.0 if n_balas == 1 else 12.0) * energia)
 				if obj is Zombi and not incide_agua:
 					var fractura := 1.0 if equipado == "Francotirador" else (0.47 if n_balas > 1 else 0.28)
-					obj.trauma_cortante(pieza, dmg * fractura, dir)
+					obj.trauma_cortante(pieza, energia_impacto * fractura, dir, punto_bala)
 				if estaba_vivo:
 					acerto = true
 					mato = mato or killed
@@ -1402,7 +1403,7 @@ func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary) ->
 			Efectos.herida(man.rig.P[pieza], ppos, -look, 0.35 * fuerza, not contundente)
 	var killed: bool = man.recibir_danio(dmg, pieza, imp_v)
 	if man is Zombi and equipado in ["Machete", "Hacha"]:
-		man.trauma_cortante(pieza, dmg, look)
+		man.trauma_cortante(pieza, float(w.Damage) if crit else dmg, look, ppos)
 	Ruido.emitir(J, ppos, C.RUIDO.GolpeContundente if contundente else C.RUIDO.GolpeCarne, Ruido.GOLPE, J)
 	_confirmar(killed, crit)
 	if not killed and man.en_pie():

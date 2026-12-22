@@ -153,16 +153,8 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 	# transparente por mancha: hasta 70 materiales distintos que dibujar); al final se encoge en vez de desvanecerse
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if sangre:
-		_vigilar()
-		if not _mat_cache.has("sangre_humeda"):
-			var malla := PlaneMesh.new()
-			malla.size = Vector2.ONE
-			_mat_cache["plano_sangre"] = malla
-			var material := ShaderMaterial.new()
-			material.shader = SANGRE_HUMEDA
-			_mat_cache["sangre_humeda"] = material
+		mi.material_override = _material_sangre()
 		mi.mesh = _mat_cache["plano_sangre"]
-		mi.material_override = _mat_cache["sangre_humeda"]
 	else:
 		var q := CylinderMesh.new()
 		q.top_radius = size * 0.5
@@ -198,6 +190,18 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 		mi.set_meta("oval", final.z / final.x)
 		mi.scale = final * Vector3(0.44, 1.0, 0.44)
 	_animar_mancha(mi, final, life)
+
+
+static func _material_sangre() -> ShaderMaterial:
+	_vigilar()
+	if not _mat_cache.has("sangre_humeda"):
+		var malla := PlaneMesh.new()
+		malla.size = Vector2.ONE
+		_mat_cache["plano_sangre"] = malla
+		var material := ShaderMaterial.new()
+		material.shader = SANGRE_HUMEDA
+		_mat_cache["sangre_humeda"] = material
+	return _mat_cache["sangre_humeda"]
 
 
 static func _animar_mancha(marca: MeshInstance3D, final: Vector3, vida: float) -> void:
@@ -304,18 +308,30 @@ class ChorroSangre extends Node3D:
 	var fuerza := 1.0
 	var vida := 0.5
 	var intervalo := 0.1
-	var siguiente := 0.025
+	var siguiente := 0.0
+	var fase := 0.0
 
 	func _physics_process(dt: float) -> void:
 		vida -= dt
-		siguiente -= dt
 		if vida <= 0.0:
 			queue_free()
-		elif siguiente <= 0.0:
-			siguiente += intervalo
-			var salida := (global_basis * direccion + Vector3.DOWN * (0.3 - vida * 0.22)).normalized()
-			Efectos.blood_at(self, global_position + salida * 0.075, salida,
-				fuerza * lerpf(0.58, 1.0, clampf(vida * 1.8, 0.0, 1.0)), 0.48, 0.14)
+			return
+		siguiente -= dt
+		fase += dt
+		if siguiente > 0.0:
+			return
+		siguiente += 0.035
+		var pulso := 0.84 + 0.16 * sin(fase * TAU / intervalo)
+		var caudal := fuerza * pulso * lerpf(0.30, 1.0, smoothstep(0.0, 0.26, vida))
+		var dir := (global_basis * direccion).normalized()
+		var pos := global_position + dir * 0.08
+		var agua := get_tree().get_first_node_in_group("volumen_agua")
+		if agua != null and bool(agua.call("contiene", pos)):
+			agua.call("disolver_sangre", pos, caudal * 0.065)
+			return
+		var lateral := Vector3(randf_range(-0.1, 0.1), randf_range(-0.1, 0.1), randf_range(-0.1, 0.1))
+		var chorro_vel := (dir + lateral).normalized() * (1.7 + caudal * 6.2)
+		Efectos._crear_gota(self, pos, chorro_vel, clampf(caudal * 0.10, 0.042, 0.145), agua, true, true)
 
 
 ## Un emisor por pieza sigue la pose del modelo y del ragdoll.
@@ -391,23 +407,168 @@ static func herida(parte: Node3D, punto: Vector3, normal: Vector3, tamano: float
 	superficie.basis = Basis.looking_at(-n, Vector3.RIGHT if absf(n.y) > 0.9 else Vector3.UP)
 	if not seccion:
 		superficie.basis = superficie.basis.rotated(n, randf() * TAU)
-	for i in (5 if seccion else 3):
+	if seccion:
+		var nombre := str(parte.name)
+		var perfil := "cuello" if nombre == "Head" or (nombre == "UpperTorso" and eje == 1 and n.y > 0) else "miembro"
+		if perfil == "miembro" and "Torso" in nombre and eje == 1:
+			perfil = "tronco"
+		var cap := MeshInstance3D.new()
+		cap.mesh = _malla_seccion(perfil)
+		cap.scale = Vector3.ONE * tamano
+		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		superficie.add_child(cap)
+		return
+	for i in 3:
 		var capa := MeshInstance3D.new()
 		var malla := BoxMesh.new()
-		var k := (1.0 - i * 0.24) if i < 3 else 0.20
-		malla.size = Vector3(tamano * k, tamano * k * (0.20 if corte else 0.88), 0.018 if seccion else 0.008)
+		var k := 1.0 - i * 0.24
+		malla.size = Vector3(tamano * k, tamano * k * (0.20 if corte else 0.88), 0.008)
 		capa.mesh = malla
 		capa.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var colores := [Color8(115, 17, 24), Color8(77, 10, 18), Color8(170, 105, 91),
-			Color8(153, 31, 35), Color8(97, 13, 21)] if seccion else [Color8(92, 25, 24), Color8(53, 8, 9), Color8(27, 5, 7)]
-		capa.material_override = _mat_unshaded(colores[i])
+		capa.material_override = _mat_unshaded([Color8(92, 25, 24), Color8(53, 8, 9), Color8(27, 5, 7)][i])
 		superficie.add_child(capa)
 		capa.position.z = 0.01 + i * 0.006
-		if seccion and i > 0:
-			capa.rotation.z = randf_range(-0.44, 0.44)
-			if i >= 3:
-				capa.position.x = tamano * (-0.23 if i == 3 else 0.28)
-				capa.position.y = tamano * randf_range(-0.29, 0.29)
+
+
+static func _malla_seccion(perfil: String) -> ArrayMesh:
+	var clave := "seccion_" + perfil
+	if _mat_cache.has(clave):
+		return _mat_cache[clave]
+	_vigilar()
+	var cajas := [
+		[Vector3(0, 0, 0.006), Vector3(0.96, 0.95, 0.024), Color("65303a")],
+		[Vector3(0, 0, 0.022), Vector3(0.87, 0.83, 0.044), Color("b28668")],
+		[Vector3(0, 0, 0.040), Vector3(0.75, 0.71, 0.07), Color("701e30")],
+		[Vector3(-0.25, 0.17, 0.065), Vector3(0.18, 0.26, 0.07), Color("90434d")],
+		[Vector3(0.25, -0.16, 0.063), Vector3(0.16, 0.28, 0.05), Color("87404a")],
+	]
+	var hueso_y := 0.20 if perfil == "cuello" else (0.27 if perfil == "tronco" else 0.0)
+	cajas.append([Vector3(0, hueso_y, 0.081), Vector3(0.23, 0.20, 0.092), Color("cab29b")])
+	cajas.append([Vector3(0, hueso_y, 0.132), Vector3(0.105, 0.095, 0.022), Color("84594a")])
+	if perfil == "cuello":
+		cajas.append([Vector3(0, -0.15, 0.065), Vector3(0.25, 0.21, 0.09), Color("af9b8f")])
+		cajas.append([Vector3(0, -0.15, 0.111), Vector3(0.13, 0.10, 0.012), Color("321921")])
+	elif perfil == "tronco":
+		cajas.append([Vector3(-0.13, -0.15, 0.070), Vector3(0.22, 0.30, 0.115), Color("94625d")])
+		cajas.append([Vector3(0.16, -0.08, 0.073), Vector3(0.18, 0.29, 0.108), Color("683c45")])
+	else:
+		cajas.append([Vector3(0.17, 0.19, 0.065), Vector3(0.067, 0.16, 0.09), Color("b3a391")])
+	var cubo := BoxMesh.new()
+	cubo.size = Vector3.ONE
+	var vertices := SurfaceTool.new()
+	vertices.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var datos := cubo.get_mesh_arrays()
+	for caja in cajas:
+		for i in datos[Mesh.ARRAY_INDEX]:
+			vertices.set_color(caja[2])
+			vertices.set_normal(datos[Mesh.ARRAY_NORMAL][i])
+			vertices.add_vertex(caja[0] + datos[Mesh.ARRAY_VERTEX][i] * caja[1])
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 0.59
+	vertices.set_material(mat)
+	var resultado := vertices.commit()
+	_mat_cache[clave] = resultado
+	return resultado
+
+
+class RegueroSangre extends MeshInstance3D:
+	const MAXIMOS := 32
+	const GRUPO := &"regueros_sangre"
+	const RASTROS := &"rastros_sangre"
+	const MUESTREO := 0.075
+	var velocidad: Vector3
+	var normal: Vector3
+	var suelo: StaticBody3D
+	var agua: Node
+	var diametro: float
+	var tiempo := 0.0
+	var puntos: PackedVector3Array
+	var normales: PackedVector3Array
+	var punta: Vector3
+	var _geometria := ImmediateMesh.new()
+	var _rayo := PhysicsRayQueryParameters3D.new()
+
+	func iniciar(pos: Vector3) -> void:
+		global_transform = Transform3D(Basis.IDENTITY, pos)
+		punta = pos
+		puntos.append(pos)
+		normales.append(normal)
+		mesh = _geometria
+		material_override = Efectos._material_sangre()
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		set_instance_shader_parameter("reguero", true)
+		add_to_group(GRUPO)
+		add_to_group(RASTROS)
+
+	func _physics_process(dt: float) -> void:
+		tiempo += dt
+		if not is_instance_valid(suelo):
+			queue_free()
+			return
+		velocidad = (velocidad.slide(normal) + (Vector3.DOWN * 16.0).slide(normal) * dt) * exp(-4.8 * dt)
+		var proximo := punta + velocidad * dt
+		var espacio := get_world_3d().direct_space_state
+		_rayo.collision_mask = 1
+		_rayo.exclude = [suelo.get_rid()]
+		_rayo.from = punta + normal * 0.04
+		_rayo.to = proximo + normal * 0.04
+		var pared := espacio.intersect_ray(_rayo)
+		if pared.get("collider") is StaticBody3D and absf(Vector3(pared.normal).y) < 0.65:
+			_terminar()
+			return
+		_rayo.exclude = []
+		_rayo.from = proximo + Vector3.UP * 0.12
+		_rayo.to = proximo + Vector3.DOWN * 0.16
+		var apoyo := espacio.intersect_ray(_rayo)
+		if not apoyo.get("collider") is StaticBody3D or Vector3(apoyo.normal).y < 0.31:
+			Efectos._crear_gota(self, proximo, velocidad + Vector3.DOWN, diametro * 0.8, agua, false)
+			_terminar(false)
+			return
+		if is_instance_valid(agua) and agua.call("contiene", apoyo.position):
+			agua.call("disolver_sangre", apoyo.position, pow(diametro, 3.0) * 13.0)
+			_terminar(false)
+			return
+		punta = apoyo.position
+		normal = apoyo.normal
+		suelo = apoyo.collider
+		if puntos[-1].distance_to(punta) > MUESTREO:
+			puntos.append(punta)
+			normales.append(normal)
+		_dibujar()
+		if tiempo > 1.12 or puntos.size() >= 24 or velocidad.length_squared() < 0.035:
+			_terminar()
+
+	func _dibujar() -> void:
+		if puntos[0].distance_squared_to(punta) < 0.0003:
+			return
+		_geometria.clear_surfaces()
+		_geometria.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in range(puntos.size() + 1):
+			var p := puntos[i] if i < puntos.size() else punta
+			var n := normales[i] if i < normales.size() else normal
+			var antes := puntos[maxi(0, i - 1)]
+			var despues := puntos[i + 1] if i + 1 < puntos.size() else punta
+			var avance := (despues - antes).slide(n).normalized()
+			if avance.is_zero_approx():
+				avance = velocidad.slide(n).normalized()
+			var k := float(i) / puntos.size()
+			var ancho := diametro * (0.48 + 0.31 * k + 0.10 * sin(i * 2.7))
+			var lado := avance.cross(n) * ancho
+			var centro := p - global_position + n * 0.014
+			for signo in [-1.0, 1.0]:
+				_geometria.surface_set_normal(n)
+				_geometria.surface_set_uv(Vector2(0.5 + 0.5 * signo, k))
+				_geometria.surface_add_vertex(centro + lado * signo)
+		_geometria.surface_end()
+
+	func _terminar(charco := true) -> void:
+		set_physics_process(false)
+		remove_from_group(GRUPO)
+		if charco:
+			Efectos.splat(self, punta, normal, Color8(59, 6, 9), diametro * 1.65, 44, suelo, true)
+		Efectos._borrar_en(self, 44.0)
 
 
 class GotaSangre extends MeshInstance3D:
@@ -418,6 +579,8 @@ class GotaSangre extends MeshInstance3D:
 	var diametro := 0.1
 	var excluir: Array[RID] = []
 	var agua: Node
+	var corre := true
+	var filamento := false
 
 	func _physics_process(dt: float) -> void:
 		tiempo += dt
@@ -447,28 +610,74 @@ class GotaSangre extends MeshInstance3D:
 				if mesh != null and velocidad.length_squared() > 0.05:
 					var eje := velocidad.normalized()
 					var base := Basis.looking_at(eje, Vector3.RIGHT if absf(eje.y) > 0.97 else Vector3.UP)
-					global_basis = base.scaled_local(Vector3(diametro, diametro, diametro * clampf(velocidad.length() * 0.17, 1.0, 2.75)))
+					var rapidez := velocidad.length()
+					var largo := diametro * clampf(rapidez * 0.17, 1.0, 2.75)
+					if filamento:
+						var cohesion := 1.0 - smoothstep(0.08, 0.25, tiempo)
+						largo = lerpf(largo, maxf(largo, rapidez * 0.039), cohesion)
+					global_basis = base.scaled_local(Vector3(diametro, diametro, largo))
 				return
 			var suelo := golpe.collider as PhysicsBody3D
 			if suelo is StaticBody3D or suelo is RigidBody3D:
 				var normal: Vector3 = golpe.normal
 				var presion := maxf(0.0, -normal.dot(velocidad))
 				var expansion := clampf(1.0 + presion * 0.06, 1.0, 2.4)
-				Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), maxf(0.16, diametro * expansion * 1.9), 49, suelo, true)
+				var tamano := maxf(0.16, diametro * expansion * 1.9)
+				var arranque := velocidad.slide(normal).limit_length(6.0) * 0.52
+				if corre and suelo is StaticBody3D and normal.y > 0.31 and (arranque.length_squared() > 0.8 or normal.y < 0.975):
+					Efectos._iniciar_reguero(self, suelo, golpe.position, normal, arranque, diametro, agua)
+				Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), tamano, 49, suelo, true)
 				queue_free()
 				return
 			# Jugador y moto también usan la capa 1. La gota atraviesa sus cajas de juego.
 			excluir.append(golpe.rid)
 
 
+static func _iniciar_reguero(ctx: Node, suelo: StaticBody3D, pos: Vector3, normal: Vector3, velocidad: Vector3, diametro: float, agua: Node) -> void:
+	var arbol := ctx.get_tree()
+	var activos := arbol.get_nodes_in_group(RegueroSangre.GRUPO)
+	for activo in activos:
+		var r := activo as RegueroSangre
+		if r.suelo == suelo and r.punta.distance_squared_to(pos) < 0.04:
+			r.diametro = minf(0.23, pow(pow(r.diametro, 3) + pow(diametro, 3), 1.0 / 3.0))
+			r.velocidad = r.velocidad.lerp(velocidad, 0.22)
+			return
+	if activos.size() >= RegueroSangre.MAXIMOS:
+		return
+	var rastros := arbol.get_nodes_in_group(RegueroSangre.RASTROS)
+	if rastros.size() >= 104:
+		for anterior in rastros:
+			if not anterior.is_in_group(RegueroSangre.GRUPO) and not anterior.is_queued_for_deletion():
+				anterior.queue_free()
+				break
+	var reguero := RegueroSangre.new()
+	reguero.suelo = suelo
+	reguero.agua = agua
+	reguero.normal = normal
+	reguero.velocidad = velocidad
+	reguero.diametro = diametro
+	var escena := arbol.current_scene
+	(escena if escena != null else _raiz(ctx)).add_child(reguero)
+	reguero.iniciar(pos)
+
+
 static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, densidad := 1.0, apertura := 0.58) -> void:
-	var escena := ctx.get_tree().current_scene
-	var padre: Node = escena if escena != null else ctx
 	var agua := ctx.get_tree().get_first_node_in_group("volumen_agua")
 	if agua != null and bool(agua.call("contiene", pos)):
 		agua.call("disolver_sangre", pos, clampf(fuerza * sqrt(maxf(0.0, densidad)) * 0.72, 0.06, 2.0))
 		return
 	var salida := normal.normalized()
+	for i in mini(roundi(20 * fuerza * densidad), GotaSangre.MAXIMAS - GotaSangre.activas):
+		var escala := randf_range(0.055, 0.155) if i % 3 == 0 else randf_range(0.038, 0.087)
+		var diametro := escala * clampf(fuerza, 0.70, 1.70)
+		var dispersion := Vector3(randf_range(-apertura, apertura), randf_range(-apertura, apertura), randf_range(-apertura, apertura))
+		var velocidad := (salida + dispersion).normalized() * randf_range(3.0, 12.0) * minf(fuerza, 2.2)
+		_crear_gota(ctx, pos + salida * 0.025, velocidad, diametro, agua)
+
+
+static func _crear_gota(ctx: Node, pos: Vector3, velocidad: Vector3, diametro: float, agua: Node, corre := true, filamento := false) -> void:
+	if GotaSangre.activas >= GotaSangre.MAXIMAS:
+		return
 	_vigilar()
 	if not _mat_cache.has("gota_malla"):
 		var esfera := SphereMesh.new()
@@ -477,27 +686,26 @@ static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, de
 		esfera.radial_segments = 8
 		esfera.rings = 4
 		var material := StandardMaterial3D.new()
-		material.albedo_color = Color("8b1827")
-		material.roughness = 0.46
-		material.metallic_specular = 0.24
+		material.albedo_color = Color("66121d")
+		material.roughness = 0.33
+		material.metallic_specular = 0.32
 		esfera.material = material
 		_mat_cache["gota_malla"] = esfera
-	var malla: SphereMesh = _mat_cache["gota_malla"]
-	for i in mini(roundi(20 * fuerza * densidad), GotaSangre.MAXIMAS - GotaSangre.activas):
-		var gota := GotaSangre.new()
-		var escala := randf_range(0.055, 0.155) if i % 3 == 0 else randf_range(0.038, 0.087)
-		gota.diametro = escala * clampf(fuerza, 0.70, 1.70)
-		gota.mesh = malla
-		gota.agua = agua
-		gota.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		gota.scale = Vector3.ONE * gota.diametro
-		var dispersion := Vector3(randf_range(-apertura, apertura), randf_range(-apertura, apertura), randf_range(-apertura, apertura))
-		gota.velocidad = (salida + dispersion).normalized() * randf_range(3.0, 12.0) * minf(fuerza, 2.2)
-		padre.add_child(gota)
-		GotaSangre.activas += 1
-		gota.tree_exiting.connect(func(): GotaSangre.activas -= 1)
-		gota.global_position = pos + salida * 0.025
-		gota.reset_physics_interpolation()
+	var gota := GotaSangre.new()
+	gota.diametro = diametro
+	gota.mesh = _mat_cache["gota_malla"]
+	gota.agua = agua
+	gota.corre = corre
+	gota.filamento = filamento
+	gota.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	gota.scale = Vector3.ONE * diametro
+	gota.velocidad = velocidad
+	var escena := ctx.get_tree().current_scene
+	(escena if escena != null else _raiz(ctx)).add_child(gota)
+	GotaSangre.activas += 1
+	gota.tree_exiting.connect(func(): GotaSangre.activas -= 1)
+	gota.global_position = pos
+	gota.reset_physics_interpolation()
 
 
 ## trazadora: un trazo luminoso que viaja de la boca del cañón al impacto

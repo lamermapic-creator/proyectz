@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Heridas y sangre. El daño de cabeza conserva su multiplicador de salud. La unión del cuello se evalúa por energía local sin ese multiplicador. El mapa de tejidos internos está en los perfiles generados por `animaciones/blender/gore/bloques_zombis.py`. Los regueros usan una lámina anclada por consultas de superficie, con arrastre y un presupuesto de 32 activos. Conservar las pruebas de cuello, pendiente, manchas y agua.
+
 - Combate y atropellos. El disparo apuntado corrige el paralaje residual solo cuando la retícula toca un objetivo y la desviación entra en el margen del cañón. Los golpes comprueban el recorrido entre muestras. La moto erguida separa el barrido de objetivos de la colisión que frena el chasis. Conservar en `tests/balistica.gd` el blanco cercano con y sin cobertura, y en `tests/moto.gd` el avance tras el atropello y la protección detrás de una pared.
 
 - Posturas en el agua. El jugador compara la posición de la boca en cada postura con el nivel local. La corrección automática respeta el espacio del techo. Conservar los casos de agua somera y profunda en `tests/piscina_pruebas.gd`.

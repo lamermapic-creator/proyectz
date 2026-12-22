@@ -254,10 +254,29 @@ var _danio_brazo := 0.0
 var _trauma_cortes := {}
 
 
-func trauma_cortante(pieza: String, energia: float, direccion: Vector3) -> void:
+const UMBRAL_CUELLO := 110.0
+var _trauma_cuello := 0.0
+var _ultimo_trauma_cuello := -10.0
+
+
+func trauma_cortante(pieza: String, energia: float, direccion: Vector3, punto: Vector3) -> void:
+	if pieza == "Head":
+		# La lesión de la cabeza y la rotura del cuello son daños distintos.
+		var cabeza: Node3D = rig.P.Head
+		var cuello: RigPersonaje.Motor = rig.M.Neck
+		var local := cabeza.to_local(punto) - cuello.c1.origin
+		if absf(local.y) > 0.23 or absf(local.x) > 0.37 or absf(local.z) > 0.47:
+			return
+		_trauma_cuello *= exp(-maxf(0.0, reloj - _ultimo_trauma_cuello) * 2.2)
+		_trauma_cuello += energia
+		_ultimo_trauma_cuello = reloj
+		if _trauma_cuello >= UMBRAL_CUELLO:
+			separar_extremidad(pieza, direccion)
+		return
+
 	var acumulado := float(_trauma_cortes.get(pieza, 0.0)) + energia
 	_trauma_cortes[pieza] = acumulado
-	var umbral := 90.0 if pieza in ["UpperTorso", "LowerTorso"] else (75.0 if pieza == "Head" else 48.0)
+	var umbral := 90.0 if pieza in ["UpperTorso", "LowerTorso"] else 48.0
 	if acumulado >= umbral:
 		separar_extremidad(pieza, direccion)
 

@@ -21,6 +21,17 @@ func probar() -> void:
 			if perfil.preparar("zombi_" + variante, nombre) and perfil.bloques_restantes() >= 8:
 				completos += 1
 
+	var perfiles: Dictionary = Bloques.DATOS.get_meta("variantes")
+	var anatomia := true
+	for variante in perfiles.values():
+		for dato in [["UpperTorso", [2, 4, 5, 6]], ["LowerTorso", [2, 7]], ["Head", [2, 3]], ["LeftUpperLeg", [2, 9]]]:
+			var celdas: PackedInt32Array = variante[dato[0]]
+			var tejidos := {}
+			for i in range(4, celdas.size(), 4):
+				tejidos[celdas[i] >> 24] = true
+			for tejido in dato[1]:
+				anatomia = anatomia and tejidos.has(tejido)
+
 	var z := Zombi.new()
 	z.variante_visual = "policia"
 	z.deambula = false
@@ -50,8 +61,8 @@ func probar() -> void:
 	var recorte := visual != null and visual.mesh != null and restante > 0 and restante < base.bloques_restantes()
 	var otros := not (z.rig.P.LeftHand as Node3D).has_node("BloquesRestantes")
 	var disparo := await probar_arma(mundo)
-	var ok := disparo and completos == 180 and roza and rompe and recorte and hueco and intacto and amplia and localizada and otros and fisica
-	print("ROTURA_ZOMBIS perfiles=", completos, " roce=", roza, " rompe=", rompe, " hueco=", hueco,
+	var ok := anatomia and disparo and completos == 180 and roza and rompe and recorte and hueco and intacto and amplia and localizada and otros and fisica
+	print("ROTURA_ZOMBIS perfiles=", completos, " anatomía=", anatomia, " roce=", roza, " rompe=", rompe, " hueco=", hueco,
 		" disparo=", disparo, " lado_intacto=", intacto, " repetido=", amplia, " mano=", localizada, " piezas=", piezas.size(),
 		" antes=", base.bloques_restantes(), " después=", restante, " fallos=", int(not ok))
 	mundo.queue_free()

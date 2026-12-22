@@ -41,9 +41,92 @@ func probar() -> void:
 	var anclada := marca.position.is_equal_approx(local) and marca.get_parent() == pecho.get_node("Heridas")
 	var piezas := get_nodes_in_group("fragmentos_gore")
 	var fragmentos := piezas.size() == 4 and piezas.all(func(n): return n is RigidBody3D and n.linear_velocity.length() > 0.1)
-	var ok := perfiles and emite and rama and anclada and fragmentos
+	var cuello := await probar_cuello(mundo)
+	var suelo := await probar_flujo(mundo)
+	var ok := perfiles and emite and rama and anclada and fragmentos and cuello and suelo
 	print("HERIDAS_ZOMBI perfiles=", perfiles, " emite=", emite, " rama=", rama,
-		" anclada=", anclada, " fragmentos=", fragmentos, " fallos=", int(not ok))
+		" anclada=", anclada, " fragmentos=", fragmentos, " cuello=", cuello,
+		" reguero=", suelo, " fallos=", int(not ok))
 	mundo.queue_free()
 	await process_frame
 	quit(int(not ok))
+
+
+func probar_cuello(mundo: Node3D) -> bool:
+	var z := Zombi.new()
+	z.variante_visual = "civil"
+	z.position = Vector3(18, 8, 0)
+	mundo.add_child(z)
+	z.set_physics_process(false)
+	z.set_process(false)
+	var j := preload("res://escenas/jugador.tscn").instantiate() as Jugador
+	j.position = Vector3(18, 8, 6)
+	mundo.add_child(j)
+	j.set_physics_process(false)
+	j.set_process(false)
+	j.get_node("Animador").set_process(false)
+	var cabeza: Node3D = z.rig.P.Head
+	var arma := j.arsenal
+	arma._equipar("Pistola")
+	arma.modelo_mano.visible = true
+	arma.draw_until = -100.0
+	arma.last_shot = -100.0
+	j.aiming = true
+	j.en_suelo = true
+	var blanco := cabeza.to_global(Vector3(0, 0.08, 0))
+	j.camara.global_position = blanco + Vector3.BACK * 5.0
+	j.camara.look_at(blanco)
+	var boca := arma.modelo_mano.get_node("Muzzle") as Node3D
+	boca.global_transform = j.camara.global_transform
+	await esperar(3)
+	arma.shoot()
+	await esperar(4)
+	var rd := z._ragdoll
+	if z.vivo() or rd == null:
+		return false
+	var impacto_alto := cabeza.to_global(Vector3(0.0, 0.20, -0.40))
+	z.trauma_cortante("Head", 160.0, Vector3.FORWARD, impacto_alto)
+	for i in 4:
+		z.trauma_cortante("Head", 9.5, Vector3.FORWARD, cabeza.to_global(Vector3(0, -0.40, -0.28)))
+	await esperar(2)
+	var conserva := rd.has_node("J_Neck")
+	z.trauma_cortante("Head", 120.0, Vector3.FORWARD, cabeza.to_global(Vector3(0, -0.40, -0.28)))
+	await esperar(4)
+	var seccion: Node = cabeza.get_node_or_null("Heridas/Seccion")
+	var separa := not rd.has_node("J_Neck") and seccion != null and seccion.get_child(0) is MeshInstance3D
+	print("CUELLO disparo_comun=", conserva, " impacto_fuerte_local=", separa)
+	return conserva and separa
+
+
+func probar_flujo(mundo: Node3D) -> bool:
+	var rampa := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var caja := BoxShape3D.new()
+	caja.size = Vector3(6, 0.3, 6)
+	col.shape = caja
+	rampa.add_child(col)
+	rampa.position = Vector3(35, 2, 0)
+	rampa.rotation.z = 0.35
+	mundo.add_child(rampa)
+	await esperar(2)
+	var cima := rampa.to_global(Vector3(0, 0.15, 0))
+	Efectos._crear_gota(mundo, cima + Vector3.UP * 0.60, Vector3.DOWN * 2.5, 0.14, null)
+	var reguero: Efectos.RegueroSangre
+	for i in 36:
+		await esperar(1)
+		for rastro in get_nodes_in_group(Efectos.RegueroSangre.GRUPO):
+			if rastro.suelo == rampa:
+				reguero = rastro
+				break
+		if reguero != null:
+			break
+	if reguero == null:
+		return false
+	await esperar(ceili(Engine.physics_ticks_per_second * 0.54))
+	var final_local := rampa.to_local(reguero.punta)
+	var avanza := final_local.x < -0.30 and absf(final_local.y - 0.15) < 0.015
+	var cinta := reguero.puntos.size() >= 3 and reguero.mesh.get_surface_count() == 1
+	await esperar(ceili(Engine.physics_ticks_per_second * 0.75))
+	var termina := not reguero.is_physics_processing() and rampa.get_child_count() > 2
+	print("SANGRE_SUELO avanza=", avanza, " cinta=", cinta, " charco=", termina, " distancia=", final_local.x)
+	return avanza and cinta and termina

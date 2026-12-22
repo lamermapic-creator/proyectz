@@ -1,3 +1,9 @@
+## Heridas, anatomía y sangre en superficies
+
+- Un disparo a la cabeza puede matar al zombi y abrir una herida. Separar la cabeza requiere daño estructural concentrado en el cuello.
+- Los 12 zombis tienen volúmenes internos cuadrados horneados en Blender. Las roturas exponen hueso, músculos, tendones, cerebro, pulmones y órganos abdominales según la zona.
+- Los chorros cambian de presión y se deshacen en gotas. Al llegar al suelo la sangre pierde velocidad, corre pendiente abajo y alimenta charcos. En el agua se dispersa como tinte.
+
 ## Puntería, contacto y atropellos
 
 - Al apuntar directamente a un objetivo, el disparo compensa el pequeño desfase entre el cañón y la retícula. Los disparos conservan su dispersión y las estructuras siguen bloqueando la trayectoria.

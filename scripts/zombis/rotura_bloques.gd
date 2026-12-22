@@ -28,8 +28,8 @@ func impacto(parte: Node3D, punto: Vector3, direccion: Vector3, energia: float) 
 	var local := parte.to_local(punto)
 	var adelante := (parte.global_basis.inverse() * direccion).normalized()
 	var seleccion: Array[Vector3i] = []
-	var profundidad := lerpf(0.135, 0.46, smoothstep(52.0, 180.0, energia)) * sqrt(_paso / 0.20)
-	var radio := lerpf(0.25, 0.55, smoothstep(48.0, 165.0, energia)) * sqrt(_paso / 0.20)
+	var profundidad := lerpf(0.135, 0.46, smoothstep(52.0, 180.0, energia)) * maxf(0.95, sqrt(_paso / 0.20))
+	var radio := lerpf(0.25, 0.55, smoothstep(48.0, 165.0, energia)) * maxf(0.95, sqrt(_paso / 0.20))
 	var centro := local + adelante * profundidad
 	for celda: Vector3i in _vivos:
 		var delta := Vector3(celda) * _paso - centro
@@ -96,9 +96,13 @@ func _reconstruir() -> void:
 	var superficie := SurfaceTool.new()
 	superficie.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var mitad := _paso * 0.5
+	var paleta: PackedInt32Array = DATOS.get_meta("tejidos")
 	for celda: Vector3i in _vivos:
 		var centro := Vector3(celda) * _paso
-		var exterior := _color(_vivos[celda])
+		var datos: int = _vivos[celda]
+		var exterior := _color(datos)
+		var tinte := float(posmod(celda.x * 3 + celda.y * 7 + celda.z, 11)) / 10.0
+		var tejido := _color(paleta[datos >> 24]).darkened(tinte * 0.2)
 		for cara: Vector3i in CARAS:
 			var vecina := celda + cara
 			if _vivos.has(vecina):
@@ -107,7 +111,6 @@ func _reconstruir() -> void:
 			var x := (Vector3.UP if cara.y == 0 else Vector3.RIGHT).cross(normal) * mitad
 			var y := normal.cross(x)
 			var p := centro + normal * mitad
-			var tejido := Color("#671822").lerp(Color("#bc4b51"), float(posmod(celda.x * 3 + celda.y * 7 + celda.z, 11)) / 16.0)
 			var color := tejido if _extraidos.has(vecina) else exterior
 			for v in [p - x - y, p + x + y, p + x - y, p - x - y, p - x + y, p + x + y]:
 				superficie.set_normal(normal)
@@ -137,7 +140,8 @@ func _suelta(parte: Node3D, punto: Vector3, direccion: Vector3, rgb: int, energi
 	vista.mesh = _cubo
 	vista.scale = Vector3.ONE * _paso
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = _color(rgb).lerp(Color("#7c1f2a"), 0.57)
+	var paleta: PackedInt32Array = DATOS.get_meta("tejidos")
+	mat.albedo_color = _color(rgb).lerp(_color(paleta[rgb >> 24]), 0.65)
 	mat.roughness = 0.55
 	vista.material_override = mat
 	vista.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -153,7 +157,7 @@ func _suelta(parte: Node3D, punto: Vector3, direccion: Vector3, rgb: int, energi
 
 
 static func _color(rgb: int) -> Color:
-	return Color.hex((rgb << 8) | 255)
+	return Color.hex(((rgb & 0xffffff) << 8) | 255)
 
 
 static func _preparar_material() -> void:
