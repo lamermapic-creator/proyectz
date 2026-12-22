@@ -265,8 +265,8 @@ func _aplicar() -> void:
 	var ilum := iluminacion_lunar()
 	var energia_sol: float = clave.sol_energia * smoothstep(-0.05, 0.10, sol.y)
 	_energia_solar = energia_sol
-	# La luna entra cuando el sol ya se está apagando; cada luz conserva su propia dirección.
-	var puerta_luna := smoothstep(0.04, -0.03, sol.y)
+	# La luna no ilumina mientras el sol sigue sobre el horizonte; después entra con un fundido.
+	var puerta_luna := 0.0 if sol.y > 0.0 else smoothstep(0.0, -0.08, sol.y)
 	var energia_luna := lerpf(0.12, 0.32, ilum) * smoothstep(-0.03, 0.15, luna.y) * puerta_luna
 	var puerta_relleno := smoothstep(-0.05, -0.10, sol.y)
 	var energia_relleno := 0.10 * puerta_relleno * (1.0 - smoothstep(0.0, 0.07, energia_luna))

@@ -92,6 +92,19 @@ func _barrer_tramo(c: CicloDiaNoche, sol: DirectionalLight3D, luna_luz: Directio
 	comprobar(sombras == 0, "sin cambio brusco de sombra con luz activa en el %s de la fase %d" % [tramo, fase])
 
 
+func _comprobar_luna_tras_horizonte(c: CicloDiaNoche, luna_luz: DirectionalLight3D) -> void:
+	for fase in 8:
+		c.poner_indice_fase(fase)
+		var hora := 0.0
+		var adelantos := 0
+		while hora < 24.0:
+			c.poner_hora(hora)
+			if c.direccion_sol().y > 0.0 and (luna_luz.light_energy > 0.0 or luna_luz.shadow_enabled):
+				adelantos += 1
+			hora += 0.02
+		comprobar(adelantos == 0, "la luna no ilumina ni proyecta sombra con el sol sobre el horizonte en la fase %d" % fase)
+
+
 func probar() -> void:
 	comprobar(CicloDiaNoche.SEGUNDOS_DIA == 900.0, "el día dura 15 minutos reales")
 	comprobar(CicloDiaNoche.SEGUNDOS_NOCHE == 900.0, "la noche dura 15 minutos reales")
@@ -222,6 +235,7 @@ func probar() -> void:
 		energia_previa = sol.light_energy
 		dir_previa = sol.global_transform.basis.z
 	_barrer_transicion(c, sol, luna_luz)
+	_comprobar_luna_tras_horizonte(c, luna_luz)
 
 	c.poner_hora(10.0)
 	var hora_antes := c.hora
