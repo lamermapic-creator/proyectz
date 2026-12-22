@@ -112,6 +112,11 @@ var _ultima_vista_t := -99.0
 var _ultima_vista_pos := Vector3.ZERO
 var _ultima_vista_vel := Vector3.ZERO
 var flanco := 0 # asignado por el director: centro, izquierda o derecha
+var rol_corte := false # corta la línea de huida cuando el grupo es grande
+var _jauria_emit_t := -99.0
+var _jauria_gen := 0
+var _jauria_saltos := 99
+var _jauria_confianza := 0.0
 var _anim_acumulada := 0.0
 var _proxima_pose := 0.0
 const GRUPO_VOCES := &"voces_zombis"
@@ -428,8 +433,11 @@ func _interceptar(pos: Vector3, velocidad: Vector3) -> Vector3:
 	var eje := delta.normalized()
 	if avance.length_squared() > 0.25:
 		eje = avance.normalized()
+	var extra := Vector3.ZERO
+	if rol_corte and avance.length_squared() > 0.25:
+		extra = eje * float(C.ZOMBI.JauriaCorte)
 	var lado := eje.cross(Vector3.UP) * float(flanco)
-	var meta := pos + (avance + lado * 3.8) * peso
+	var meta := pos + (avance + extra + lado * 3.8) * peso
 	# No dirigir la pinza al otro lado de una fachada ni a otra planta.
 	if meta.distance_squared_to(pos) < 0.04:
 		return pos
@@ -532,12 +540,16 @@ func _paso_vista() -> void:
 	var j := _jugador()
 	if ve > 0.0 and sospecha >= 1.0:
 		# le ha visto: sabe dónde está y hacia dónde va
+		var acaba_de_ver := not _visto
 		_visto = true
 		_ultima_vista_t = reloj
 		_ultima_vista_pos = j.global_position
 		_ultima_vista_vel = j.get("vel_real")
 		_percibir(j.global_position, 1.0, true)
+		if acaba_de_ver or reloj - _jauria_emit_t >= float(C.ZOMBI.JauriaEnfriamiento):
+			_avisar_jauria(0)
 	elif _visto and reloj - _ultima_vista_t > 0.4:
+		_avisar_jauria(0, true)
 		_perder_vista()
 	elif ve > 0.0 and sospecha >= float(C.ZOMBI.VistaSospecha) and reloj - _vislumbre_t > 0.5:
 		_vislumbre_t = reloj
@@ -554,7 +566,12 @@ func _cuanto_ve() -> float:
 	var ojos := global_position + Vector3(0, 2.0, 0)
 	var hacia := j.global_position - ojos
 	var d := hacia.length()
-	var alcance := float(C.ZOMBI.VistaAlcance) * float(postura.Sight) * (1.0 + 0.3 * alerta)
+	# Luz cacheada una vez por tick: de día se ve más lejos y la sospecha sube antes.
+	# La periférica y el contacto a quemarropa no se recortan.
+	var luz := ExposicionLuz.factor_jugador(self)
+	var k_alcance := lerpf(float(C.ZOMBI.VistaLuzPisoAlcance), 1.0, clampf(luz, 0.0, 1.0))
+	var k_rapidez := lerpf(float(C.ZOMBI.VistaLuzPisoRapidez), 1.0, clampf(luz, 0.0, 1.0))
+	var alcance := float(C.ZOMBI.VistaAlcance) * float(postura.Sight) * (1.0 + 0.3 * alerta) * k_alcance
 	var periferica := float(C.ZOMBI.VistaPeriferica) * float(postura.Near)
 	if d > maxf(alcance, periferica):
 		return 0.0
@@ -570,7 +587,7 @@ func _cuanto_ve() -> float:
 	var k_ang := (0.6 + 0.4 * (1.0 - ang / float(C.ZOMBI.VistaAngulo))) if en_cono else 0.5
 	var rapidez_j := Rbx.flat(j.get("vel_real")).length()
 	var k_mov := 0.7 if rapidez_j < 0.5 else 1.0 + minf(rapidez_j / 14.0, 1.0) * 0.8 # quieto se ve menos
-	return float(C.ZOMBI.VistaRapidez) * fraccion_visible * k_dist * k_ang * k_mov * (1.0 + 0.8 * alerta)
+	return float(C.ZOMBI.VistaRapidez) * fraccion_visible * k_dist * k_ang * k_mov * (1.0 + 0.8 * alerta) * k_rapidez
 
 
 ## parte del jugador a la vista (0..1): rayos a su cabeza, pecho y cadera (las piezas reales del muñeco, así
@@ -696,6 +713,10 @@ func _cambiar(nuevo: Estado) -> void:
 			_pausa_hasta = reloj + _rng.randf_range(1.0, 4.0)
 			_busqueda.clear()
 			_busqueda_dir = Vector3.ZERO
+			rol_corte = false
+			var dz_libre := _director()
+			if dz_libre:
+				dz_libre.liberar_busqueda(self)
 		Estado.INVESTIGAR, Estado.PERSEGUIR:
 			if pista != null:
 				_ir_a(pista.pos)
@@ -787,6 +808,9 @@ func _paso_buscar() -> void:
 	if _destino == null:
 		_ir_a(_busqueda.pop_front())
 	if _llegado(2.0) or (_atascado() and not _rodear()):
+		var dz_marca := _director()
+		if dz_marca != null and _destino != null:
+			dz_marca.marcar_busqueda_hecha(self, _destino as Vector3)
 		_destino = null
 		_mirar_hasta = reloj + float(C.ZOMBI.BuscarMirar)
 		return
@@ -808,6 +832,11 @@ func _preparar_busqueda() -> void:
 		# no sabe hacia dónde iba: supone que se alejaba de él
 		dir = Rbx.flat(base - global_position)
 		dir = dir.normalized() if dir.length() > 0.1 else Vector3(sin(_var), 0, cos(_var))
+	var dz := _director()
+	if dz:
+		_busqueda = dz.asignar_busqueda(self, base, dir, int(C.ZOMBI.BuscarPuntos))
+		if not _busqueda.is_empty():
+			return
 	var radio := float(C.ZOMBI.BuscarRadio)
 	for i in int(C.ZOMBI.BuscarPuntos):
 		# el primero, hacia donde iba; los demás, a un lado y a otro y algo más lejos
@@ -1427,6 +1456,65 @@ func _jugador() -> Node3D:
 	if not is_instance_valid(_j):
 		_j = get_tree().get_first_node_in_group("jugador") as Node3D
 	return _j
+
+
+func _director() -> DirectorZombis:
+	return get_parent() as DirectorZombis
+
+
+## Comparte la última observación con la jauría cercana. No envía la posición en vivo
+## si este zombi ya no está viendo: usa la instantánea de _ultima_vista_*.
+func _avisar_jauria(saltos: int, forzar := false) -> void:
+	if estado == Estado.MUERTO or estado == Estado.CAIDO:
+		return
+	if not forzar and reloj - _jauria_emit_t < float(C.ZOMBI.JauriaEnfriamiento) and saltos == 0 and _jauria_gen > 0:
+		return
+	var dz := _director()
+	if dz == null:
+		return
+	_jauria_emit_t = reloj
+	var conf := 1.0 if _visto else float(C.ZOMBI.JauriaConfianza)
+	# Quien ve comparte con confianza de jauría, no con la certeza de su propia vista.
+	if saltos == 0:
+		conf = float(C.ZOMBI.JauriaConfianza) if not _visto else maxf(float(C.ZOMBI.JauriaConfianza), 0.78)
+	else:
+		conf = _jauria_confianza * float(C.ZOMBI.JauriaRelevo)
+	var pos := _ultima_vista_pos
+	var vel := _ultima_vista_vel
+	if pos == Vector3.ZERO and pista != null:
+		pos = pista.pos
+	_jauria_gen = dz.compartir_alerta(self, pos, vel, conf, saltos, _jauria_gen if saltos > 0 else 0)
+	_jauria_saltos = saltos
+	_jauria_confianza = conf
+
+
+## Recibe un aviso de un compañero: posición y rumbo observados, con confianza limitada.
+func recibir_alerta_jauria(pos: Vector3, vel: Vector3, confianza: float, saltos: int, gen: int) -> void:
+	if sordos or estado == Estado.MUERTO or not en_pie():
+		return
+	if _visto:
+		return # la vista directa manda
+	if gen == _jauria_gen and confianza <= _jauria_confianza + 0.02:
+		# Misma generación: actualiza la instantánea si el rastro sigue vivo, sin reavisar.
+		if pista != null and pista.del_jugador:
+			pista.pos = pos
+			pista.t = reloj
+		return
+	if confianza < 0.12:
+		return
+	_jauria_gen = gen
+	_jauria_saltos = saltos
+	_jauria_confianza = confianza
+	_ultima_vista_pos = pos
+	_ultima_vista_vel = vel
+	if Rbx.flat(vel).length() > 1.0:
+		_busqueda_dir = Rbx.flat(vel).normalized()
+	_percibir(pos, confianza, true)
+	# Un relevo como máximo: el director lo entrega en el mismo vaciado, sin cascada.
+	if saltos < int(C.ZOMBI.JauriaSaltos) and reloj - _jauria_emit_t >= float(C.ZOMBI.JauriaEnfriamiento):
+		var dz := _director()
+		if dz:
+			dz.encolar_relevo(self)
 
 
 func nombre_estado() -> String:

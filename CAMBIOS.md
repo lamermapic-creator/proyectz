@@ -1,3 +1,10 @@
+## Luz, sombra y jauría de zombis
+
+- En el Barrio del Canal la vista de los zombis usa la luz del ciclo y la sombra real del sol o de la luna. De día se ve más lejos y la sospecha sube antes; de noche y bajo techo cuesta más, con un mínimo jugable. La Zona de pruebas no tiene ciclo y el factor sigue en 1.
+- La exposición se calcula una vez por tick y la consultan el director y, más adelante, temperatura y sombras.
+- Si un zombi ve al jugador o lo pierde, avisa a los cercanos con la última posición y el rumbo, no con un seguimiento en vivo. El aviso respeta radio, paredes, sordos y un tope de relevos. El grupo se reparte flancos y puntos de búsqueda.
+- Pruebas: `tests/vista_luz.gd` y `tests/jauria_memoria.gd`.
+
 ## Ciclo día/noche en el Barrio del Canal
 
 - El Barrio del Canal, en Mapa libre y en Sobrevivir, tiene un ciclo de 15 minutos reales de día y 15 de noche. La partida arranca a las 09:45, con un aspecto cercano al del barrio actual. El reloj se detiene en pausa y vuelve a empezar al recargar o reintentar.

@@ -126,4 +126,29 @@ const ZOMBI := {
 	# HERIDAS (2026-11-10). Un golpe o una bala le dicen DE QUÉ LADO vino, no dónde está quien lo hizo.
 	"HeridaCerca": 12.0,     # studs (~3,7 m): a esta distancia sí sabe quién le ha dado (cuerpo a cuerpo, a quemarropa)
 	"HeridaRastro": 30.0,    # studs (~9 m) que avanza hacia donde vino el golpe para ver qué ha sido
+	# LUZ Y SOMBRA (vista). Sin CicloDiaNoche el factor es 1. El piso evita que la noche deje ciegos.
+	# El factor crudo (0..1) lo calcula ExposicionLuz; la vista lo aplica al alcance y a la sospecha.
+	"LuzDiaPlena": 1.0,          # mediodía soleado, jugador al descubierto
+	"LuzCrepusculo": 0.70,       # amanecer / atardecer a cielo abierto
+	"LuzLunaLlena": 0.56,        # noche de luna llena a cielo abierto
+	"LuzLunaNueva": 0.32,        # noche de luna nueva: ambiente mínimo, sin disco
+	"LuzSombra": 0.54,           # multiplicador si el astro dominante no llega (sombra o techo)
+	"LuzSombraEnergia": 0.08,    # energía mínima del astro para comprobar sombra geométrica
+	"LuzSombraHorizonte": 0.04,  # altura mínima del astro sobre el horizonte (componente Y)
+	"LuzSombraAlcance": 96.0,    # studs del rayo hacia el sol o la luna
+	"LuzSombraMuestras": 3,      # fotogramas de física iguales para aceptar un cambio de sombra
+	"LuzSombraSuavizado": 7.0,   # rapidez del fundido de sombra (sin parpadeos)
+	"VistaLuzPisoAlcance": 0.42, # fracción mínima de VistaAlcance aunque la noche sea oscura
+	"VistaLuzPisoRapidez": 0.48, # fracción mínima de VistaRapidez en la oscuridad
+	# JAURÍA. Memoria compartida local: última observación, nunca la posición en vivo si nadie ve.
+	"JauriaRadio": 38.0,         # studs a los que llega el aviso (la pared lo reduce como el ruido)
+	"JauriaConfianza": 0.62,     # confianza del aviso; menor que ver al jugador (1.0)
+	"JauriaDecae": 0.10,         # pérdida de confianza por segundo
+	"JauriaMemoria": 8.0,        # s que dura el rastro compartido
+	"JauriaEnfriamiento": 2.2,   # s mínimos entre avisos del mismo zombi
+	"JauriaSaltos": 1,           # relevos máximos; 0 = solo quien vio, 1 = un vecino puede repetir
+	"JauriaRelevo": 0.70,        # la confianza se multiplica por esto en cada relevo
+	"JauriaFlancoCada": 0.40,    # s entre reasignaciones de roles del grupo que persigue
+	"JauriaCorte": 9.0,          # studs por delante de la huida para el rol de corte
+	"JauriaBusquedaSep": 4.5,    # studs mínimos entre puntos de búsqueda reclamados
 }

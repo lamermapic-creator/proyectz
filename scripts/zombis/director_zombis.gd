@@ -26,6 +26,25 @@ var _turno := 0
 var region: NavigationRegion3D
 var tiempo_horneado_ms := 0.0
 
+## Memoria compartida de la jauría: última observación, nunca la posición en vivo
+## si nadie está viendo al jugador.
+var jauria_pos := Vector3.ZERO
+var jauria_vel := Vector3.ZERO
+var jauria_t := -99.0
+var jauria_confianza := 0.0
+var jauria_saltos := 0
+var jauria_gen := 0
+var _jauria_roles_t := -99.0
+var reloj_jauria := 0.0
+## Puntos de búsqueda reclamados: cada entrada {zombi, pos, t}
+var _busqueda_claims: Array[Dictionary] = []
+## Lista de zombis reutilizada en el tick: evita pedir el grupo en cada aviso.
+var _zombis_cache: Array[Zombi] = []
+var _zombis_cuadro := -1
+## Avisos pendientes del tick. Se vacían juntos para no repetir rayos por cada origen.
+var _cola_alertas: Array[Dictionary] = []
+var _entregando := false
+
 
 ## Hornea la navegación con la geometría (StaticBody3D, capa 1) que cuelga de "geometria".
 ## limites: si se da, solo se hornea esa zona (más rápido en mapas grandes).
@@ -94,7 +113,13 @@ var _inicio_j = null            # dónde estaban los pies del jugador al empezar
 ## por y = -1374, vivo y sin reinicio). Por debajo de FondoMundo recibe un daño mortal por el contrato de siempre
 ## (Jugador.recibir_danio): muere y el nivel se reinicia solo. Con el truco "invencible" no puede morir: vuelve al
 ## punto de partida. No toca jugador.gd; si algún día el Jugador trae su propio fondo, esto se puede quitar.
-func _physics_process(_dt: float) -> void:
+func _physics_process(dt: float) -> void:
+	# Una sola medida de luz por tick, reutilizada por todos los zombis y por sistemas futuros.
+	reloj_jauria += dt
+	ExposicionLuz.actualizar(self)
+	_refrescar_zombis()
+	_entregar_alertas()
+	_paso_jauria(dt)
 	if not is_instance_valid(_j):
 		_j = get_tree().get_first_node_in_group("jugador") as Node3D
 		if _j == null:
@@ -110,6 +135,318 @@ func _physics_process(_dt: float) -> void:
 		_j.call("notify", "Te has caído del mapa")
 	if _j.has_method("recibir_danio"):
 		_j.call("recibir_danio", 1e6) # (sin "desde": un daño sin origen no se puede bloquear)
+
+
+## Factor lumínico cacheado del jugador (1.0 si el nivel no tiene CicloDiaNoche).
+func factor_luz_jugador() -> float:
+	return ExposicionLuz.factor_jugador(self)
+
+
+func en_sombra_jugador() -> bool:
+	return ExposicionLuz.en_sombra_jugador(self)
+
+
+## ---------------------------------------------------------------- jauría
+func _paso_jauria(dt: float) -> void:
+	if not _busqueda_claims.is_empty():
+		_limpiar_claims()
+	if jauria_confianza > 0.0:
+		jauria_confianza = maxf(0.0, jauria_confianza - float(C.ZOMBI.JauriaDecae) * dt)
+		if _ahora() - jauria_t > float(C.ZOMBI.JauriaMemoria) or jauria_confianza <= 0.02:
+			jauria_confianza = 0.0
+	if _ahora() - _jauria_roles_t >= float(C.ZOMBI.JauriaFlancoCada):
+		_jauria_roles_t = _ahora()
+		asignar_roles_jauria()
+
+
+func _refrescar_zombis() -> void:
+	var cuadro := Engine.get_physics_frames()
+	if cuadro == _zombis_cuadro:
+		return
+	_zombis_cuadro = cuadro
+	_zombis_cache.clear()
+	for n in zombis():
+		var z := n as Zombi
+		if z != null and is_instance_valid(z):
+			_zombis_cache.append(z)
+
+
+func _vivos() -> Array[Zombi]:
+	_refrescar_zombis()
+	return _zombis_cache
+
+
+func _ahora() -> float:
+	return reloj_jauria
+
+
+## Confianza vigente del rastro compartido (con decaimiento temporal).
+func confianza_jauria() -> float:
+	if jauria_confianza <= 0.0:
+		return 0.0
+	if _ahora() - jauria_t > float(C.ZOMBI.JauriaMemoria):
+		return 0.0
+	return jauria_confianza
+
+
+## Instantánea compartida. No consulta la posición actual del jugador.
+func posicion_jauria() -> Vector3:
+	return jauria_pos
+
+
+func velocidad_jauria() -> Vector3:
+	return jauria_vel
+
+
+## Un zombi que ve (o acaba de perder) al jugador comparte la última observación.
+## saltos = 0 en el origen; los receptores pueden relevar hasta JauriaSaltos.
+## La memoria se actualiza al momento; la entrega a vecinos se agrupa en el vaciado.
+func compartir_alerta(origen: Zombi, pos: Vector3, vel: Vector3, confianza: float, saltos: int, gen := 0) -> int:
+	if origen == null or not origen.en_pie():
+		return gen
+	if saltos > int(C.ZOMBI.JauriaSaltos):
+		return gen
+	var ahora := _ahora()
+	if gen <= 0:
+		if ahora - jauria_t > float(C.ZOMBI.JauriaMemoria) * 0.5 or confianza >= jauria_confianza:
+			jauria_gen += 1
+		gen = jauria_gen
+	# La memoria guarda la instantánea observada, no un seguimiento en vivo.
+	if saltos == 0 or confianza >= jauria_confianza:
+		jauria_pos = pos
+		jauria_vel = vel
+		jauria_t = ahora
+		jauria_confianza = confianza
+		jauria_saltos = saltos
+	_cola_alertas.append({
+		"origen": origen, "pos": pos, "vel": vel, "confianza": confianza, "saltos": saltos, "gen": gen
+	})
+	_entregar_alertas()
+	return gen
+
+
+## El receptor pide un relevo; se entrega al terminar el lote actual, sin recursión.
+func encolar_relevo(z: Zombi) -> void:
+	if z == null or not z.en_pie():
+		return
+	z._avisar_jauria(z._jauria_saltos + 1)
+
+
+func _entregar_alertas() -> void:
+	if _entregando or _cola_alertas.is_empty():
+		return
+	_entregando = true
+	var guarda := 0
+	while not _cola_alertas.is_empty() and guarda < 4:
+		guarda += 1
+		var lote: Array[Dictionary] = _cola_alertas
+		_cola_alertas = []
+		_repartir_lote(lote)
+	_cola_alertas.clear()
+	_entregando = false
+
+
+func _repartir_lote(lote: Array[Dictionary]) -> void:
+	if Zombi.sordos or lote.is_empty():
+		return
+	var mundo := get_world_3d()
+	var radio_base := float(C.ZOMBI.JauriaRadio)
+	var oclusion := float(C.RUIDO.Oclusion)
+	for z in _vivos():
+		if z == null or not z.en_pie() or z._visto:
+			continue
+		var mejor: Dictionary = {}
+		var mejor_d := INF
+		var oreja := z.global_position + Vector3(0, 1.9, 0)
+		for aviso in lote:
+			var origen := aviso.origen as Zombi
+			if origen == null or origen == z or not is_instance_valid(origen) or not origen.en_pie():
+				continue
+			var oreja_o := origen.global_position + Vector3(0, 1.9, 0)
+			var d := oreja_o.distance_to(oreja)
+			var radio := radio_base * z.oido
+			if d > radio:
+				continue
+			if _pared_entre(oreja_o, oreja, mundo):
+				radio *= oclusion
+			if d > radio:
+				continue
+			var conf := float(aviso.confianza)
+			if mejor.is_empty() or conf > float(mejor.confianza) + 0.001 \
+					or (absf(conf - float(mejor.confianza)) <= 0.001 and d < mejor_d):
+				mejor = aviso
+				mejor_d = d
+		if not mejor.is_empty():
+			z.recibir_alerta_jauria(mejor.pos, mejor.vel, float(mejor.confianza), int(mejor.saltos), int(mejor.gen))
+
+
+func _pared_entre(a: Vector3, b: Vector3, mundo: World3D) -> bool:
+	if mundo == null:
+		return false
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1)
+	return not mundo.direct_space_state.intersect_ray(q).is_empty()
+
+
+## Reparte centro, flancos y corte según la posición del grupo y la huida observada.
+func asignar_roles_jauria() -> void:
+	var grupo: Array[Zombi] = []
+	for z in _vivos():
+		if z == null or not z.en_pie():
+			continue
+		if z.estado == Zombi.Estado.PERSEGUIR or z.estado == Zombi.Estado.ATACAR:
+			if z.pista != null and z.pista.del_jugador:
+				grupo.append(z)
+				continue
+		z.rol_corte = false
+	if grupo.size() < 2:
+		if grupo.size() == 1:
+			grupo[0].rol_corte = false
+		return
+	var presa := jauria_pos
+	var vel := Rbx.flat(jauria_vel)
+	if confianza_jauria() <= 0.05:
+		# Sin memoria vigente, usa la última vista de quien aún persigue.
+		for z in grupo:
+			if z._visto:
+				presa = z._ultima_vista_pos
+				vel = Rbx.flat(z._ultima_vista_vel)
+				break
+			presa = z.pista.pos
+	var eje := vel
+	if eje.length() < 0.4:
+		var centro := Vector3.ZERO
+		for z in grupo:
+			centro += z.global_position
+		centro /= float(grupo.size())
+		eje = Rbx.flat(presa - centro)
+	if eje.length() < 0.1:
+		eje = Vector3.FORWARD
+	eje = eje.normalized()
+	var lado := eje.cross(Vector3.UP)
+	var orden: Array[Zombi] = grupo.duplicate()
+	orden.sort_custom(func(a: Zombi, b: Zombi) -> bool:
+		return (a.global_position - presa).dot(lado) < (b.global_position - presa).dot(lado)
+	)
+	var corte: Zombi = null
+	if orden.size() >= 4 and vel.length() > 1.0:
+		var mejor := -INF
+		for z in orden:
+			var adelanto := (z.global_position - presa).dot(eje)
+			if adelanto > mejor:
+				mejor = adelanto
+				corte = z
+	var resto: Array[Zombi] = []
+	for z in orden:
+		z.rol_corte = z == corte
+		if z != corte:
+			resto.append(z)
+	if resto.is_empty():
+		return
+	if resto.size() == 1:
+		resto[0].flanco = 0
+		resto[0].rol_corte = false
+		return
+	resto[0].flanco = -1
+	resto[resto.size() - 1].flanco = 1
+	for i in range(1, resto.size() - 1):
+		resto[i].flanco = 0
+		resto[i].rol_corte = false
+	resto[0].rol_corte = false
+	resto[resto.size() - 1].rol_corte = false
+
+
+## Reparte puntos de registro distintos alrededor de la última posición y la huida.
+func asignar_busqueda(z: Zombi, base: Vector3, dir: Vector3, cuantos: int) -> Array[Vector3]:
+	_limpiar_claims()
+	liberar_busqueda(z)
+	var salida: Array[Vector3] = []
+	if z == null or cuantos <= 0:
+		return salida
+	var rumbo := Rbx.flat(dir)
+	if rumbo.length() < 0.1:
+		rumbo = Rbx.flat(base - z.global_position)
+	if rumbo.length() < 0.1:
+		rumbo = Vector3(sin(z._var), 0.0, cos(z._var))
+	rumbo = rumbo.normalized()
+	var radio := float(C.ZOMBI.BuscarRadio)
+	var candidatos: Array[Vector3] = []
+	candidatos.append(base + rumbo * radio * 0.55)
+	candidatos.append(base + rumbo.rotated(Vector3.UP, 0.9) * radio * 0.85)
+	candidatos.append(base + rumbo.rotated(Vector3.UP, -0.9) * radio * 0.85)
+	candidatos.append(base + rumbo.rotated(Vector3.UP, 1.7) * radio)
+	candidatos.append(base + rumbo.rotated(Vector3.UP, -1.7) * radio)
+	candidatos.append(base + rumbo * radio)
+	candidatos.append(base + rumbo.rotated(Vector3.UP, 2.5) * radio * 0.7)
+	candidatos.append(base + rumbo.rotated(Vector3.UP, -2.5) * radio * 0.7)
+	var sep := float(C.ZOMBI.JauriaBusquedaSep)
+	for c in candidatos:
+		if salida.size() >= cuantos:
+			break
+		var p := z._punto_navegable(c)
+		if _punto_reclamado(p, sep):
+			continue
+		if _demasiado_cerca(p, salida, sep):
+			continue
+		salida.append(p)
+		_busqueda_claims.append({"zombi": z, "pos": p, "t": _ahora()})
+	# Si el grupo ya ocupó el abanico, completa con un desplazamiento lateral propio.
+	var intento := 0
+	while salida.size() < cuantos and intento < 8:
+		intento += 1
+		var ang := 0.7 * float(intento) * (1.0 if intento % 2 == 1 else -1.0)
+		var p := z._punto_navegable(base + rumbo.rotated(Vector3.UP, ang) * radio * (0.5 + 0.06 * intento))
+		if _punto_reclamado(p, sep * 0.6) or _demasiado_cerca(p, salida, sep * 0.6):
+			continue
+		salida.append(p)
+		_busqueda_claims.append({"zombi": z, "pos": p, "t": _ahora()})
+	return salida
+
+
+func marcar_busqueda_hecha(z: Zombi, punto: Vector3) -> void:
+	for i in range(_busqueda_claims.size() - 1, -1, -1):
+		var c: Dictionary = _busqueda_claims[i]
+		if c.zombi == z and (c.pos as Vector3).distance_to(punto) < 2.5:
+			_busqueda_claims.remove_at(i)
+
+
+func liberar_busqueda(z: Zombi) -> void:
+	for i in range(_busqueda_claims.size() - 1, -1, -1):
+		if _busqueda_claims[i].zombi == z:
+			_busqueda_claims.remove_at(i)
+
+
+func puntos_reclamados() -> Array[Vector3]:
+	_limpiar_claims()
+	var pts: Array[Vector3] = []
+	for c in _busqueda_claims:
+		pts.append(c.pos)
+	return pts
+
+
+func _punto_reclamado(p: Vector3, sep: float) -> bool:
+	for c in _busqueda_claims:
+		if (c.pos as Vector3).distance_to(p) < sep:
+			return true
+	return false
+
+
+func _demasiado_cerca(p: Vector3, lista: Array[Vector3], sep: float) -> bool:
+	for q in lista:
+		if q.distance_to(p) < sep:
+			return true
+	return false
+
+
+func _limpiar_claims() -> void:
+	var ahora := _ahora()
+	for i in range(_busqueda_claims.size() - 1, -1, -1):
+		var z: Zombi = _busqueda_claims[i].zombi
+		if z == null or not is_instance_valid(z) or not z.en_pie() or z.estado != Zombi.Estado.BUSCAR:
+			_busqueda_claims.remove_at(i)
+			continue
+		if ahora - float(_busqueda_claims[i].t) > float(C.ZOMBI.BuscarTiempo) + 2.0:
+			_busqueda_claims.remove_at(i)
+
 
 
 ## ---------------------------------------------------------------- depuración

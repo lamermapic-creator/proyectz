@@ -2,8 +2,8 @@
 
 > **Para quién:** cualquier persona o Claude que vaya a tocar el sigilo, los zombis o añadir algo que
 > haga ruido. **Estado:** v0 (oído) el 2026-10-23; **v1 (vista e ingenio) el 2026-10-24**; **arreglos de la
-> auditoría el 2026-11-10** (paredes, heridas de lejos, fondo del mundo), probada con 29 pruebas automáticas
-> en verde. Si cambias algo de esto, actualiza este documento en el mismo commit.
+> auditoría el 2026-11-10** (paredes, heridas de lejos, fondo del mundo); **luz, sombra y jauría el 2026-12-22**.
+> Si cambias algo de esto, actualiza este documento en el mismo commit.
 > (El archivo conserva su nombre, `RUIDO_Y_ZOMBIS.md`, porque otros documentos lo enlazan.)
 
 ## Índice
@@ -13,7 +13,7 @@
 4. [El sistema de ruido (`Ruido`)](#4-el-sistema-de-ruido-ruido)
 5. [Qué hace ruido y cuánto](#5-qué-hace-ruido-y-cuánto)
 6. [El zombi (`Zombi`)](#6-el-zombi-zombi)
-   - [Vista (v1)](#vista-v1) · [Ingenio (v1)](#ingenio-v1) · [Dificultad: cuánto tarda en verte](#dificultad-cuánto-tarda-en-verte)
+   - [Vista (v1)](#vista-v1) · [Luz y sombra](#luz-y-sombra-2026-12-22) · [Ingenio (v1)](#ingenio-v1) · [Dificultad: cuánto tarda en verte](#dificultad-cuánto-tarda-en-verte) · [Jauría](#jauría-y-memoria-compartida-2026-12-22)
 7. [El director (`DirectorZombis`) y la navegación](#7-el-director-directorzombis-y-la-navegación)
 8. [Contrato de objetivo (lo que deben cumplir los blancos de las armas)](#8-contrato-de-objetivo)
 9. [Daño, vida y muerte del jugador](#9-daño-vida-y-muerte-del-jugador)
@@ -257,6 +257,8 @@ Cada `VistaIntervalo` (0,1 s) el zombi comprueba si ve al jugador (`Zombi._paso_
 
 1. **¿Está a su alcance?** El alcance depende de la postura del jugador: `VistaAlcance` (50 studs) ×
    `STANCE[postura].Sight` (de pie 1, agachado 0,6, tumbado 0,35), y crece un 30 % si el zombi está alerta.
+   En niveles con `CicloDiaNoche` ese alcance se multiplica por la luz del jugador (ver más abajo). La
+   periférica **no** se recorta con la luz.
 2. **¿Está en su campo de visión?** Dentro del cono (`VistaAngulo` = 60° a cada lado, 120° en total) o, aunque
    no mire, muy cerca: la **periférica** es `VistaPeriferica` × `STANCE[postura].Near` (de pie ~10 studs,
    agachado ~5,6, tumbado ~3,2).
@@ -271,12 +273,33 @@ Cada `VistaIntervalo` (0,1 s) el zombi comprueba si ve al jugador (`Zombi._paso_
 
 La vista y el oído se suman: un zombi que te persigue por el ruido también te sigue con la vista, y al revés.
 
+### Luz y sombra (2026-12-22)
+
+`scripts/zombis/exposicion_luz.gd` (`ExposicionLuz`) calcula la **exposición lumínica** del jugador. El
+director la actualiza **una vez por tick de física** y todos los zombis reutilizan ese valor: con 45
+zombis no se lanza un rayo por cabeza. La misma consulta queda lista para temperatura y sombras.
+
+- **Sin `CicloDiaNoche`** (Zona de pruebas, `nivel_pruebas.tscn`) el factor es **exactamente 1.0**. Las
+  pruebas de vista de siempre no cambian.
+- **Con ciclo** (Barrio del Canal) el factor combina `fraccion_dia()`, `fraccion_noche()`, `energia_luz()` e
+  `iluminacion_lunar()`: mediodía soleado > atardecer/amanecer > noche de luna llena > noche de luna nueva,
+  con transiciones suaves.
+- **Sombra geométrica:** si el astro dominante (sol de día, luna de noche con energía apreciable) está sobre
+  el horizonte, un rayo de capa 1 desde el jugador hacia ese astro decide si hay luz directa o techo/sombra.
+  El cambio se acepta tras `LuzSombraMuestras` ticks y se funde con `LuzSombraSuavizado` para no parpadear.
+- En `_cuanto_ve` la luz escala `VistaAlcance` y `VistaRapidez`, con piso `VistaLuzPisoAlcance` y
+  `VistaLuzPisoRapidez` para que la noche no deje ciegos. **Contacto** y **VistaPeriferica** siguen iguales.
+
+Consulta: `ExposicionLuz.factor_jugador(nodo)`, `ExposicionLuz.factor_en(...)`,
+`DirectorZombis.factor_luz_jugador()`.
+
 ### Ingenio (v1)
 - **Anticipa:** si te pierde de vista (te escondes tras una esquina), no va a donde te vio sino a donde
   **estarías** si seguiste igual: tu última posición + tu velocidad × `Anticipar` (1,2 s, máx. 12 studs).
 - **Registra la zona:** al buscarte (`BUSCAR`) recorre `BuscarPuntos` (3) sitios alrededor de donde te perdió,
   el primero hacia donde ibas y los demás a los lados, y en cada uno mira alrededor (`BuscarMirar`). Se rinde a
   los `BuscarTiempo` (20 s) como mucho. Si solo era un ruido cualquiera, mira alrededor y se va (como en v0).
+  El director reparte esos puntos entre el grupo para que no revisen todos el mismo sitio (ver jauría).
 - **Reacciona con un instante de retraso:** estando tranquilo, al oír o ver algo primero se gira hacia allí
   (`Reaccion`, 0,5 s) y luego se mueve. Da un respiro al jugador.
 - **Rodea obstáculos:** si se atasca (otro zombi, un muñeco, una esquina), prueba a rodearlo por un lado (hasta
@@ -301,6 +324,28 @@ persigue a 7,5 studs/s y tú corres a 14, así que corriendo puedes escapar, y l
 
 De espaldas no te ve (salvo la periférica, muy cerca). Medio cuerpo tapado (un muro bajo) lo hace más lento.
 Para ajustar la dificultad, toca primero `VistaRapidez` y `VistaAlcance` en `ZConfig.ZOMBI`.
+En el Canal, la noche y la sombra bajan alcance y rapidez; el piso de luz mantiene la partida jugable.
+
+### Jauría y memoria compartida (2026-12-22)
+
+Cuando un zombi **confirma** al jugador o **lo pierde de vista**, avisa a compañeros cercanos
+(`JauriaRadio`). No hay telepatía global:
+
+- El aviso lleva la **última posición observada**, el rumbo/velocidad estimados, la hora y una
+  **confianza** menor que el contacto visual (`JauriaConfianza`), con decaimiento (`JauriaDecae`,
+  `JauriaMemoria`). Si nadie ve al jugador, **nadie transmite su posición en vivo**.
+- El radio se recorta con pared (`RUIDO.Oclusion`), igual que el ruido. `Zombi.sordos` ignora el aviso.
+  `Zombi.ciegos` impide confirmar con la vista, así que no nace memoria visual.
+- Anti-cascada: `JauriaEnfriamiento` por zombi y como máximo `JauriaSaltos` relevos. El director
+  agrupa los avisos del tick, reutiliza la lista de zombis y no reabre la misma generación.
+- En persecución de grupo el director reasigna **centro, flanco izquierdo, flanco derecho** y, si hay
+  cuatro o más y el jugador huye, un **corte** por la línea de escape. `_interceptar` sigue respetando
+  paredes y navegación. Al crear el zombi se mantiene el turno 0 / −1 / +1 de siempre.
+- En `BUSCAR`, `DirectorZombis.asignar_busqueda` reclama puntos distintos alrededor de la última
+  posición y de la huida.
+
+El gruñido de siempre sigue existiendo: avisa de que *algo* pasa, sin decir dónde está el jugador.
+La memoria de jauría es el canal que sí comparte la última observación, y solo de cerca.
 
 ---
 
@@ -320,6 +365,9 @@ dz.crear_zombi(pies, giro_grados)       # pies = punto del suelo en studs
   malla, va en línea recta.
 - **Reaparecer** (`reaparecer`, `reaparecer_tras`): en el nivel de pruebas un zombi muerto vuelve a su sitio
   a los 20 s.
+- **Luz y jauría** (2026-12-22, `_physics_process`): cachea `ExposicionLuz` una vez por tick, vacía
+  los avisos de jauría en un solo reparto, decae la memoria compartida, reasigna flancos y limpia
+  reclamaciones de búsqueda. `factor_luz_jugador()` expone el factor cacheado.
 - **Red de seguridad: fondo del mundo** (2026-11-10, `_physics_process`). El suelo del nivel tiene bordes y
   nada paraba la caída (a los 12 s el jugador iba por y = −1374, vivo y sin reinicio). Si el jugador baja de
   `ZConfig.WORLD.FondoMundo` (−200 studs) recibe un daño mortal por su `recibir_danio` de siempre (sin
@@ -432,6 +480,8 @@ tests/ejecutar_pruebas.sh /ruta/a/Godot_v4.7.2 sigilo    # solo una
 | `ataque_pared` | a distancia de golpe con una pared de 1 stud en medio: ni pega ni nota al jugador en 8 s; al quitar la pared, sí; por encima de una barrera de 1 m, también |
 | `herida_lejos` | herido a 150 studs sin oír nada: se enfurece e investiga 30 studs hacia donde vino el golpe, sin saber dónde está el jugador; si oyó el disparo o lo tiene a 8 studs, sí lo sabe y persigue |
 | `fondo_mundo` | un zombi fuera del suelo (y uno derribado por el borde) desaparece y avisa con `murio`; el jugador muere al cruzar el fondo y el nivel se reinicia; invencible, vuelve al inicio |
+| `vista_luz` (`tests/vista_luz.gd`) | sin ciclo el factor es 1.0; día > luna llena > luna nueva; calle > interior; la noche no anula periférica ni contacto |
+| `jauria_memoria` (`tests/jauria_memoria.gd`) | aviso con posición y rumbo, radio y pared, sin posición en vivo, sin cascada infinita, sordos/ciegos, flancos distintos y búsqueda repartida |
 
 **Cuidado al escribir pruebas nuevas:** la oclusión funciona de verdad. Si el jugador corre hacia la fila de
 bloques naranjas del nivel, los bloques amortiguan sus pisadas y el zombi no le oye. Las pruebas usan la zona
@@ -475,24 +525,25 @@ fotogramas, como hace la prueba `rendimiento`.
 ## 13. Limitaciones conocidas y siguientes pasos
 
 Limitaciones:
-- **La luz no cuenta todavía:** no hay día/noche ni linterna; cuando los haya, bastará con multiplicar el
-  alcance de la vista (`_cuanto_ve`) por la luz que recibe el jugador.
+- **La linterna aún no entra en la vista:** el ciclo y la sombra geométrica sí; una linterna futura puede
+  sumarse en `ExposicionLuz`.
 - **La vista no distingue cuerpos:** otro zombi o un maniquí no tapan (solo el escenario, capa 1).
-- **Comunicación sencilla:** los zombis solo se avisan con gruñidos (que no dicen dónde está el jugador).
+- **El gruñido no dice dónde está el jugador.** La memoria de jauría sí comparte la última observación,
+  pero solo dentro de `JauriaRadio` y con relevos limitados.
 - **Animación sencilla:** los pies pueden resbalar algo; sin IK ni reacciones elaboradas.
 - **El fondo del mundo del jugador vive en el director** (red de seguridad): un nivel sin `DirectorZombis`
   no la tiene. Una moto sin piloto que se salga del mapa no está cubierta (es de KangooG).
 - **Herido de lejos, adivina la distancia:** avanza siempre `HeridaRastro` studs por golpe, esté el tirador a
   50 o a 500.
 - Las pisadas cambian de sonido según la superficie. El radio de detección aún depende de la fuerza del paso y la oclusión.
-- Las voces son síntesis original. Solo el gruñido de alerta avisa al grupo.
+- Las voces son síntesis original. El gruñido de alerta avisa de que algo pasa; la jauría comparte la última observación solo de cerca.
 - **Avisos al cerrar:** si al cerrar el juego está sonando un sonido, Godot avisa de recursos "leaked". Pasa
   también con el código original (comprobado con un disparo): es del motor y no afecta al juego.
 - **Jolt:** una vez, con la CPU del contenedor saturada, salió un aviso interno de Jolt (`CreateJob`). No se
   reprodujo en ejecuciones repetidas.
 
 Siguientes pasos propuestos (por orden):
-1. Luz (día/noche, linterna) en la vista + memoria compartida entre zombis cercanos.
+1. Linterna y temperatura usando `ExposicionLuz` (sombra / interior).
 2. Objetos arrojables para distraer (botellas, latas): son solo `Ruido.emitir` en el punto de impacto.
 3. LOD: zombis lejanos sin animar o a menos Hz; fusionar las ~50 mallas del muñeco en una con `Skeleton3D`.
 4. Sonidos reales y pisadas según superficie.
@@ -563,4 +614,4 @@ El Canal tiene doce puntos de aparición. Los zombis vuelven al reiniciar la esc
 
 Los intervalos de visión tienen fases distintas. A partir de 32 y 80 studs la pose se actualiza a unos 30 y 15 Hz, respectivamente. La física y los ataques siguen a su frecuencia habitual. La expresión facial se omite a más de 48 studs. F6 permite inspeccionar las poses a frecuencia completa.
 
-Ejecuta `godot --headless --fixed-fps 60 -s tests/coste_horda.gd` para medir 480 cuadros de simulación tras 120 de calentamiento con 45 zombis. Compara los percentiles en el mismo equipo y con carga equivalente. Esta prueba excluye el renderizado. `tests/barrio_interiores.gd` comprueba aparición, flancos, rutas, entradas, equipo, obstáculos, salto y apoyo.
+Ejecuta `godot --headless --fixed-fps 60 -s tests/coste_horda.gd` para medir 480 cuadros de simulación tras 120 de calentamiento con 45 zombis. Compara los percentiles en el mismo equipo y con carga equivalente. Esta prueba excluye el renderizado. `tests/barrio_interiores.gd` comprueba aparición, flancos, rutas, entradas, equipo, obstáculos, salto y apoyo. La luz y la jauría se cubren con `tests/vista_luz.gd` y `tests/jauria_memoria.gd`.
