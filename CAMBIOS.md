@@ -1,3 +1,8 @@
+## Superficie de agua que transmite el movimiento
+
+- El agua de la piscina y del Canal calcula localmente la altura y la velocidad de la superficie. Los pies empujan el agua durante el movimiento y desplazan más volumen al apoyarse o caer.
+- Las perturbaciones viajan entre puntos vecinos, se suman o se cancelan al encontrarse y rebotan en las paredes. El movimiento se interpola entre pasos de física para que los reflejos acompañen a la superficie.
+
 ## Ondas al correr y girar en el agua
 
 - El jugador y los zombis desplazan la superficie desde sus pisadas. Al correr en círculos, quedan ondas cortas que se cruzan y se disipan con el tiempo. La estela continua se reserva para la moto y los cuerpos que se desplazan sobre la superficie.

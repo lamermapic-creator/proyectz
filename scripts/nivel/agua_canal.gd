@@ -1,5 +1,6 @@
 extends Area3D
 ## El plano y los efectos físicos muestrean las mismas ondas en studs.
+const SuperficieAgua := preload("res://scripts/nivel/superficie_agua.gd")
 const GotasCanal := preload("res://scripts/nivel/gotas_canal.gd")
 const SUPERFICIE := preload("res://scripts/nivel/agua_canal.gdshader")
 const GRAVEDAD: float = preload("res://scripts/config/zconfig.gd").WORLD.Gravity
@@ -15,8 +16,6 @@ const RASTROS := 8
 const MAX_ESTELAS := 22
 const VIDA_ESTELA := 2.45
 const DURACION_RASTRO := 2.0
-const MAX_PULSOS := 16
-const VIDA_PULSO := 1.35
 # Dirección (radianes), amplitud, longitud de onda y velocidad angular.
 const ONDAS := [
 	Vector4(1.29, 0.030, 9.4, 0.0), Vector4(2.07, 0.018, 5.45, 0.0),
@@ -24,9 +23,9 @@ const ONDAS := [
 ]
 
 var _t := 0.0
-var _pulsos := PackedVector4Array()
-var _forma_pulsos := PackedVector4Array()
-var _pulsos_cambiaron := false
+var _superficie := SuperficieAgua.new()
+var _revision_publicada := -1
+var _pies_en_agua := {}
 var _corriente_mundo := Vector3.ZERO
 var _ondas := PackedVector4Array()
 var _rastros := PackedVector4Array()
@@ -57,6 +56,7 @@ var _subida_tintes := false
 func _ready() -> void:
 	add_to_group(GRUPO)
 	_corriente_mundo = Vector3(corriente_agua.x, 0.0, corriente_agua.y)
+	_superficie.preparar(Vector2(global_position.x, global_position.z), Vector2(ancho_agua, largo_agua), corriente_agua)
 	collision_layer = 0
 	collision_mask = 1 | 4 | Ragdoll.CAPA | Efectos.CAPA_CASQUILLOS
 	monitorable = false
@@ -178,11 +178,20 @@ func alcance_sumergido(perdigones: bool) -> float:
 	return 0.55 if perdigones else 1.35
 
 
-func impacto_agua(punto: Vector3, velocidad: Vector3, intensidad: float, ancho := 0.17) -> void:
+func impacto_agua(punto: Vector3, velocidad: Vector3, intensidad: float, ancho := 0.17, volumen_superficial := false) -> void:
 	if intensidad < 0.045:
 		return
 	punto.y = altura_en(punto)
-	_agregar_rastro(punto, intensidad)
+	if volumen_superficial:
+		var centro := Vector2(punto.x, punto.z)
+		if _superficie.abarca(centro):
+			_superficie.empujar(centro, Vector2(velocidad.x, velocidad.z), ancho, intensidad * 7.5)
+			# Intensidad negativa conserva el registro sin dibujar un segundo anillo.
+			_agregar_rastro(punto, -intensidad)
+		else:
+			_agregar_rastro(punto, intensidad)
+	else:
+		_agregar_rastro(punto, intensidad)
 	if _gotas == null or _t < _proxima_salpicadura:
 		return
 	var camara := get_viewport().get_camera_3d()
@@ -203,30 +212,11 @@ func paso_en_agua(punto: Vector3, velocidad: Vector3, peso: float) -> bool:
 	var marcha := Rbx.flat(velocidad).length()
 	if marcha < 0.45:
 		return true
-	# En agua más profunda llega a la superficie una perturbación más ancha y débil.
+	# La presión bajo el pie se reparte en un radio mayor si el apoyo queda profundo.
 	var apoyo := clampf(peso, 0.0, 1.0)
-	var fuerza := apoyo * lerpf(0.54, 0.27, smoothstep(0.12, 1.62, profundidad))
-	var huella := Vector2(punto.x, punto.z) + Vector2(velocidad.x, velocidad.z) * 0.022
-	var pulso := Vector4(huella.x, huella.y, _t, fuerza)
+	var fuerza := apoyo * lerpf(0.54, 0.26, smoothstep(0.12, 1.75, profundidad))
 	var dir := Vector2(velocidad.x, velocidad.z) / marcha
-	var forma := Vector4(dir.x, dir.y, lerpf(1.03, 1.22, smoothstep(0.8, 6.3, marcha)), profundidad)
-	_agregar_pulso(pulso, forma)
-	var centro := Vector2(global_position.x, global_position.z)
-	var distancia := huella - centro
-	var pared_x := centro.x + (1.0 if distancia.x >= 0.0 else -1.0) * ancho_agua * 0.5
-	var pared_z := centro.y + (1.0 if distancia.y >= 0.0 else -1.0) * largo_agua * 0.5
-	var dx := absf(pared_x - huella.x)
-	var dz := absf(pared_z - huella.y)
-	if minf(dx, dz) < 1.8:
-		# Fuente espejo detrás del borde. La onda que vuelve se suma con su fase.
-		if dx < dz:
-			pulso.x = pared_x * 2.0 - huella.x
-			forma.x *= -1.0
-		else:
-			pulso.y = pared_z * 2.0 - huella.y
-			forma.y *= -1.0
-		pulso.w *= 0.50
-		_agregar_pulso(pulso, forma)
+	_superficie.empujar(Vector2(punto.x, punto.z), dir, 0.52 + profundidad * 0.15, fuerza * 9.2)
 	if _gotas != null and _t >= _proxima_salpicadura:
 		punto.y = nivel
 		_proxima_salpicadura = _t + 0.045
@@ -234,15 +224,6 @@ func paso_en_agua(punto: Vector3, velocidad: Vector3, peso: float) -> bool:
 			_gotas.emitir(punto, velocidad * 0.37, fuerza * 0.50, 0.14)
 		Efectos.sonido.call_deferred(self, "Splash", punto, peso * 0.19, 1.22 - profundidad * 0.12)
 	return true
-
-
-func _agregar_pulso(pulso: Vector4, forma: Vector4) -> void:
-	if _pulsos.size() == MAX_PULSOS:
-		_pulsos.remove_at(0)
-		_forma_pulsos.remove_at(0)
-	_pulsos.append(pulso)
-	_forma_pulsos.append(forma)
-	_pulsos_cambiaron = true
 
 
 func retorno_gota(punto: Vector3, velocidad: float, radio: float) -> void:
@@ -338,6 +319,7 @@ func _salir(cuerpo: Node3D) -> void:
 		return
 	_cuerpos.erase(cuerpo)
 	_contactos.erase(cuerpo.get_instance_id())
+	_pies_en_agua.erase(cuerpo.get_instance_id())
 	_entradas.erase(cuerpo.get_instance_id())
 	_cerrar_estela(cuerpo.get_instance_id())
 	_sumergidos.erase(cuerpo.get_instance_id())
@@ -348,10 +330,10 @@ func _salir(cuerpo: Node3D) -> void:
 
 func _physics_process(dt: float) -> void:
 	_t += dt
-	while not _pulsos.is_empty() and _t - _pulsos[0].z > VIDA_PULSO:
-		_pulsos.remove_at(0)
-		_forma_pulsos.remove_at(0)
-		_pulsos_cambiaron = true
+	var camara := get_viewport().get_camera_3d()
+	if camara != null:
+		var posicion := camara.global_position
+		_superficie.enfocar(Vector2(posicion.x, posicion.z))
 	while not _estelas.is_empty() and _t - _estelas[0].z >= VIDA_ESTELA:
 		_estelas.pop_front()
 		_perfiles_estela.pop_front()
@@ -382,12 +364,40 @@ func _physics_process(dt: float) -> void:
 		cuerpo.profundidad_agua = lerpf(cuerpo.profundidad_agua, profundidad, 1.0 - exp(-dt * 16.0))
 		# Solo los cuerpos que desplazan agua de forma continua producen estela.
 		# Los bípedos desplazan agua con cada apoyo, en posiciones alternas.
+		if cuerpo is Jugador:
+			_desplazar_con_pies(cuerpo, velocidad, profundidad, dt)
 		if cuerpo is Moto:
 			var ancho := 0.40 + absf(cuerpo.global_basis.x.dot(Rbx.flat(velocidad).normalized())) * 0.45
 			_registrar_estela(cuerpo, pies, velocidad, profundidad, ancho)
 
+	_superficie.avanzar(dt)
 	if _gotas != null:
 		_gotas.avanzar(dt, self)
+
+
+func _desplazar_con_pies(jugador: Jugador, velocidad: Vector3, profundidad: float, dt: float) -> void:
+	var id := jugador.get_instance_id()
+	if profundidad < 0.04 or jugador.moto != null or is_instance_valid(jugador.ragdoll) or jugador.rig == null:
+		_pies_en_agua.erase(id)
+		return
+	var izquierdo: Vector3 = jugador.rig.P.LeftFoot.global_position
+	var derecho: Vector3 = jugador.rig.P.RightFoot.global_position
+	var anteriores: Array = _pies_en_agua.get(id, [izquierdo, derecho])
+	var actuales := [izquierdo, derecho]
+	_pies_en_agua[id] = actuales
+	if Rbx.flat(velocidad).length_squared() < 0.36:
+		return
+	for i in 2:
+		var pie: Vector3 = actuales[i]
+		var mov: Vector3 = pie - anteriores[i]
+		var rapidez := Rbx.flat(mov).length() / dt
+		if rapidez < 0.55 or rapidez > 25.0 or not contiene_xz(pie):
+			continue
+		var capa := altura_en(pie) - pie.y
+		if capa < -0.1 or capa > 1.76:
+			continue
+		var fuerza := smoothstep(0.55, 9.0, rapidez) * lerpf(1.0, 0.32, smoothstep(0.14, 1.56, capa))
+		_superficie.empujar(Vector2(pie.x, pie.z), Vector2(mov.x, mov.z), 0.48 + maxf(0.0, capa) * 0.17, fuerza * 15.0 * dt)
 
 
 func _contacto_pies(cuerpo: Node3D, pies: Vector3, velocidad: Vector3, desnivel: float, dt: float) -> void:
@@ -420,7 +430,7 @@ func _contacto_pies(cuerpo: Node3D, pies: Vector3, velocidad: Vector3, desnivel:
 	var fraccion := entrada_gota(anterior, pies)
 	var punto := anterior.lerp(pies, fraccion) if fraccion >= 0.0 else pies
 	var intensidad := clampf((-entrada.y - 1.8) / 12.0, 0.15, 1.0)
-	impacto_agua(punto, entrada, intensidad, 0.66 if cuerpo is Jugador else 0.52)
+	impacto_agua(punto, entrada, intensidad, 0.66 if cuerpo is Jugador else 0.52, true)
 
 
 func _paso_rigido(cuerpo: RigidBody3D, dt: float) -> void:
@@ -486,16 +496,14 @@ func _process(dt: float) -> void:
 		_calidad = clampi(Opciones.calidad, 0, 2)
 		_material.set_shader_parameter("pasos_reflejo", [0, 5, 9][_calidad])
 	_publicar_estelas(reloj_visual)
-	if _pulsos_cambiaron:
-		_material.set_shader_parameter("pulsos_activos", _pulsos.size())
-		if not _pulsos.is_empty():
-			var visibles := _pulsos.duplicate()
-			visibles.resize(MAX_PULSOS)
-			_material.set_shader_parameter("pulsos_pies", visibles)
-			var variaciones := _forma_pulsos.duplicate()
-			variaciones.resize(MAX_PULSOS)
-			_material.set_shader_parameter("forma_pisada", variaciones)
-		_pulsos_cambiaron = false
+	if _revision_publicada != _superficie.revision:
+		_superficie.publicar()
+		_material.set_shader_parameter("altura_local", _superficie.textura)
+		_material.set_shader_parameter("altura_local_anterior", _superficie.textura_anterior)
+		var borde := _superficie.origen - Vector2.ONE * SuperficieAgua.PASO * 0.5
+		_material.set_shader_parameter("rectangulo_local", Vector4(borde.x, borde.y, 1.0 / SuperficieAgua.ALCANCE, SuperficieAgua.PASO))
+		_revision_publicada = _superficie.revision
+	_material.set_shader_parameter("mezcla_altura_local", _superficie.fraccion(reloj_visual - _t))
 	_gotas.dibujar()
 	if not _actualizar_rastros and reloj_visual < _proxima_limpieza:
 		return
@@ -503,7 +511,7 @@ func _process(dt: float) -> void:
 	_proxima_limpieza = INF
 	for rastro in _rastros:
 		var caduca := rastro.z + DURACION_RASTRO
-		if caduca > reloj_visual:
+		if caduca > reloj_visual and rastro.w > 0.0:
 			activos.append(rastro)
 			_proxima_limpieza = minf(_proxima_limpieza, caduca)
 	_material.set_shader_parameter("rastros_activos", activos.size())

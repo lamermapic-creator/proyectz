@@ -53,6 +53,6 @@ La cámara bajo la superficie activa una pasada de absorción y neblina en funci
 
 Desde el punto de inicio, ve a la izquierda y un poco hacia atrás. El cartel **PRUEBAS DE AGUA** queda junto a los escalones. Puedes entrar por la zona somera, caminar hacia el fondo o saltar desde la plataforma. Es el mismo sistema de agua que usa el Canal, con una corriente nula y una superficie de fondo más tranquila.
 
-Las ondas del personaje salen de cada apoyo, también al correr. La moto y los cuerpos que se desplazan sobre la superficie conservan sus estelas continuas. Cuando las ondas se cruzan, dos crestas se refuerzan y una cresta frente a un valle se atenúa. Cerca de una pared, una parte de la onda vuelve hacia la piscina. Ejecuta `godot --headless --fixed-fps 60 -s tests/piscina_pruebas.gd` para verificar los apoyos, el rebote y la disipación.
+Los pies desplazan la superficie mientras se mueven, al apoyarse y al caer. El campo de agua calcula cómo viaja la perturbación entre puntos vecinos. Las ondas reflejan en los bordes físicos y se amortiguan en el borde móvil del campo. La cuadrícula de 64 × 64 cubre la piscina y sigue a la cámara en el Canal. La altura y los reflejos se interpolan entre los pasos de simulación. La moto y los cuerpos que se desplazan sobre la superficie conservan sus estelas continuas. Ejecuta `godot --headless --fixed-fps 60 -s tests/piscina_pruebas.gd` para verificar los apoyos, el rebote y la disipación.
 
 [Ver la piscina en la Zona de pruebas](capturas/piscina-pruebas.jpg).

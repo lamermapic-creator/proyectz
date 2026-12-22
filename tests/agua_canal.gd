@@ -100,7 +100,7 @@ func _probar_salto(j: Jugador, agua: Node, fondo: Vector3) -> bool:
 	await _esperar(15)
 	var sin_repetir: bool = cantidad == 1 and posmod(agua._indice - origen, agua.RASTROS) == 1
 	print("SALTO_AGUA emergio=", arriba, " impacto=", impacto.w, " contactos=", cantidad)
-	return arriba and sin_repetir and impacto.w > 0.35
+	return arriba and sin_repetir and absf(impacto.w) > 0.35
 
 
 func _probar_gotas(agua: Node) -> bool:

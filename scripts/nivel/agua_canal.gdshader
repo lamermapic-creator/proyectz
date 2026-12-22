@@ -6,9 +6,10 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform sampler2D escena : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D profundidad_escena : hint_depth_texture, repeat_disable, filter_nearest;
 uniform vec4 ondas[4];
-uniform vec4 pulsos_pies[16];
-uniform vec4 forma_pisada[16];
-uniform int pulsos_activos = 0;
+uniform sampler2D altura_local : repeat_disable, filter_linear;
+uniform sampler2D altura_local_anterior : repeat_disable, filter_linear;
+uniform float mezcla_altura_local = 1.0;
+uniform vec4 rectangulo_local;
 uniform float amplitud_ambiente = 1.0;
 uniform vec4 rastros[8];
 uniform vec4 estelas[22];
@@ -127,40 +128,31 @@ vec4 impacto_en(vec2 punto) {
 	return total;
 }
 
-// Sumar altura y pendiente con signo antes de calcular reflejos: dos crestas
-// coincidentes ganan altura, mientras que una cresta frente a un valle se atenúa.
-vec3 pisadas_en(vec2 punto) {
-	vec3 total = vec3(0.0);
-	for (int i = 0; i < pulsos_activos; i++) {
-		vec4 pulso = pulsos_pies[i];
-		float edad = reloj - pulso.z;
-		if (edad <= 0.0 || edad >= 1.35) {
-			continue;
-		}
-		vec2 delta = punto - pulso.xy - corriente * edad;
-		vec4 forma = forma_pisada[i];
-		// La perturbación rápida cerca del pie se abre más despacio al alejarse.
-		float centro = (1.28 + 0.29 * min(forma.w, 1.6)) * edad + 0.15 * sqrt(edad);
-		float longitudinal = dot(delta, forma.xy);
-		float compresion = 1.0 - 1.0 / (forma.z * forma.z);
-		float radio2 = max(0.0, dot(delta, delta) - longitudinal * longitudinal * compresion);
-		if (radio2 > (centro + 0.9) * (centro + 0.9)) {
-			continue;
-		}
-		float radio = sqrt(radio2);
-		float d = radio - centro;
-		float ancho = 0.20 + edad * 0.23 + forma.w * 0.115;
-		float k = 9.4 / (1.0 + edad * 0.48 + forma.w * 0.17);
-		float energia = pulso.w * 0.197 * smoothstep(0.0, 0.065, edad) *
-			(1.0 - smoothstep(0.31, 1.35, edad)) * inversesqrt(1.0 + 2.4 * radio);
-		float perfil = energia * exp(-d * d / (ancho * ancho));
-		float altura = perfil * cos(k * d);
-		float pendiente = -2.0 * d * altura / (ancho * ancho) - k * perfil * sin(k * d);
-		total.z += altura;
-		vec2 gradiente = delta - forma.xy * longitudinal * compresion;
-		total.xy += gradiente * (pendiente / max(radio, 0.12));
+float leer_altura(vec2 uv) {
+	return mix(textureLod(altura_local_anterior, uv, 0.0).r,
+		textureLod(altura_local, uv, 0.0).r, mezcla_altura_local);
+}
+
+vec2 uv_local(vec2 punto) {
+	return (punto - rectangulo_local.xy) * rectangulo_local.z;
+}
+
+float altura_agua_local(vec2 p) {
+	vec2 uv = uv_local(p);
+	vec2 distancia = min(uv, 1.0 - uv);
+	return leer_altura(uv) * smoothstep(0.0, 0.036, min(distancia.x, distancia.y));
+}
+
+vec2 pendiente_agua_local(vec2 p) {
+	vec2 uv = uv_local(p);
+	vec2 d = vec2(rectangulo_local.w * rectangulo_local.z, 0.0);
+	vec2 centro = min(uv, 1.0 - uv);
+	float margen = smoothstep(0.015, 0.045, min(centro.x, centro.y));
+	if (margen <= 0.0) {
+		return vec2(0.0);
 	}
-	return total;
+	return vec2(leer_altura(uv + d.xy) - leer_altura(uv - d.xy),
+		leer_altura(uv + d.yx) - leer_altura(uv - d.yx)) * (margen / (2.0 * rectangulo_local.w));
 }
 
 void vertex() {
@@ -169,7 +161,7 @@ void vertex() {
 		vec4 o = ondas[i];
 		VERTEX.y += o.z * sin(dot(o.xy, mundo.xz) - reloj * o.w);
 	}
-	VERTEX.y += clamp(estela_en(mundo.xz).z + impacto_en(mundo.xz).z + pisadas_en(mundo.xz).z, -0.18, 0.18);
+	VERTEX.y += clamp(estela_en(mundo.xz).z + impacto_en(mundo.xz).z + altura_agua_local(mundo.xz), -0.18, 0.18);
 	mundo.y += VERTEX.y;
 }
 
@@ -204,11 +196,11 @@ void fragment() {
 	float burbujas = smoothstep(0.46, 0.86, ruido(deriva * 8.3));
 	float espuma_rastro = estela.w * burbujas;
 	vec4 impacto = impacto_en(p);
-	vec2 pendientes_pie = pisadas_en(p).xy;
+	vec2 pendientes_pie = pendiente_agua_local(p);
 	// Una suma fuerte cambia la inclinación de forma gradual, sin cortar el
 	// reflejo con un límite recto independiente en cada eje.
 	inclinacion += impacto.xy / (1.0 + length(impacto.xy)) +
-		pendientes_pie / (1.0 + 2.1 * length(pendientes_pie));
+		pendientes_pie * (1.8 / (1.0 + 2.9 * length(pendientes_pie)));
 	espuma_rastro += impacto.w * burbujas;
 
 	vec3 n_mundo = normalize(vec3(-inclinacion.x, 1.0, -inclinacion.y));
