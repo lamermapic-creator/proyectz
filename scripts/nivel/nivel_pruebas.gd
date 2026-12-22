@@ -187,7 +187,7 @@ func _construir() -> void:
 
 
 const AGUA_PRUEBAS := preload("res://scripts/nivel/agua_canal.gd")
-const CENTRO_PISCINA := Vector3(-13.0, 0.54, 3.2)
+const CENTRO_PISCINA := Vector3(-13.0, 0.54, 8.5)
 const TAM_PISCINA := Vector2(6.8, 8.4)
 
 
