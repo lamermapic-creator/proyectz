@@ -217,8 +217,8 @@ func _piscina_pruebas(geometria: Node3D) -> void:
 	_caja(zona, "PlataformaSalto", Vector3(-2.25, 0.41, -3.5), Vector3(1.9, 0.82, 1.05), muro)
 	_caja(zona, "BordeSalto", Vector3(-2.25, 0.826, -3.04), Vector3(1.9, 0.01, 0.11), borde, false)
 	for i in 6:
-		_caja(zona, "MarcaFondo_%d" % i, Vector3(0, 0.091, -3.35 + i * 1.32),
-			Vector3(5.6, 0.002, 0.035), _mat(Color("#60797d")), false)
+		_caja(zona, "MarcaFondo_%d" % i, Vector3(-3.02, 0.091, -3.35 + i * 1.32),
+			Vector3(0.28, 0.002, 0.035), _mat(Color("#60797d")), false)
 	var cartel := Label3D.new()
 	cartel.name = "CartelAgua"
 	cartel.text = "PRUEBAS DE AGUA"

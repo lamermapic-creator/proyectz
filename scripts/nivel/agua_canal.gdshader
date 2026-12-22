@@ -138,8 +138,9 @@ vec3 pisadas_en(vec2 punto) {
 			continue;
 		}
 		vec2 delta = punto - pulso.xy - corriente * edad;
-		float centro = edad * 1.86 + 0.14;
 		vec4 forma = forma_pisada[i];
+		// La perturbación rápida cerca del pie se abre más despacio al alejarse.
+		float centro = (1.28 + 0.29 * min(forma.w, 1.6)) * edad + 0.15 * sqrt(edad);
 		float longitudinal = dot(delta, forma.xy);
 		float compresion = 1.0 - 1.0 / (forma.z * forma.z);
 		float radio2 = max(0.0, dot(delta, delta) - longitudinal * longitudinal * compresion);
@@ -149,7 +150,7 @@ vec3 pisadas_en(vec2 punto) {
 		float radio = sqrt(radio2);
 		float d = radio - centro;
 		float ancho = 0.20 + edad * 0.23 + forma.w * 0.115;
-		float k = 9.0 / (1.0 + edad * 0.38);
+		float k = 9.4 / (1.0 + edad * 0.48 + forma.w * 0.17);
 		float energia = pulso.w * 0.197 * smoothstep(0.0, 0.065, edad) *
 			(1.0 - smoothstep(0.31, 1.35, edad)) * inversesqrt(1.0 + 2.4 * radio);
 		float perfil = energia * exp(-d * d / (ancho * ancho));
@@ -203,7 +204,11 @@ void fragment() {
 	float burbujas = smoothstep(0.46, 0.86, ruido(deriva * 8.3));
 	float espuma_rastro = estela.w * burbujas;
 	vec4 impacto = impacto_en(p);
-	inclinacion += clamp(impacto.xy + pisadas_en(p).xy, vec2(-0.54), vec2(0.54));
+	vec2 pendientes_pie = pisadas_en(p).xy;
+	// Una suma fuerte cambia la inclinación de forma gradual, sin cortar el
+	// reflejo con un límite recto independiente en cada eje.
+	inclinacion += impacto.xy / (1.0 + length(impacto.xy)) +
+		pendientes_pie / (1.0 + 2.1 * length(pendientes_pie));
 	espuma_rastro += impacto.w * burbujas;
 
 	vec3 n_mundo = normalize(vec3(-inclinacion.x, 1.0, -inclinacion.y));

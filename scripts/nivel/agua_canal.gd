@@ -204,11 +204,12 @@ func paso_en_agua(punto: Vector3, velocidad: Vector3, peso: float) -> bool:
 	if marcha < 0.45:
 		return true
 	# En agua más profunda llega a la superficie una perturbación más ancha y débil.
-	var fuerza := peso * lerpf(0.56, 0.21, smoothstep(0.12, 1.62, profundidad))
-	var huella := Vector2(punto.x, punto.z) + Vector2(velocidad.x, velocidad.z) * (0.028 + profundidad * 0.023)
+	var apoyo := clampf(peso, 0.0, 1.0)
+	var fuerza := apoyo * lerpf(0.54, 0.27, smoothstep(0.12, 1.62, profundidad))
+	var huella := Vector2(punto.x, punto.z) + Vector2(velocidad.x, velocidad.z) * 0.022
 	var pulso := Vector4(huella.x, huella.y, _t, fuerza)
 	var dir := Vector2(velocidad.x, velocidad.z) / marcha
-	var forma := Vector4(dir.x, dir.y, lerpf(1.04, 1.48, smoothstep(0.8, 7.2, marcha)), profundidad)
+	var forma := Vector4(dir.x, dir.y, lerpf(1.03, 1.22, smoothstep(0.8, 6.3, marcha)), profundidad)
 	_agregar_pulso(pulso, forma)
 	var centro := Vector2(global_position.x, global_position.z)
 	var distancia := huella - centro
@@ -379,10 +380,11 @@ func _physics_process(dt: float) -> void:
 			cuerpo.velocity.y *= exp(-dt * 9.0 * inmerso)
 		var profundidad := clampf(desnivel, 0.0, 1.8)
 		cuerpo.profundidad_agua = lerpf(cuerpo.profundidad_agua, profundidad, 1.0 - exp(-dt * 16.0))
-		var ancho := 0.48 if cuerpo is Jugador else 0.40
+		# Solo los cuerpos que desplazan agua de forma continua producen estela.
+		# Los bípedos desplazan agua con cada apoyo, en posiciones alternas.
 		if cuerpo is Moto:
-			ancho += absf(cuerpo.global_basis.x.dot(Rbx.flat(velocidad).normalized())) * 0.45
-		_registrar_estela(cuerpo, pies, velocidad, profundidad, ancho)
+			var ancho := 0.40 + absf(cuerpo.global_basis.x.dot(Rbx.flat(velocidad).normalized())) * 0.45
+			_registrar_estela(cuerpo, pies, velocidad, profundidad, ancho)
 
 	if _gotas != null:
 		_gotas.avanzar(dt, self)
@@ -522,8 +524,6 @@ func _registrar_estela(cuerpo: Node3D, punto: Vector3, velocidad: Vector3, inmer
 	var posicion := Vector2(punto.x, punto.z)
 	var fuerza := smoothstep(0.035, 0.61, inmersion) * smoothstep(0.50, 6.5, relativa.length())
 	fuerza *= lerpf(0.12, 1.0, smoothstep(0.06, 0.48, radio))
-	if cuerpo is Jugador or cuerpo is Zombi:
-		fuerza *= lerpf(0.39, 0.75, smoothstep(2.1, 7.0, rapidez))
 	var largo := clampf(rapidez * 0.24, 0.56, 2.50)
 	var frente := Vector4(posicion.x, posicion.y, _t, fuerza)
 	var perfil := Vector4(eje.x, eje.y, radio, largo)

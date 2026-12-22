@@ -1,3 +1,8 @@
+## Ondas al correr y girar en el agua
+
+- El jugador y los zombis desplazan la superficie desde sus pisadas. Al correr en círculos, quedan ondas cortas que se cruzan y se disipan con el tiempo. La estela continua se reserva para la moto y los cuerpos que se desplazan sobre la superficie.
+- Los reflejos de las ondas superpuestas se suavizan según la pendiente total. La prueba de la piscina recorre una vuelta completa y verifica que queden ondas de pisada y se disipen al parar.
+
 ## Piscina de prácticas y ondas de pisadas
 
 - La Zona de pruebas tiene una piscina a la izquierda del inicio, un poco hacia atrás. Incluye escalones, un tramo somero, un fondo más profundo y una plataforma para saltar.
