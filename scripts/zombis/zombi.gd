@@ -1152,13 +1152,20 @@ func _process(dt: float) -> void:
 	_reaccion_balas.aplicar(rig, dt)
 	rig.aplicar()
 	var apoyo_actual := floori((_fase + PI * 0.5) / PI)
-	if apoyo_previo != apoyo_actual and vh > 1.4 and DisplayServer.get_name() != "headless":
+	if apoyo_previo != apoyo_actual and vh > 1.4:
 		var oyente := _jugador()
 		if oyente != null and oyente.global_position.distance_squared_to(global_position) < 26.0 * 26.0:
 			var pie: Node3D = rig.P.LeftFoot if apoyo_actual % 2 == 1 else rig.P.RightFoot
-			var consulta := PhysicsRayQueryParameters3D.create(pie.global_position + Vector3.UP * 0.4, pie.global_position + Vector3.DOWN * 0.8, 1)
-			var piso := get_world_3d().direct_space_state.intersect_ray(consulta)
-			Efectos.paso(self, pie.global_position, piso.get("collider"), 0.22 + minf(vh * 0.02, 0.21), 0.79, int(piso.get("shape", -1)))
+			var volumen := 0.22 + minf(vh * 0.02, 0.21)
+			var agua := get_tree().get_first_node_in_group("volumen_agua") if profundidad_agua > 0.045 else null
+			var apoyado_en_agua := false
+			if agua != null:
+				var tamano: Vector3 = pie.get_meta("size")
+				apoyado_en_agua = agua.paso_en_agua(pie.global_position - Vector3.UP * tamano.y * 0.5, velocity, volumen)
+			if not apoyado_en_agua and DisplayServer.get_name() != "headless":
+				var consulta := PhysicsRayQueryParameters3D.create(pie.global_position + Vector3.UP * 0.4, pie.global_position + Vector3.DOWN * 0.8, 1)
+				var piso := get_world_3d().direct_space_state.intersect_ray(consulta)
+				Efectos.paso(self, pie.global_position, piso.get("collider"), volumen, 0.79, int(piso.get("shape", -1)))
 	if jugador != null and global_position.distance_squared_to(jugador.global_position) > 48.0 * 48.0 and not Ruido.ver:
 		_etiqueta.visible = false
 		_dibujar_cono()

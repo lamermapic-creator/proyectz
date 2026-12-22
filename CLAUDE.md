@@ -1,6 +1,6 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
-- Piscina de la Zona de pruebas. Reutiliza `agua_canal.gd` con dimensiones y corriente propias. Las pisadas emiten ondas desde los apoyos del animador. Conservar `tests/piscina_pruebas.gd` para comprobar vadeo, rebote y disipación.
+- Piscina de la Zona de pruebas. Reutiliza `agua_canal.gd` con dimensiones y corriente propias. Las pisadas emiten ondas desde los apoyos del animador. Conservar `tests/piscina_pruebas.gd` para comprobar vadeo, giro, rebote y disipación. Los bípedos emiten pulsos de apoyo y la moto y los cuerpos rígidos conservan estelas continuas.
 
 - Entrada al agua. El Canal detecta el primer cruce descendente de los pies del personaje. Las gotas se integran con gravedad y arrastre hasta regresar a la superficie. Mantener los ensayos de salto, retorno de gotas y estela de vadeo en `tests/agua_canal.gd`.
 
