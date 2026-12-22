@@ -1,8 +1,8 @@
 ## Ciclo día/noche en el Barrio del Canal
 
 - El Barrio del Canal, en Mapa libre y en Sobrevivir, tiene un ciclo de 15 minutos reales de día y 15 de noche. La partida arranca a las 09:45, con un aspecto cercano al del barrio actual. El reloj se detiene en pausa y vuelve a empezar al recargar o reintentar.
-- El sol recorre un arco de este a oeste. Al ponerse, la luz pasa a la luna sin un salto brusco de sombras. La noche sigue legible: la luna llena ilumina más y la luna nueva deja un ambiente mínimo.
-- El cielo muestra una luna con mares suaves, terminador esférico y luz cenicienta, y un campo de estrellas sobrio que aparece en el crepúsculo y se oculta de día, cerca del horizonte y detrás de las nubes. Las fases siguen un ciclo fijo de ocho noches: luna llena, gibosa menguante, cuarto menguante, menguante cóncava, luna nueva, creciente cóncava, cuarto creciente y gibosa creciente.
+- El sol recorre un arco de este a oeste. El sol y la luna tienen luces direccionales propias: al cruzar el ocaso o el amanecer cada una conserva su dirección, la energía baja y sube sin saltos y la sombra se funde antes de cambiar de astro. La noche sigue legible: la luna llena ilumina más y la luna nueva deja un ambiente mínimo un poco más alto, sin perder el tono nocturno.
+- El cielo muestra una luna con mares suaves, terminador esférico y luz cenicienta. Gibosa, cuarto y creciente menguantes tienen el mismo brillo y la misma nitidez que sus equivalentes crecientes, también cuando una nube fina cruza el disco. Un campo de estrellas sobrio aparece en el crepúsculo y se oculta de día, cerca del horizonte y detrás de las nubes. Las fases siguen un ciclo fijo de ocho noches: luna llena, gibosa menguante, cuarto menguante, menguante cóncava, luna nueva, creciente cóncava, cuarto creciente y gibosa creciente.
 - F1, solo en el barrio, permite saltar a amanecer, mediodía, atardecer o noche, cambiar la velocidad del ciclo y avanzar la fase lunar. La Zona de pruebas y el menú no cambian.
 - Prueba: `tests/ciclo_dia_noche.gd`.
 

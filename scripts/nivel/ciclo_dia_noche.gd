@@ -76,11 +76,15 @@ var numero_dia := 1
 var desfase_fase := 0
 
 var _sol: DirectionalLight3D
+var _luna_luz: DirectionalLight3D
 var _ambiente: WorldEnvironment
 var _cielo: ShaderMaterial
 var _agua: Node
 var _hacia_luz := Vector3.UP
 var _energia_luz := 0.0
+var _energia_solar := 0.0
+var _energia_relleno := 0.0
+var _luna_manda := false
 
 
 func _ready() -> void:
@@ -88,6 +92,7 @@ func _ready() -> void:
 	_sol = get_parent().get_node_or_null("Sol") as DirectionalLight3D
 	_ambiente = get_parent().get_node_or_null("Ambiente") as WorldEnvironment
 	_duplicar_cielo()
+	call_deferred("_preparar_luz_lunar")
 	hora = HORA_INICIO
 	numero_dia = 1
 	desfase_fase = 0
@@ -97,6 +102,7 @@ func _ready() -> void:
 
 
 func _process(dt: float) -> void:
+	_sincronizar_sombras()
 	if get_tree().paused or pausado or velocidad == 0.0:
 		return
 	_avanzar(dt * velocidad)
@@ -204,6 +210,40 @@ func _direccion_astro(arco: float) -> Vector3:
 	return Vector3(sin(azimut) * c, sin(elevacion), cos(azimut) * c).normalized()
 
 
+func _preparar_luz_lunar() -> void:
+	if get_parent() == null:
+		return
+	_luna_luz = get_parent().get_node_or_null("Luna") as DirectionalLight3D
+	if _luna_luz == null:
+		_luna_luz = DirectionalLight3D.new()
+		_luna_luz.name = "Luna"
+		_luna_luz.light_color = Color(0.70, 0.76, 0.88)
+		_luna_luz.light_energy = 0.0
+		_luna_luz.light_angular_distance = 2.4
+		_luna_luz.shadow_enabled = false
+		_luna_luz.directional_shadow_max_distance = 130.0
+		get_parent().add_child(_luna_luz)
+	_aplicar()
+
+
+func _sincronizar_sombras() -> void:
+	if _sol == null or _luna_luz == null:
+		return
+	# La sombra solar se apaga con la energía del sol. La luna solo entra
+	# cuando esa sombra ya se ha ido, para no saltar de dirección.
+	var sol_k := 0.0
+	if _energia_solar > 0.0:
+		sol_k = smoothstep(0.008, 0.16, _sol.light_energy)
+	var luna_k := smoothstep(0.008, 0.16, _luna_luz.light_energy) * (1.0 - sol_k)
+	var relleno_k := 0.0
+	if _energia_solar <= 0.001 and _energia_relleno > 0.0 and luna_k <= 0.001:
+		relleno_k = smoothstep(0.008, 0.09, _sol.light_energy)
+	_sol.shadow_opacity = maxf(sol_k, relleno_k)
+	_sol.shadow_enabled = _sol.shadow_opacity > 0.01
+	_luna_luz.shadow_opacity = luna_k
+	_luna_luz.shadow_enabled = luna_k > 0.01
+
+
 func _duplicar_cielo() -> void:
 	if _ambiente == null or _ambiente.environment == null or _ambiente.environment.sky == null:
 		return
@@ -223,33 +263,64 @@ func _aplicar() -> void:
 	var noche := fraccion_noche()
 	var clave := _interpolar(hora)
 	var ilum := iluminacion_lunar()
-	var energia_sol: float = clave.sol_energia * smoothstep(-0.10, 0.08, sol.y)
-	var energia_luna := lerpf(0.11, 0.32, ilum) * smoothstep(-0.04, 0.16, luna.y) * noche
-	var ambiente_noche := lerpf(0.38, 0.48, ilum)
+	var energia_sol: float = clave.sol_energia * smoothstep(-0.05, 0.10, sol.y)
+	_energia_solar = energia_sol
+	# La luna entra cuando el sol ya se está apagando; cada luz conserva su propia dirección.
+	var puerta_luna := smoothstep(0.04, -0.03, sol.y)
+	var energia_luna := lerpf(0.12, 0.32, ilum) * smoothstep(-0.03, 0.15, luna.y) * puerta_luna
+	var puerta_relleno := smoothstep(-0.05, -0.10, sol.y)
+	var energia_relleno := 0.10 * puerta_relleno * (1.0 - smoothstep(0.0, 0.07, energia_luna))
+	_energia_relleno = energia_relleno
+	var ambiente_noche := lerpf(0.50, 0.54, ilum)
 	var ambiente_energia: float = lerpf(clave.ambiente_energia, ambiente_noche, noche)
-	var hacia := sol
-	var energia := energia_sol
-	var color: Color = clave.sol_color
-	if energia_sol < 0.035 and luna.y > 0.02 and energia_luna > energia_sol:
-		hacia = luna
-		energia = energia_luna
-		color = Color(0.62, 0.70, 0.86).lerp(Color(0.78, 0.82, 0.90), ilum)
-	elif energia_sol < 0.035:
-		# Si el sol y la luna están bajo el horizonte, el relleno sigue viniendo de arriba.
-		hacia = luna if luna.y > sol.y else sol
-		if hacia.y < 0.08:
-			hacia = Vector3(hacia.x, 0.08, hacia.z).normalized()
-		energia = 0.08
-		color = Color(0.58, 0.64, 0.78)
+	var hacia_sol := sol
+	if hacia_sol.y < 0.02:
+		hacia_sol = Vector3(hacia_sol.x, 0.02, hacia_sol.z)
+		if hacia_sol.length_squared() < 0.0001:
+			hacia_sol = Vector3.UP
+		else:
+			hacia_sol = hacia_sol.normalized()
+	var hacia_luna := luna
+	if hacia_luna.y < 0.02:
+		hacia_luna = Vector3(hacia_luna.x, 0.02, hacia_luna.z)
+		if hacia_luna.length_squared() < 0.0001:
+			hacia_luna = Vector3.UP
+		else:
+			hacia_luna = hacia_luna.normalized()
+	# El relleno nocturno mira siempre al mismo punto alto, para no girar la sombra.
+	var hacia_relleno := Vector3(0.18, 0.42, 0.12).normalized()
+	# El sol se apaga antes de orientar su luz al relleno, y la luna tiene su propia luz.
+	var energia_sol_luz := energia_sol
+	var hacia_sol_luz := hacia_sol
+	var color_sol: Color = clave.sol_color
+	if energia_sol <= 0.001 and energia_relleno > 0.0:
+		hacia_sol_luz = hacia_relleno
+		energia_sol_luz = energia_relleno
+		color_sol = Color(0.58, 0.64, 0.78)
+	elif energia_sol <= 0.001:
+		energia_sol_luz = 0.0
+	if _luna_manda:
+		if energia_sol_luz > energia_luna + 0.015 and energia_sol_luz > 0.04:
+			_luna_manda = false
+	elif energia_luna > energia_sol_luz + 0.015 and energia_luna > 0.04:
+		_luna_manda = true
+	var hacia := hacia_luna if _luna_manda else hacia_sol_luz
+	var energia := energia_luna if _luna_manda else energia_sol_luz
 	_hacia_luz = hacia
 	_energia_luz = maxf(energia, 0.0)
-	_orientar_luz(_sol, hacia)
-	_sol.light_color = color
-	_sol.light_energy = _energia_luz
-	_sol.light_angular_distance = lerpf(1.3, 2.4, noche)
+	_orientar_luz(_sol, hacia_sol_luz)
+	_sol.light_color = color_sol
+	_sol.light_energy = maxf(energia_sol_luz, 0.0)
+	_sol.light_angular_distance = lerpf(1.3, 2.2, noche)
+	if _luna_luz:
+		_orientar_luz(_luna_luz, hacia_luna)
+		_luna_luz.light_color = Color(0.62, 0.70, 0.86).lerp(Color(0.78, 0.82, 0.90), ilum)
+		_luna_luz.light_energy = maxf(energia_luna, 0.0)
+		_luna_luz.light_angular_distance = 2.4
+	_sincronizar_sombras()
 	var env := _ambiente.environment
-	env.ambient_light_color = (clave.ambiente as Color).lerp(Color(0.30, 0.36, 0.48).lerp(Color(0.40, 0.46, 0.58), ilum), noche)
-	env.ambient_light_energy = maxf(ambiente_energia, 0.34)
+	env.ambient_light_color = (clave.ambiente as Color).lerp(Color(0.34, 0.40, 0.52).lerp(Color(0.42, 0.48, 0.60), ilum), noche)
+	env.ambient_light_energy = maxf(ambiente_energia, lerpf(0.36, 0.46, noche))
 	env.fog_light_color = (clave.niebla as Color).lerp(Color(0.12, 0.15, 0.20), noche * 0.65)
 	env.fog_density = maxf(float(clave.niebla_densidad), 0.0012)
 	if _cielo:
@@ -264,7 +335,16 @@ func _aplicar() -> void:
 		_cielo.set_shader_parameter("ciclo_noche", noche)
 		_cielo.set_shader_parameter("ciclo_estrellas", smoothstep(0.22, 0.78, noche) * (1.0 - smoothstep(-0.16, 0.05, sol.y)))
 		_cielo.set_shader_parameter("luz_lunar", ilum)
-	_aplicar_agua(clave, hacia, noche, ilum)
+	var peso_agua := 0.0
+	var suma_luces := energia_sol_luz + energia_luna
+	if suma_luces > 0.0001:
+		peso_agua = energia_luna / suma_luces
+	var hacia_agua := hacia_sol_luz.lerp(hacia_luna, peso_agua)
+	if hacia_agua.length_squared() < 0.0001:
+		hacia_agua = hacia
+	else:
+		hacia_agua = hacia_agua.normalized()
+	_aplicar_agua(clave, hacia_agua, noche, ilum)
 
 
 func _aplicar_agua(clave: Dictionary, hacia: Vector3, noche: float, ilum: float) -> void:
@@ -285,7 +365,7 @@ func _aplicar_agua(clave: Dictionary, hacia: Vector3, noche: float, ilum: float)
 
 
 func _orientar_luz(luz: DirectionalLight3D, hacia: Vector3) -> void:
-	if hacia.length_squared() < 0.0001:
+	if hacia.length_squared() < 0.0001 or not luz.is_inside_tree():
 		return
 	var arriba := Vector3.UP
 	if absf(hacia.dot(arriba)) > 0.96:

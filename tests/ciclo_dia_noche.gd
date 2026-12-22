@@ -24,7 +24,7 @@ func esperar(cuadros: int) -> void:
 func cargar(ruta: String) -> void:
 	change_scene_to_file(ruta)
 	await scene_changed
-	await esperar(8)
+	await esperar(10)
 
 
 func ciclo() -> CicloDiaNoche:
@@ -39,6 +39,57 @@ func finito(v: float) -> bool:
 
 func finito3(v: Vector3) -> bool:
 	return finito(v.x) and finito(v.y) and finito(v.z)
+
+
+func _barrer_transicion(c: CicloDiaNoche, sol: DirectionalLight3D, luna_luz: DirectionalLight3D) -> void:
+	for fase in 8:
+		c.poner_indice_fase(fase)
+		_barrer_tramo(c, sol, luna_luz, 17.20, 19.60, "ocaso", fase)
+		_barrer_tramo(c, sol, luna_luz, 4.60, 7.20, "amanecer", fase)
+
+
+func _barrer_tramo(c: CicloDiaNoche, sol: DirectionalLight3D, luna_luz: DirectionalLight3D, desde: float, hasta: float, tramo: String, fase: int) -> void:
+	var hora := desde
+	var sol_e := -1.0
+	var luna_e := -1.0
+	var sol_d := Vector3.ZERO
+	var luna_d := Vector3.ZERO
+	var sol_s := -1.0
+	var luna_s := -1.0
+	var saltos := 0
+	var sombras := 0
+	while hora <= hasta + 0.0001:
+		c.poner_hora(hora)
+		var dir_sol := sol.global_transform.basis.z
+		var dir_luna := luna_luz.global_transform.basis.z
+		var sombra_sol := sol.shadow_opacity if sol.shadow_enabled else 0.0
+		var sombra_luna := luna_luz.shadow_opacity if luna_luz.shadow_enabled else 0.0
+		if not finito(sol.light_energy) or sol.light_energy < 0.0 or not finito(luna_luz.light_energy) or luna_luz.light_energy < 0.0:
+			saltos += 1
+		if not finito3(dir_sol) or not finito3(dir_luna) or not finito(sombra_sol) or not finito(sombra_luna):
+			saltos += 1
+		if sol_e >= 0.0:
+			if absf(sol.light_energy - sol_e) > 0.045 or absf(luna_luz.light_energy - luna_e) > 0.045:
+				saltos += 1
+			if sol.light_energy > 0.04 and sol_e > 0.04 and sol_d.dot(dir_sol) < 0.992:
+				sombras += 1
+			if luna_luz.light_energy > 0.04 and luna_e > 0.04 and luna_d.dot(dir_luna) < 0.992:
+				sombras += 1
+			if absf(sombra_sol - sol_s) > 0.28 or absf(sombra_luna - luna_s) > 0.28:
+				sombras += 1
+			if sombra_sol > 0.18 and sol_s > 0.18 and sol_d.dot(dir_sol) < 0.992:
+				sombras += 1
+			if sombra_luna > 0.18 and luna_s > 0.18 and luna_d.dot(dir_luna) < 0.992:
+				sombras += 1
+		sol_e = sol.light_energy
+		luna_e = luna_luz.light_energy
+		sol_d = dir_sol
+		luna_d = dir_luna
+		sol_s = sombra_sol
+		luna_s = sombra_luna
+		hora += 0.02
+	comprobar(saltos == 0, "sin saltos de energía en el %s de la fase %d" % [tramo, fase])
+	comprobar(sombras == 0, "sin cambio brusco de sombra con luz activa en el %s de la fase %d" % [tramo, fase])
 
 
 func probar() -> void:
@@ -84,6 +135,8 @@ func probar() -> void:
 	comprobar(is_equal_approx(c.fase_lunar(), 0.5), "la fase de la noche 1 es 0.5")
 
 	var sol := current_scene.get_node("Sol") as DirectionalLight3D
+	var luna_luz := current_scene.get_node_or_null("Luna") as DirectionalLight3D
+	comprobar(luna_luz != null, "el barrio crea una luz lunar propia")
 	var ambiente := current_scene.get_node("Ambiente") as WorldEnvironment
 	var dir0 := c.direccion_sol()
 	comprobar(finito3(dir0) and dir0.y > 0.35, "a media mañana el sol está sobre el horizonte")
@@ -108,9 +161,11 @@ func probar() -> void:
 		c.poner_indice_fase(i)
 		c.poner_hora(22.5)
 		nombres.append(c.nombre_fase())
-		energias_noche.append(sol.light_energy)
-		comprobar(finito(sol.light_energy) and sol.light_energy >= 0.0, "energía lunar válida en fase %d" % i)
-		comprobar(finito(ambiente.environment.ambient_light_energy) and ambiente.environment.ambient_light_energy >= 0.34,
+		var energia_fase := luna_luz.light_energy if luna_luz.light_energy > sol.light_energy else sol.light_energy
+		energias_noche.append(energia_fase)
+		comprobar(finito(sol.light_energy) and sol.light_energy >= 0.0 and finito(luna_luz.light_energy) and luna_luz.light_energy >= 0.0,
+			"energía lunar válida en fase %d" % i)
+		comprobar(finito(ambiente.environment.ambient_light_energy) and ambiente.environment.ambient_light_energy >= 0.46,
 			"la noche sigue legible en fase %d" % i)
 		comprobar(finito3(c.direccion_luna()), "dirección lunar finita en fase %d" % i)
 	comprobar(nombres[0] == "Luna llena" and nombres[4] == "Luna nueva", "la secuencia determinista empieza en llena y pasa por nueva")
@@ -118,13 +173,15 @@ func probar() -> void:
 	comprobar(energias_noche[0] > energias_noche[4] + 0.04, "la luna llena ilumina más que la luna nueva")
 	c.poner_indice_fase(0)
 	c.poner_hora(22.5)
-	comprobar(c.direccion_luna().y > 0.1 and sol.global_transform.basis.z.y > 0.1,
+	comprobar(c.direccion_luna().y > 0.1 and luna_luz.global_transform.basis.z.y > 0.1 and luna_luz.light_energy > 0.2,
 		"con luna llena la luz nocturna viene de la luna, por encima del horizonte")
+	comprobar(sol.light_energy <= 0.001, "con luna llena de noche el sol ya no ilumina")
 	c.poner_indice_fase(4)
 	c.poner_hora(22.5)
 	comprobar(c.direccion_luna().y < 0.0, "en luna nueva de noche la luna está bajo el horizonte")
 	comprobar(sol.global_transform.basis.z.y >= 0.0, "aunque la luna esté bajo el horizonte, la luz no llega desde el suelo")
-	comprobar(ambiente.environment.ambient_light_energy >= 0.34, "la luna nueva deja la calle legible con ambiente")
+	comprobar(luna_luz.light_energy <= 0.001, "en luna nueva la luz lunar no ilumina desde debajo del horizonte")
+	comprobar(ambiente.environment.ambient_light_energy >= 0.46, "la luna nueva deja la calle legible con ambiente")
 	c.poner_indice_fase(0)
 	var fase_a := c.fase_lunar()
 	c.poner_indice_fase(0)
@@ -136,7 +193,8 @@ func probar() -> void:
 		c.poner_hora(h)
 		var dir := c.direccion_sol()
 		comprobar(finito3(dir) and is_equal_approx(dir.length(), 1.0), "dirección solar unitaria a las %.2f" % h)
-		comprobar(finito(sol.light_energy) and sol.light_energy >= 0.0, "energía de luz no negativa a las %.2f" % h)
+		comprobar(finito(sol.light_energy) and sol.light_energy >= 0.0 and finito(luna_luz.light_energy) and luna_luz.light_energy >= 0.0,
+			"energía de luz no negativa a las %.2f" % h)
 		comprobar(finito(ambiente.environment.ambient_light_energy) and ambiente.environment.ambient_light_energy > 0.0,
 			"ambiente positivo a las %.2f" % h)
 		comprobar(finito(ambiente.environment.fog_density) and ambiente.environment.fog_density > 0.0, "niebla válida a las %.2f" % h)
@@ -163,6 +221,7 @@ func probar() -> void:
 				comprobar(dir_previa.dot(sol.global_transform.basis.z) > 0.15, "las sombras no cambian de golpe con luz visible a las %.2f" % h)
 		energia_previa = sol.light_energy
 		dir_previa = sol.global_transform.basis.z
+	_barrer_transicion(c, sol, luna_luz)
 
 	c.poner_hora(10.0)
 	var hora_antes := c.hora
@@ -213,6 +272,7 @@ func probar() -> void:
 	comprobar(ciclo() != null, "Sobrevivir también usa el ciclo del barrio")
 	comprobar(ciclo().hora >= 9.5 and ciclo().hora <= 10.0, "Sobrevivir reinicia el reloj a la mañana")
 	comprobar(ciclo().numero_dia == 1 and ciclo().nombre_fase() == "Luna llena", "al recargar vuelve la noche 1 en luna llena")
+	comprobar(current_scene.get_node_or_null("Luna") != null, "Sobrevivir también crea la luz lunar")
 
 	ModoBarrio.sobrevivir = false
 	print("CICLO_DIA_NOCHE comprobaciones=%d fallos=%d" % [comprobaciones, fallos])

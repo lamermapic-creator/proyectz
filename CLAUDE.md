@@ -1,6 +1,6 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
-- Ciclo día/noche. Solo en el Barrio del Canal (`scripts/nivel/ciclo_dia_noche.gd`): 15 min reales de día y 15 de noche, arranque a las 09:45. Conservar la pausa, el reinicio al recargar y `tests/ciclo_dia_noche.gd`. Fases lunares fijas de ocho noches, empezando en luna llena. No añadir el ciclo a la Zona de pruebas ni al menú. El cielo compartido se duplica en el barrio para no teñir los demás mapas.
+- Ciclo día/noche. Solo en el Barrio del Canal (`scripts/nivel/ciclo_dia_noche.gd`): 15 min reales de día y 15 de noche, arranque a las 09:45. El sol y la luna usan luces direccionales distintas; al cruzar el horizonte la energía y la sombra se funden sin girar de golpe. Conservar la pausa, el reinicio al recargar y `tests/ciclo_dia_noche.gd`, incluido el barrido de ocaso y amanecer. Fases lunares fijas de ocho noches, empezando en luna llena. Las menguantes deben verse igual de nítidas que las crecientes. La luna nueva deja la calle legible. No añadir el ciclo a la Zona de pruebas ni al menú. El cielo compartido se duplica en el barrio para no teñir los demás mapas.
 
 - HUD de partida. `hud_estado.gd` presenta salud, estamina y los datos de `MedidorRuido`. Los controles y la ficha del arma comparten la tipografía de `hud_visual.gd`. Los elementos de lectura ignoran el ratón.
 

@@ -95,15 +95,21 @@ vec3 disco_lunar(vec3 dir, vec3 luna, vec3 sol, float noche) {
 	float z = sqrt(max(1.0 - r2, 0.0));
 	vec3 normal = normalize(eje_x * uv.x + eje_y * uv.y - luna * z);
 	float ndl = dot(normal, sol);
-	float terminador = smoothstep(-0.045, 0.085, ndl);
+	// El terminador es el mismo a ambos lados: menguante y creciente comparten brillo y nitidez.
+	float terminador = smoothstep(-0.028, 0.062, ndl);
 	float maria = hash13(normal * 6.2) * 0.50 + hash13(normal * 13.5 + 3.1) * 0.32 + hash13(normal * 27.0) * 0.18;
 	float relieve = mix(0.62, 1.12, smoothstep(0.30, 0.74, maria));
-	float limbo = mix(0.68, 1.0, z);
-	vec3 albedo = vec3(0.88, 0.89, 0.85) * relieve * limbo;
-	vec3 iluminada = albedo * mix(0.08, 1.05, terminador);
-	vec3 cenicienta = albedo * vec3(0.12, 0.14, 0.18) * (1.0 - terminador) * 0.62;
-	color += (iluminada + cenicienta) * disco * 1.22;
+	float limbo = mix(0.74, 1.0, z);
+	vec3 albedo = vec3(0.90, 0.91, 0.87) * relieve * limbo;
+	vec3 iluminada = albedo * mix(0.05, 1.16, terminador);
+	vec3 cenicienta = albedo * vec3(0.12, 0.14, 0.18) * (1.0 - terminador) * 0.55;
+	color += (iluminada + cenicienta) * disco * 1.28;
 	return color * smoothstep(-0.10, 0.04, luna.y);
+}
+
+float velo_lunar(float cubre) {
+	// Una nube fina sigue tapando las estrellas; el disco lunar conserva brillo y borde hasta que la nube es opaca.
+	return smoothstep(0.008, 0.065, cubre);
 }
 
 vec3 disco_solar(vec3 dir, vec3 sol, vec3 color_luz) {
@@ -124,15 +130,10 @@ void sky() {
 	float hacia_luna = max(dot(EYEDIR, luna), 0.0);
 	color += vec3(0.10, 0.12, 0.16) * pow(hacia_luna, 18.0) * ciclo_noche * mix(0.25, 1.0, luz_lunar);
 	vec3 luz_nubes = mix(sol, luna, smoothstep(0.35, 0.85, ciclo_noche));
+	float cubre_cielo = 1.0;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	if (!AT_CUBEMAP_PASS) {
 		color += disco_solar(EYEDIR, sol, LIGHT0_ENABLED ? LIGHT0_COLOR.rgb : vec3(1.0, 0.92, 0.78));
-		if (usar_ciclo > 0.5) {
-			color += disco_lunar(EYEDIR, luna, sol, ciclo_noche) * ciclo_noche;
-			float horizonte_estrellas = smoothstep(0.02, 0.16, EYEDIR.y);
-			float cerca_luna = 1.0 - smoothstep(0.0, 0.18, 1.0 - hacia_luna) * mix(0.15, 0.55, luz_lunar);
-			color += campo_estelar(EYEDIR, TIME) * ciclo_estrellas * horizonte_estrellas * cerca_luna;
-		}
 	}
 #else
 	if (!AT_HALF_RES_PASS && !AT_CUBEMAP_PASS) {
@@ -140,7 +141,7 @@ void sky() {
 		float cubre = HALF_RES_COLOR.a;
 		COLOR += disco_solar(EYEDIR, sol, LIGHT0_ENABLED ? LIGHT0_COLOR.rgb : vec3(1.0, 0.92, 0.78)) * cubre;
 		if (usar_ciclo > 0.5) {
-			COLOR += disco_lunar(EYEDIR, luna, sol, ciclo_noche) * ciclo_noche * cubre;
+			COLOR += disco_lunar(EYEDIR, luna, sol, ciclo_noche) * ciclo_noche * velo_lunar(cubre);
 			float horizonte_estrellas = smoothstep(0.02, 0.16, EYEDIR.y);
 			float cerca_luna = 1.0 - smoothstep(0.0, 0.18, 1.0 - hacia_luna) * mix(0.15, 0.55, luz_lunar);
 			COLOR += campo_estelar(EYEDIR, TIME) * ciclo_estrellas * horizonte_estrellas * cerca_luna * cubre;
@@ -178,8 +179,18 @@ void sky() {
 		}
 		COLOR = mix(color, color * transmitancia + luz, visibilidad);
 		ALPHA = mix(1.0, transmitancia, visibilidad);
+		cubre_cielo = mix(1.0, transmitancia, visibilidad);
 	} else {
 		COLOR = color;
 		ALPHA = 1.0;
 	}
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// La luna se suma después de las nubes para que el disco no se lave dentro de la nube.
+	if (!AT_CUBEMAP_PASS && usar_ciclo > 0.5) {
+		COLOR += disco_lunar(EYEDIR, luna, sol, ciclo_noche) * ciclo_noche * velo_lunar(cubre_cielo);
+		float horizonte_estrellas = smoothstep(0.02, 0.16, EYEDIR.y);
+		float cerca_luna = 1.0 - smoothstep(0.0, 0.18, 1.0 - hacia_luna) * mix(0.15, 0.55, luz_lunar);
+		COLOR += campo_estelar(EYEDIR, TIME) * ciclo_estrellas * horizonte_estrellas * cerca_luna * cubre_cielo;
+	}
+#endif
 }
