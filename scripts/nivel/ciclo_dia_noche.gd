@@ -224,19 +224,22 @@ func _aplicar() -> void:
 	var clave := _interpolar(hora)
 	var ilum := iluminacion_lunar()
 	var energia_sol: float = clave.sol_energia * smoothstep(-0.10, 0.08, sol.y)
-	var energia_luna := lerpf(0.11, 0.32, ilum) * maxf(smoothstep(-0.04, 0.16, luna.y), 0.35) * noche
+	var energia_luna := lerpf(0.11, 0.32, ilum) * smoothstep(-0.04, 0.16, luna.y) * noche
 	var ambiente_noche := lerpf(0.38, 0.48, ilum)
 	var ambiente_energia: float = lerpf(clave.ambiente_energia, ambiente_noche, noche)
 	var hacia := sol
 	var energia := energia_sol
 	var color: Color = clave.sol_color
-	if energia_sol < 0.035 and energia_luna > energia_sol:
+	if energia_sol < 0.035 and luna.y > 0.02 and energia_luna > energia_sol:
 		hacia = luna
 		energia = energia_luna
 		color = Color(0.62, 0.70, 0.86).lerp(Color(0.78, 0.82, 0.90), ilum)
 	elif energia_sol < 0.035:
+		# Si el sol y la luna están bajo el horizonte, el relleno sigue viniendo de arriba.
 		hacia = luna if luna.y > sol.y else sol
-		energia = maxf(energia_luna, 0.08)
+		if hacia.y < 0.08:
+			hacia = Vector3(hacia.x, 0.08, hacia.z).normalized()
+		energia = 0.08
 		color = Color(0.58, 0.64, 0.78)
 	_hacia_luz = hacia
 	_energia_luz = maxf(energia, 0.0)

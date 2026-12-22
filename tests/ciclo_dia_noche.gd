@@ -60,9 +60,15 @@ func probar() -> void:
 
 	await cargar("res://escenas/pruebas_movimiento.tscn")
 	comprobar(ciclo() == null, "la Zona de pruebas no tiene ciclo día/noche")
-	comprobar(not ResourceLoader.exists("res://escenas/zona_pruebas.tscn") or load("res://escenas/zona_pruebas.tscn") == null \
-		or (load("res://escenas/zona_pruebas.tscn") as PackedScene).instantiate().get_node_or_null("CicloDiaNoche") == null,
-		"zona_pruebas.tscn, si existe, no tiene ciclo")
+	if ResourceLoader.exists("res://escenas/zona_pruebas.tscn"):
+		var zona := load("res://escenas/zona_pruebas.tscn") as PackedScene
+		var zona_instancia := zona.instantiate() if zona != null else null
+		comprobar(zona_instancia == null or zona_instancia.get_node_or_null("CicloDiaNoche") == null,
+			"zona_pruebas.tscn, si existe, no tiene ciclo")
+		if zona_instancia != null:
+			zona_instancia.free()
+	else:
+		comprobar(true, "esta base no incluye zona_pruebas.tscn")
 
 	ModoBarrio.sobrevivir = false
 	await cargar("res://escenas/barrio_canal.tscn")
@@ -111,6 +117,15 @@ func probar() -> void:
 	comprobar(nombres[1] == "Gibosa menguante" and nombres[7] == "Gibosa creciente", "las gibosas ocupan su lugar en el ciclo de 8 noches")
 	comprobar(energias_noche[0] > energias_noche[4] + 0.04, "la luna llena ilumina más que la luna nueva")
 	c.poner_indice_fase(0)
+	c.poner_hora(22.5)
+	comprobar(c.direccion_luna().y > 0.1 and sol.global_transform.basis.z.y > 0.1,
+		"con luna llena la luz nocturna viene de la luna, por encima del horizonte")
+	c.poner_indice_fase(4)
+	c.poner_hora(22.5)
+	comprobar(c.direccion_luna().y < 0.0, "en luna nueva de noche la luna está bajo el horizonte")
+	comprobar(sol.global_transform.basis.z.y >= 0.0, "aunque la luna esté bajo el horizonte, la luz no llega desde el suelo")
+	comprobar(ambiente.environment.ambient_light_energy >= 0.34, "la luna nueva deja la calle legible con ambiente")
+	c.poner_indice_fase(0)
 	var fase_a := c.fase_lunar()
 	c.poner_indice_fase(0)
 	comprobar(is_equal_approx(c.fase_lunar(), fase_a), "la fase lunar es repetible")
@@ -134,7 +149,7 @@ func probar() -> void:
 	var oeste := c.direccion_sol()
 	comprobar(este.x < oeste.x, "el sol recorre el cielo de este a oeste")
 	c.poner_hora(12.0)
-	comprobar(c.direccion_sol().y > c.direccion_sol().y * 0.0 and c.fraccion_dia() > 0.9, "a mediodía es de día")
+	comprobar(c.direccion_sol().y > 0.45 and c.fraccion_dia() > 0.9, "a mediodía el sol está alto y es de día")
 	c.poner_hora(23.0)
 	comprobar(c.fraccion_noche() > 0.9, "a las 23:00 es de noche")
 	var energia_previa := -1.0
