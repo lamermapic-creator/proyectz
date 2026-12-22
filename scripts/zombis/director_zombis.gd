@@ -301,6 +301,7 @@ func asignar_roles_jauria() -> void:
 	if grupo.size() < 2:
 		if grupo.size() == 1:
 			grupo[0].rol_corte = false
+			grupo[0].flanco = 0
 		return
 	var presa := jauria_pos
 	var vel := Rbx.flat(jauria_vel)
@@ -440,8 +441,12 @@ func _demasiado_cerca(p: Vector3, lista: Array[Vector3], sep: float) -> bool:
 func _limpiar_claims() -> void:
 	var ahora := _ahora()
 	for i in range(_busqueda_claims.size() - 1, -1, -1):
-		var z: Zombi = _busqueda_claims[i].zombi
-		if z == null or not is_instance_valid(z) or not z.en_pie() or z.estado != Zombi.Estado.BUSCAR:
+		var ref = _busqueda_claims[i].zombi
+		if ref == null or not is_instance_valid(ref):
+			_busqueda_claims.remove_at(i)
+			continue
+		var z := ref as Zombi
+		if z == null or not z.en_pie() or z.estado != Zombi.Estado.BUSCAR:
 			_busqueda_claims.remove_at(i)
 			continue
 		if ahora - float(_busqueda_claims[i].t) > float(C.ZOMBI.BuscarTiempo) + 2.0:

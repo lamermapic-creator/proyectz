@@ -97,6 +97,8 @@ func _propagacion() -> void:
 	comprobar(await esperar_visto(a, 4.0), "A confirma al jugador con la vista")
 	await esperar(0.25)
 	comprobar(dz.confianza_jauria() > 0.3, "la memoria de jauría guarda confianza (%.2f)" % dz.confianza_jauria())
+	comprobar(dz.confianza_jauria() <= float(ZConfig.ZOMBI.JauriaConfianza) + 0.001,
+		"la confianza compartida no supera JauriaConfianza (%.2f)" % dz.confianza_jauria())
 	comprobar(dz.posicion_jauria().distance_to(J.global_position) < 3.0,
 		"la memoria guarda la última posición observada")
 	comprobar(not b._visto, "B no ve al jugador por sí mismo (sospecha %.2f)" % b.sospecha)
@@ -114,12 +116,13 @@ func _propagacion() -> void:
 	tecla.pressed = true
 	Input.parse_input_event(tecla)
 	await esperar(1.0)
-	tecla.pressed = false
-	Input.parse_input_event(tecla)
 	a._jauria_emit_t = -99.0
 	await esperar(0.4)
-	comprobar(dz.velocidad_jauria().length() > 1.0 or Rbx.flat(J.vel_real).length() < 0.4,
-		"si el jugador se mueve, la memoria puede guardar rumbo (%.2f)" % dz.velocidad_jauria().length())
+	comprobar(Rbx.flat(J.vel_real).length() >= 0.4 and dz.velocidad_jauria().length() > 1.0,
+		"si el jugador se mueve, la memoria guarda el rumbo (%.2f, jugador %.2f)" % [
+			dz.velocidad_jauria().length(), Rbx.flat(J.vel_real).length()])
+	tecla.pressed = false
+	Input.parse_input_event(tecla)
 
 
 func _radio_y_pared() -> void:
@@ -252,6 +255,13 @@ func _flancos() -> void:
 	dz.asignar_roles_jauria()
 	var cortes := int(a.rol_corte) + int(b.rol_corte) + int(c.rol_corte) + int(d.rol_corte)
 	comprobar(cortes <= 1, "como mucho un zombi corta la huida (%d)" % cortes)
+	b.estado = Zombi.Estado.DEAMBULAR
+	c.estado = Zombi.Estado.DEAMBULAR
+	d.estado = Zombi.Estado.DEAMBULAR
+	a.estado = Zombi.Estado.PERSEGUIR
+	a.flanco = 1
+	dz.asignar_roles_jauria()
+	comprobar(a.flanco == 0 and not a.rol_corte, "si queda un solo perseguidor, vuelve al centro (%d)" % a.flanco)
 
 
 func _busqueda_compartida() -> void:
@@ -283,3 +293,8 @@ func _busqueda_compartida() -> void:
 	comprobar(distintos.size() >= 3, "entre los dos cubren varios sitios distintos (%d)" % distintos.size())
 	var claims := dz.puntos_reclamados()
 	comprobar(claims.size() >= 2, "el director marca zonas reclamadas (%d)" % claims.size())
+	a.queue_free()
+	await esperar(0.15)
+	var claims_tras_baja := dz.puntos_reclamados()
+	comprobar(claims_tras_baja.size() < claims.size(),
+		"al liberar a un buscador se sueltan sus reclamaciones (%d -> %d)" % [claims.size(), claims_tras_baja.size()])

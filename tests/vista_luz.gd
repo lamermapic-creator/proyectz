@@ -52,6 +52,14 @@ func probar() -> void:
 		await esperar(8)
 		var ve_zona := zv._cuanto_ve()
 		comprobar(ve_zona > 0.0, "en la Zona de pruebas el zombi sigue viendo de frente (%.3f)" % ve_zona)
+	var ciclo_tardio := CicloDiaNoche.new()
+	ciclo_tardio.name = "CicloTardio"
+	zona.add_child(ciclo_tardio)
+	await esperar(2)
+	comprobar(ExposicionLuz.hay_ciclo(zona), "si el ciclo entra tarde en el grupo, la consulta lo encuentra")
+	ciclo_tardio.queue_free()
+	await esperar(2)
+	ExposicionLuz.invalidar()
 
 	await cargar("res://escenas/barrio_canal.tscn")
 	var barrio := current_scene
@@ -113,6 +121,14 @@ func probar() -> void:
 	var techo_dia := director.factor_luz_jugador()
 	comprobar(director.en_sombra_jugador(), "dentro de la casa el rayo al sol queda cortado")
 	comprobar(calle_dia > techo_dia + 0.12, "de día, la calle supera al interior (%.3f > %.3f)" % [calle_dia, techo_dia])
+	jugador.remove_from_group("jugador")
+	await esperar(3)
+	comprobar(not ExposicionLuz.en_sombra_jugador(barrio), "sin jugador no queda la sombra anterior")
+	jugador.teletransportar(Vector3(0, 0, 74), 0)
+	jugador.add_to_group("jugador")
+	await esperar(4)
+	var calle_tras_sombra := director.factor_luz_jugador()
+	comprobar(calle_tras_sombra > 0.90, "al volver a la calle no arrastra la sombra del interior (%.3f)" % calle_tras_sombra)
 
 	ciclo.poner_hora(22.5)
 	jugador.teletransportar(Vector3(0, 0, 74), 0)

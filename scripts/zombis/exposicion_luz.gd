@@ -59,8 +59,8 @@ static func factor_jugador(ctx: Node) -> float:
 		return 1.0
 	var jugador := arbol.get_first_node_in_group("jugador") as Node3D
 	if jugador == null:
+		_reiniciar_sombra()
 		_factor_jugador = _cielo(ciclo)
-		_sombra_jugador = false
 		return _factor_jugador
 	var excluir := _excluir_jugador(jugador)
 	var cielo := _cielo(ciclo)
@@ -122,8 +122,8 @@ static func _ciclo(ctx: Node) -> CicloDiaNoche:
 		_ciclo_buscado = false
 		_ciclo_ref = null
 		_ciclo_escena = id_escena
-	if _ciclo_buscado:
-		return _ciclo_ref if is_instance_valid(_ciclo_ref) else null
+	if _ciclo_buscado and is_instance_valid(_ciclo_ref):
+		return _ciclo_ref
 	_ciclo_buscado = true
 	_ciclo_ref = ctx.get_tree().get_first_node_in_group(CicloDiaNoche.GRUPO) as CicloDiaNoche
 	return _ciclo_ref

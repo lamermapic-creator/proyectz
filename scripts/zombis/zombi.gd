@@ -1476,7 +1476,7 @@ func _avisar_jauria(saltos: int, forzar := false) -> void:
 	var conf := 1.0 if _visto else float(C.ZOMBI.JauriaConfianza)
 	# Quien ve comparte con confianza de jauría, no con la certeza de su propia vista.
 	if saltos == 0:
-		conf = float(C.ZOMBI.JauriaConfianza) if not _visto else maxf(float(C.ZOMBI.JauriaConfianza), 0.78)
+		conf = float(C.ZOMBI.JauriaConfianza)
 	else:
 		conf = _jauria_confianza * float(C.ZOMBI.JauriaRelevo)
 	var pos := _ultima_vista_pos
