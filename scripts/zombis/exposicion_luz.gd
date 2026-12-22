@@ -23,18 +23,8 @@ static var _ciclo_buscado := false
 static var _ciclo_escena := 0
 
 
-## Recalcula y guarda la exposición del jugador. El director la llama en cada tick;
-## cualquier consulta posterior en el mismo cuadro reutiliza el valor.
-static func actualizar(ctx: Node) -> float:
-	return factor_jugador(ctx)
-
-
-## Valor ya cacheado. Si aún no se midió en este tick, devuelve 1.0 hasta la primera consulta.
-static func factor_cacheado() -> float:
-	return _factor_jugador if _listo else 1.0
-
-
 ## Factor 0..1 sobre el jugador. 1.0 exacto si no hay ciclo día/noche.
+## La primera consulta del tick calcula; las siguientes reutilizan el valor.
 static func factor_jugador(ctx: Node) -> float:
 	if ctx == null or not ctx.is_inside_tree():
 		return 1.0
@@ -124,22 +114,29 @@ static func _ciclo(ctx: Node) -> CicloDiaNoche:
 		_ciclo_escena = id_escena
 	if _ciclo_buscado and is_instance_valid(_ciclo_ref):
 		return _ciclo_ref
-	_ciclo_buscado = true
+	# Si el ciclo entra tarde, hay que volver a buscarlo. Sin ciclo no se cachea
+	# la ausencia: la prueba de ciclo tardío y el barrio dependen de ello.
 	_ciclo_ref = ctx.get_tree().get_first_node_in_group(CicloDiaNoche.GRUPO) as CicloDiaNoche
+	_ciclo_buscado = _ciclo_ref != null
 	return _ciclo_ref
 
 
 ## Luz del reloj, sin sombra: día soleado > crepúsculo > luna llena > luna nueva.
+## El crepúsculo interpola hacia la noche de ESTA fase y nunca baja de ella:
+## al ocaso y al amanecer la energía del ciclo cae, pero el cielo sigue al menos
+## tan claro como la noche de luna llena cuando esa es la fase.
 static func _cielo(ciclo: CicloDiaNoche) -> float:
 	var dia := ciclo.fraccion_dia()
 	var lunar := ciclo.iluminacion_lunar()
 	var energia := ciclo.energia_luz()
+	var noche_k := lerpf(float(C.ZOMBI.LuzLunaNueva), float(C.ZOMBI.LuzLunaLlena), lunar)
 	var dia_k := lerpf(float(C.ZOMBI.LuzCrepusculo), float(C.ZOMBI.LuzDiaPlena),
 		smoothstep(0.12, 0.92, dia))
-	dia_k *= lerpf(0.84, 1.0, clampf(energia / 1.04, 0.0, 1.0))
-	var noche_k := lerpf(float(C.ZOMBI.LuzLunaNueva), float(C.ZOMBI.LuzLunaLlena), lunar)
-	noche_k *= lerpf(0.88, 1.0, clampf(energia / 0.32, 0.0, 1.0))
-	return lerpf(noche_k, dia_k, dia)
+	# La energía solo acerca el día pleno; no hunde el crepúsculo por debajo de la noche.
+	dia_k *= lerpf(0.94, 1.0, clampf(energia / 1.04, 0.0, 1.0))
+	dia_k = maxf(dia_k, float(C.ZOMBI.LuzCrepusculo) * 0.92)
+	var cielo := lerpf(noche_k, dia_k, dia)
+	return maxf(cielo, noche_k)
 
 
 static func _actualizar_sombra(tapado_ahora: bool) -> void:
@@ -180,11 +177,16 @@ static func direccion_astro(ciclo: CicloDiaNoche) -> Vector3:
 
 
 static func _rayo_tapado(ciclo: CicloDiaNoche, punto: Vector3, mundo: World3D, excluir: Array[RID]) -> bool:
-	var hacia := direccion_astro(ciclo)
-	if hacia == Vector3.ZERO or mundo == null:
+	if mundo == null:
 		return false
 	var origen := punto + Vector3(0, 1.7, 0)
-	var destino := origen + hacia.normalized() * float(C.ZOMBI.LuzSombraAlcance)
+	var hacia := direccion_astro(ciclo)
+	var destino: Vector3
+	if hacia == Vector3.ZERO:
+		# Sin astro con fuerza (luna nueva, ocaso tardío): el techo sigue tapando.
+		destino = origen + Vector3.UP * float(C.ZOMBI.LuzTechoAlcance)
+	else:
+		destino = origen + hacia.normalized() * float(C.ZOMBI.LuzSombraAlcance)
 	var q := PhysicsRayQueryParameters3D.create(origen, destino, 1)
 	q.exclude = excluir
 	return not mundo.direct_space_state.intersect_ray(q).is_empty()

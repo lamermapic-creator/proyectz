@@ -38,12 +38,13 @@ var _jauria_roles_t := -99.0
 var reloj_jauria := 0.0
 ## Puntos de búsqueda reclamados: cada entrada {zombi, pos, t}
 var _busqueda_claims: Array[Dictionary] = []
-## Lista de zombis reutilizada en el tick: evita pedir el grupo en cada aviso.
+## Lista de zombis reutilizada: se reconstruye al crear o perder uno, no en cada tick.
 var _zombis_cache: Array[Zombi] = []
-var _zombis_cuadro := -1
+var _zombis_sucio := true
 ## Avisos pendientes del tick. Se vacían juntos para no repetir rayos por cada origen.
 var _cola_alertas: Array[Dictionary] = []
 var _entregando := false
+var _roles_activos := false
 
 
 ## Hornea la navegación con la geometría (StaticBody3D, capa 1) que cuelga de "geometria".
@@ -87,6 +88,7 @@ func crear_zombi(pies: Vector3, giro_grados := 0.0, deambula := true) -> Zombi:
 	z.rotation.y = deg_to_rad(giro_grados)
 	add_child(z)
 	z.murio.connect(_al_morir.bind(pies, giro_grados, deambula))
+	_zombis_cache.append(z)
 	zombi_creado.emit(z)
 	return z
 
@@ -96,6 +98,7 @@ func zombis() -> Array[Node]:
 
 
 func _al_morir(_z: Zombi, pies: Vector3, giro: float, deambula: bool) -> void:
+	_zombis_sucio = true
 	if reaparecer:
 		get_tree().create_timer(reaparecer_tras, false).timeout.connect(_reaparecer.bind(pies, giro, deambula))
 
@@ -116,9 +119,9 @@ var _inicio_j = null            # dónde estaban los pies del jugador al empezar
 func _physics_process(dt: float) -> void:
 	# Una sola medida de luz por tick, reutilizada por todos los zombis y por sistemas futuros.
 	reloj_jauria += dt
-	ExposicionLuz.actualizar(self)
-	_refrescar_zombis()
-	_entregar_alertas()
+	ExposicionLuz.factor_jugador(self)
+	if not _cola_alertas.is_empty():
+		_entregar_alertas()
 	_paso_jauria(dt)
 	if not is_instance_valid(_j):
 		_j = get_tree().get_first_node_in_group("jugador") as Node3D
@@ -154,16 +157,17 @@ func _paso_jauria(dt: float) -> void:
 		jauria_confianza = maxf(0.0, jauria_confianza - float(C.ZOMBI.JauriaDecae) * dt)
 		if _ahora() - jauria_t > float(C.ZOMBI.JauriaMemoria) or jauria_confianza <= 0.02:
 			jauria_confianza = 0.0
+	if not _roles_activos and jauria_confianza <= 0.02:
+		return
 	if _ahora() - _jauria_roles_t >= float(C.ZOMBI.JauriaFlancoCada):
 		_jauria_roles_t = _ahora()
 		asignar_roles_jauria()
 
 
 func _refrescar_zombis() -> void:
-	var cuadro := Engine.get_physics_frames()
-	if cuadro == _zombis_cuadro:
+	if not _zombis_sucio:
 		return
-	_zombis_cuadro = cuadro
+	_zombis_sucio = false
 	_zombis_cache.clear()
 	for n in zombis():
 		var z := n as Zombi
@@ -173,6 +177,17 @@ func _refrescar_zombis() -> void:
 
 func _vivos() -> Array[Zombi]:
 	_refrescar_zombis()
+	if _zombis_cache.is_empty():
+		return _zombis_cache
+	var vivos: Array[Zombi] = []
+	var cambio := false
+	for z in _zombis_cache:
+		if z != null and is_instance_valid(z):
+			vivos.append(z)
+		else:
+			cambio = true
+	if cambio:
+		_zombis_cache = vivos
 	return _zombis_cache
 
 
@@ -221,8 +236,18 @@ func compartir_alerta(origen: Zombi, pos: Vector3, vel: Vector3, confianza: floa
 	_cola_alertas.append({
 		"origen": origen, "pos": pos, "vel": vel, "confianza": confianza, "saltos": saltos, "gen": gen
 	})
+	_roles_activos = true
 	_entregar_alertas()
 	return gen
+
+
+## Quien ya ve sostiene la instantánea sin abrir otra oleada de avisos.
+func sostener_observacion(pos: Vector3, vel: Vector3, confianza: float) -> void:
+	jauria_pos = pos
+	jauria_vel = vel
+	jauria_t = _ahora()
+	jauria_confianza = maxf(jauria_confianza, confianza)
+	_roles_activos = true
 
 
 ## El receptor pide un relevo; se entrega al terminar el lote actual, sin recursión.
@@ -258,18 +283,20 @@ func _repartir_lote(lote: Array[Dictionary]) -> void:
 		var mejor: Dictionary = {}
 		var mejor_d := INF
 		var oreja := z.global_position + Vector3(0, 1.9, 0)
+		var radio_lleno := radio_base * z.oido
+		var radio_pared := radio_lleno * oclusion
 		for aviso in lote:
 			var origen := aviso.origen as Zombi
 			if origen == null or origen == z or not is_instance_valid(origen) or not origen.en_pie():
 				continue
+			if z._jauria_gen == int(aviso.gen) and z._jauria_confianza + 0.02 >= float(aviso.confianza):
+				continue
 			var oreja_o := origen.global_position + Vector3(0, 1.9, 0)
 			var d := oreja_o.distance_to(oreja)
-			var radio := radio_base * z.oido
-			if d > radio:
+			if d > radio_lleno:
 				continue
-			if _pared_entre(oreja_o, oreja, mundo):
-				radio *= oclusion
-			if d > radio:
+			# Dentro del radio ya ocluido no hace falta el rayo: la pared no lo saca de alcance.
+			if d > radio_pared and _pared_entre(oreja_o, oreja, mundo):
 				continue
 			var conf := float(aviso.confianza)
 			if mejor.is_empty() or conf > float(mejor.confianza) + 0.001 \
@@ -293,11 +320,12 @@ func asignar_roles_jauria() -> void:
 	for z in _vivos():
 		if z == null or not z.en_pie():
 			continue
-		if z.estado == Zombi.Estado.PERSEGUIR or z.estado == Zombi.Estado.ATACAR:
-			if z.pista != null and z.pista.del_jugador:
-				grupo.append(z)
-				continue
-		z.rol_corte = false
+		if (z.estado == Zombi.Estado.PERSEGUIR or z.estado == Zombi.Estado.ATACAR) \
+				and z.pista != null and z.pista.del_jugador:
+			grupo.append(z)
+		elif z.rol_corte:
+			z.rol_corte = false
+	_roles_activos = grupo.size() >= 1 or jauria_confianza > 0.02
 	if grupo.size() < 2:
 		if grupo.size() == 1:
 			grupo[0].rol_corte = false

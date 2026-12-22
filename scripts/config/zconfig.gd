@@ -136,6 +136,7 @@ const ZOMBI := {
 	"LuzSombraEnergia": 0.08,    # energía mínima del astro para comprobar sombra geométrica
 	"LuzSombraHorizonte": 0.04,  # altura mínima del astro sobre el horizonte (componente Y)
 	"LuzSombraAlcance": 96.0,    # studs del rayo hacia el sol o la luna
+	"LuzTechoAlcance": 28.0,     # studs del rayo hacia arriba si no hay astro con fuerza
 	"LuzSombraMuestras": 3,      # fotogramas de física iguales para aceptar un cambio de sombra
 	"LuzSombraSuavizado": 7.0,   # rapidez del fundido de sombra (sin parpadeos)
 	"VistaLuzPisoAlcance": 0.42, # fracción mínima de VistaAlcance aunque la noche sea oscura

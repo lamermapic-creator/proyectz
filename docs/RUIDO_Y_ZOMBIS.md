@@ -283,12 +283,16 @@ zombis no se lanza un rayo por cabeza. La misma consulta queda lista para temper
   pruebas de vista de siempre no cambian.
 - **Con ciclo** (Barrio del Canal) el factor combina `fraccion_dia()`, `fraccion_noche()`, `energia_luz()` e
   `iluminacion_lunar()`: mediodía soleado > atardecer/amanecer > noche de luna llena > noche de luna nueva,
-  con transiciones suaves.
+  con transiciones suaves. En el ocaso y el amanecer el factor no baja de la noche de esa fase: con luna
+  llena, nunca por debajo de `LuzLunaLlena`.
 - **Sombra geométrica:** si el astro dominante (sol de día, luna de noche con energía apreciable) está sobre
   el horizonte, un rayo de capa 1 desde el jugador hacia ese astro decide si hay luz directa o techo/sombra.
-  El cambio se acepta tras `LuzSombraMuestras` ticks y se funde con `LuzSombraSuavizado` para no parpadear.
-- En `_cuanto_ve` la luz escala `VistaAlcance` y `VistaRapidez`, con piso `VistaLuzPisoAlcance` y
-  `VistaLuzPisoRapidez` para que la noche no deje ciegos. **Contacto** y **VistaPeriferica** siguen iguales.
+  Si ningún astro tiene energía suficiente (luna nueva, ocaso tardío), un rayo hacia arriba con la misma
+  máscara comprueba el techo. El cambio se acepta tras `LuzSombraMuestras` ticks y se funde con
+  `LuzSombraSuavizado` para no parpadear.
+- En `_cuanto_ve` la luz escala `VistaAlcance` y, solo en el cono, `VistaRapidez`, con piso
+  `VistaLuzPisoAlcance` y `VistaLuzPisoRapidez` para que la noche no deje ciegos. **Contacto** y
+  **VistaPeriferica** siguen iguales, de día y de noche.
 
 Consulta: `ExposicionLuz.factor_jugador(nodo)`, `ExposicionLuz.factor_en(...)`,
 `DirectorZombis.factor_luz_jugador()`.
@@ -336,8 +340,10 @@ Cuando un zombi **confirma** al jugador o **lo pierde de vista**, avisa a compa�
   `JauriaMemoria`). Si nadie ve al jugador, **nadie transmite su posición en vivo**.
 - El radio se recorta con pared (`RUIDO.Oclusion`), igual que el ruido. `Zombi.sordos` ignora el aviso.
   `Zombi.ciegos` impide confirmar con la vista, así que no nace memoria visual.
-- Anti-cascada: `JauriaEnfriamiento` por zombi y como máximo `JauriaSaltos` relevos. El director
-  agrupa los avisos del tick, reutiliza la lista de zombis y no reabre la misma generación.
+- Anti-cascada: `JauriaEnfriamiento` por zombi y como máximo `JauriaSaltos` relevos. Quien se enteró
+  por un aviso no abre otra oleada al ver o perder al jugador, ni al avanzar o gruñir: solo sostiene
+  la instantánea si ahora ve. El director agrupa los avisos del tick, reutiliza la lista de zombis
+  y no reabre la misma generación. Una fila densa no despierta entera por relevos sucesivos.
 - En persecución de grupo el director reasigna **centro, flanco izquierdo, flanco derecho** y, si hay
   cuatro o más y el jugador huye, un **corte** por la línea de escape. `_interceptar` sigue respetando
   paredes y navegación. Al crear el zombi se mantiene el turno 0 / −1 / +1 de siempre.

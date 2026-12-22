@@ -81,6 +81,7 @@ func probar() -> void:
 	await _radio_y_pared()
 	await _sin_telepatia()
 	await _anti_cascada()
+	await _fila_densa()
 	await _sordos_y_ciegos()
 	await _flancos()
 	await _busqueda_compartida()
@@ -192,6 +193,39 @@ func _anti_cascada() -> void:
 			enterados2 += 1
 	comprobar(enterados2 <= enterados + 1, "la cadena no sigue creciendo sola (%d -> %d)" % [enterados, enterados2])
 	comprobar(dz.jauria_gen <= gen1 + 3, "no hay bucle eterno de generaciones (%d -> %d)" % [gen1, dz.jauria_gen])
+
+
+func _fila_densa() -> void:
+	await cargar()
+	var fila: Array[Zombi] = []
+	# Nueve zombis cada 12 studs: el aviso no debe recorrer la fila en cadena.
+	fila.append(mirando_al_jugador(Vector3(-1, 0, 0), 16.0))
+	for i in 8:
+		fila.append(dz.crear_zombi(pies() + Vector3(-28.0 - 12.0 * i, 0, 0), -90.0, false))
+	comprobar(await esperar_visto(fila[0], 4.0), "el origen de la fila densa ve al jugador")
+	await esperar(1.0)
+	var enterados_1 := 0
+	for z in fila:
+		if z.pista != null and z.pista.del_jugador:
+			enterados_1 += 1
+	await esperar(9.0)
+	var enterados_10 := 0
+	var despiertos := 0
+	for z in fila:
+		if z.pista != null and z.pista.del_jugador:
+			enterados_10 += 1
+		if z.estado != Zombi.Estado.DEAMBULAR:
+			despiertos += 1
+	comprobar(enterados_10 < fila.size(),
+		"a 12 studs la alerta no reparte el rastro a toda la fila (%d de %d)" % [enterados_10, fila.size()])
+	comprobar(fila[fila.size() - 1].pista == null or not fila[fila.size() - 1].pista.del_jugador,
+		"el último de la fila densa no recibe la posición del jugador")
+	comprobar(enterados_10 <= enterados_1 + 1,
+		"en 10 s la cadena densa no sigue creciendo (%d -> %d)" % [enterados_1, enterados_10])
+	comprobar(despiertos < fila.size(),
+		"la fila densa no despierta entera (%d de %d fuera de deambular)" % [despiertos, fila.size()])
+	comprobar(fila[fila.size() - 1].estado == Zombi.Estado.DEAMBULAR,
+		"el último de la fila densa sigue deambulando (%s)" % fila[fila.size() - 1].nombre_estado())
 
 
 func _sordos_y_ciegos() -> void:

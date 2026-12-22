@@ -117,6 +117,8 @@ var _jauria_emit_t := -99.0
 var _jauria_gen := 0
 var _jauria_saltos := 99
 var _jauria_confianza := 0.0
+## true si este zombi se enteró por un aviso, no por ver al jugador por su cuenta.
+var _jauria_por_aviso := false
 var _anim_acumulada := 0.0
 var _proxima_pose := 0.0
 const GRUPO_VOCES := &"voces_zombis"
@@ -547,9 +549,9 @@ func _paso_vista() -> void:
 		_ultima_vista_vel = j.get("vel_real")
 		_percibir(j.global_position, 1.0, true)
 		if acaba_de_ver or reloj - _jauria_emit_t >= float(C.ZOMBI.JauriaEnfriamiento):
-			_avisar_jauria(0)
+			_emitir_vista_jauria(false)
 	elif _visto and reloj - _ultima_vista_t > 0.4:
-		_avisar_jauria(0, true)
+		_emitir_vista_jauria(true)
 		_perder_vista()
 	elif ve > 0.0 and sospecha >= float(C.ZOMBI.VistaSospecha) and reloj - _vislumbre_t > 0.5:
 		_vislumbre_t = reloj
@@ -571,7 +573,8 @@ func _cuanto_ve() -> float:
 	var luz := ExposicionLuz.factor_jugador(self)
 	var k_alcance := lerpf(float(C.ZOMBI.VistaLuzPisoAlcance), 1.0, clampf(luz, 0.0, 1.0))
 	var k_rapidez := lerpf(float(C.ZOMBI.VistaLuzPisoRapidez), 1.0, clampf(luz, 0.0, 1.0))
-	var alcance := float(C.ZOMBI.VistaAlcance) * float(postura.Sight) * (1.0 + 0.3 * alerta) * k_alcance
+	var alcance_base := float(C.ZOMBI.VistaAlcance) * float(postura.Sight) * (1.0 + 0.3 * alerta)
+	var alcance := alcance_base * k_alcance
 	var periferica := float(C.ZOMBI.VistaPeriferica) * float(postura.Near)
 	if d > maxf(alcance, periferica):
 		return 0.0
@@ -583,11 +586,18 @@ func _cuanto_ve() -> float:
 	var fraccion_visible := _fraccion_visible(j, ojos)
 	if fraccion_visible <= 0.0:
 		return 0.0
-	var k_dist := 0.3 + 1.4 * clampf(1.0 - d / maxf(alcance, 0.1), 0.0, 1.0)
+	# La distancia del cono usa el alcance ya recortado por la luz. La periférica
+	# conserva el alcance de siempre, para que su rapidez no cambie de noche.
+	var alcance_dist := alcance if en_cono else alcance_base
+	var k_dist := 0.3 + 1.4 * clampf(1.0 - d / maxf(alcance_dist, 0.1), 0.0, 1.0)
 	var k_ang := (0.6 + 0.4 * (1.0 - ang / float(C.ZOMBI.VistaAngulo))) if en_cono else 0.5
 	var rapidez_j := Rbx.flat(j.get("vel_real")).length()
 	var k_mov := 0.7 if rapidez_j < 0.5 else 1.0 + minf(rapidez_j / 14.0, 1.0) * 0.8 # quieto se ve menos
-	return float(C.ZOMBI.VistaRapidez) * fraccion_visible * k_dist * k_ang * k_mov * (1.0 + 0.8 * alerta) * k_rapidez
+	var visto := float(C.ZOMBI.VistaRapidez) * fraccion_visible * k_dist * k_ang * k_mov * (1.0 + 0.8 * alerta)
+	# La luz frena solo el cono. Periférica y contacto conservan su rapidez de siempre.
+	if en_cono:
+		return visto * k_rapidez
+	return visto
 
 
 ## parte del jugador a la vista (0..1): rayos a su cabeza, pecho y cadera (las piezas reales del muñeco, así
@@ -1486,6 +1496,8 @@ func _avisar_jauria(saltos: int, forzar := false) -> void:
 	_jauria_gen = dz.compartir_alerta(self, pos, vel, conf, saltos, _jauria_gen if saltos > 0 else 0)
 	_jauria_saltos = saltos
 	_jauria_confianza = conf
+	if saltos == 0:
+		_jauria_por_aviso = false
 
 
 ## Recibe un aviso de un compañero: posición y rumbo observados, con confianza limitada.
@@ -1505,16 +1517,37 @@ func recibir_alerta_jauria(pos: Vector3, vel: Vector3, confianza: float, saltos:
 	_jauria_gen = gen
 	_jauria_saltos = saltos
 	_jauria_confianza = confianza
+	_jauria_por_aviso = true
 	_ultima_vista_pos = pos
 	_ultima_vista_vel = vel
 	if Rbx.flat(vel).length() > 1.0:
 		_busqueda_dir = Rbx.flat(vel).normalized()
 	_percibir(pos, confianza, true)
 	# Un relevo como máximo: el director lo entrega en el mismo vaciado, sin cascada.
+	# El enfriamiento arranca al oír el aviso, para que ver después no reabra la cadena.
 	if saltos < int(C.ZOMBI.JauriaSaltos) and reloj - _jauria_emit_t >= float(C.ZOMBI.JauriaEnfriamiento):
 		var dz := _director()
 		if dz:
 			dz.encolar_relevo(self)
+	_jauria_emit_t = reloj
+
+
+## Quien vio por su cuenta comparte y puede relevar. Quien llegó por un aviso
+## solo sostiene la instantánea si ahora ve: no abre otra oleada ni gruñe el rastro.
+func _emitir_vista_jauria(forzar: bool) -> void:
+	if _jauria_por_aviso:
+		_sostener_memoria_vista()
+		return
+	_avisar_jauria(0, forzar)
+
+
+func _sostener_memoria_vista() -> void:
+	if not _visto:
+		return
+	var dz := _director()
+	if dz == null:
+		return
+	dz.sostener_observacion(_ultima_vista_pos, _ultima_vista_vel, float(C.ZOMBI.JauriaConfianza))
 
 
 func nombre_estado() -> String:

@@ -141,6 +141,65 @@ func probar() -> void:
 	var techo_luna := director.factor_luz_jugador()
 	comprobar(calle_luna > techo_luna + 0.08, "con luna llena, la calle supera al interior (%.3f > %.3f)" % [calle_luna, techo_luna])
 
+	# Luna nueva y ocaso: sin astro con fuerza, el techo sigue restando.
+	ciclo.poner_indice_fase(4)
+	ciclo.poner_hora(22.5)
+	jugador.teletransportar(Vector3(0, 0, 74), 0)
+	ExposicionLuz.invalidar()
+	await esperar(10)
+	var calle_nueva := director.factor_luz_jugador()
+	jugador.teletransportar(casa.to_global(Vector3(0, 0, 5)), casa.rotation.y)
+	ExposicionLuz.invalidar()
+	await esperar(14)
+	var techo_nueva := director.factor_luz_jugador()
+	comprobar(director.en_sombra_jugador(), "en luna nueva el interior de Casa0 queda bajo techo")
+	comprobar(calle_nueva > techo_nueva + 0.06,
+		"en luna nueva, la calle supera al interior (%.3f > %.3f)" % [calle_nueva, techo_nueva])
+
+	ciclo.poner_indice_fase(0)
+	ciclo.poner_hora(18.1)
+	jugador.teletransportar(Vector3(0, 0, 74), 0)
+	ExposicionLuz.invalidar()
+	await esperar(10)
+	var calle_ocaso := director.factor_luz_jugador()
+	jugador.teletransportar(casa.to_global(Vector3(0, 0, 5)), casa.rotation.y)
+	ExposicionLuz.invalidar()
+	await esperar(14)
+	var techo_ocaso := director.factor_luz_jugador()
+	comprobar(director.en_sombra_jugador(), "en el ocaso el interior de Casa0 queda bajo techo")
+	comprobar(calle_ocaso > techo_ocaso + 0.06,
+		"en el ocaso, la calle supera al interior (%.3f > %.3f)" % [calle_ocaso, techo_ocaso])
+
+	# Ocaso y amanecer: la curva no baja de la noche de luna llena.
+	jugador.teletransportar(Vector3(0, 0, 74), 0)
+	ciclo.poner_indice_fase(0)
+	ciclo.poner_hora(22.5)
+	ExposicionLuz.invalidar()
+	await esperar(8)
+	var piso_llena := director.factor_luz_jugador()
+	var minimo_ocaso := 9.0
+	var hora_baja := 17.0
+	while hora_baja <= 19.301:
+		ciclo.poner_hora(hora_baja)
+		ExposicionLuz.invalidar()
+		await esperar(3)
+		var f_ocaso := ExposicionLuz.factor_en(jugador, Vector3(0, 3.1, 74))
+		minimo_ocaso = minf(minimo_ocaso, f_ocaso)
+		hora_baja += 0.25
+	comprobar(minimo_ocaso + 0.001 >= piso_llena,
+		"de 17:00 a 19:30 el factor no baja de luna llena (mín. %.3f, llena %.3f)" % [minimo_ocaso, piso_llena])
+	var minimo_alba := 9.0
+	var hora_alba := 5.0
+	while hora_alba <= 7.001:
+		ciclo.poner_hora(hora_alba)
+		ExposicionLuz.invalidar()
+		await esperar(3)
+		var f_alba := ExposicionLuz.factor_en(jugador, Vector3(0, 3.1, 74))
+		minimo_alba = minf(minimo_alba, f_alba)
+		hora_alba += 0.25
+	comprobar(minimo_alba + 0.001 >= piso_llena,
+		"de 5:00 a 7:00 el factor no baja de luna llena (mín. %.3f, llena %.3f)" % [minimo_alba, piso_llena])
+
 	# Transición suave: ningún salto brusco al cruzar el ocaso.
 	jugador.teletransportar(Vector3(0, 0, 74), 0)
 	ciclo.poner_indice_fase(0)
@@ -177,13 +236,28 @@ func probar() -> void:
 	comprobar(ve_dia > ve_noche + 0.05, "de frente a 16 studs ve más de día (%.3f) que en luna nueva (%.3f)" % [ve_dia, ve_noche])
 	comprobar(ve_noche > 0.0, "la luna nueva no deja ciego al zombi a 16 studs (%.3f)" % ve_noche)
 
-	# Periférica intacta: de espaldas y cerca sigue notando, también de noche.
+	# Periférica intacta: de espaldas y cerca sigue notando, con la misma rapidez de día y de noche.
+	ciclo.poner_indice_fase(4)
+	ciclo.poner_hora(22.5)
 	z.rotation.y += PI
+	var giro_espalda := z.rotation.y
 	var detras := z.global_position + z.global_transform.basis.z * 6.0
 	jugador.teletransportar(Vector3(detras.x, 0.0, detras.z), 0.0)
-	await esperar(8)
+	ExposicionLuz.invalidar()
+	await esperar(2)
+	z.rotation.y = giro_espalda
 	var peri := z._cuanto_ve()
 	comprobar(peri > 0.0, "de noche la periférica a quemarropa sigue activa (%.3f)" % peri)
+	ciclo.poner_indice_fase(0)
+	ciclo.poner_hora(12.0)
+	ExposicionLuz.invalidar()
+	await esperar(2)
+	z.rotation.y = giro_espalda
+	jugador.teletransportar(Vector3(detras.x, 0.0, detras.z), 0.0)
+	var peri_dia := z._cuanto_ve()
+	comprobar(peri_dia > 0.0, "de día la periférica a quemarropa sigue activa (%.3f)" % peri_dia)
+	comprobar(absf(peri_dia - peri) < 0.015,
+		"la periférica no cambia de rapidez entre día y luna nueva (%.3f vs %.3f)" % [peri_dia, peri])
 
 	# Contacto: pegado y con camino libre, la luz no lo anula.
 	var junto := z.global_position + Vector3(2.2, 0, 0)
