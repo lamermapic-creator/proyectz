@@ -94,7 +94,7 @@ func golpe(cantidad: float, jugador_pos: Vector3, desde = null) -> void:
 
 
 ## cada fotograma (lo llama el Jugador): vida 0..1, yaw de la cámara y, si ha muerto, segundos que faltan
-func actualizar(dt: float, vida_k: float, yaw_cam: float, muerto: bool, falta := 0.0) -> void:
+func actualizar(dt: float, vida_k: float, yaw_cam: float, muerto: bool, falta := 0.0, mostrar_cuenta := true) -> void:
 	_reloj += dt
 	_vida_k = vida_k
 	_yaw_cam = yaw_cam
@@ -113,7 +113,7 @@ func actualizar(dt: float, vida_k: float, yaw_cam: float, muerto: bool, falta :=
 		(_muerte as ColorRect).color = Color(0.05, 0.0, 0.0, 0.72 * _muerte_k)
 		_muerte_titulo.modulate.a = clampf(_muerte_k * 1.6 - 0.3, 0.0, 1.0)
 		_muerte_sub.modulate.a = clampf(_muerte_k * 1.6 - 0.6, 0.0, 1.0)
-		_muerte_sub.text = "Volviendo a empezar en %d…" % maxi(1, ceili(falta))
+		_muerte_sub.text = ("Volviendo a empezar en %d…" % maxi(1, ceili(falta))) if mostrar_cuenta else ""
 	else:
 		_muerte.visible = false
 		_muerte_k = 0.0

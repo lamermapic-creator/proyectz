@@ -53,8 +53,18 @@ for m in "${MODOS[@]}"; do
 done
 
 if [ ${#SOLO[@]} -eq 0 ]; then
+	# Entrar por la portada y repetir Enter durante el fundido del selector.
+	salida="$("$GODOT" --headless --path "$RAIZ" --fixed-fps 60 -s res://tests/menu_redisenado.gd -- --barrio 2>&1)"
+	grep -E "^(MENU_REDISENADO|MAL )" <<<"$salida"
+	errores="$(hay_errores "$salida")"
+	if grep -q "^MENU_REDISENADO .*fallos=0$" <<<"$salida" && [ -z "$errores" ]; then
+		resumen+=("OK    menu_redisenado --barrio")
+	else
+		[ -n "$errores" ] && echo "$errores" | head -10
+		fallos=$((fallos + 1)); resumen+=("FALLO menu_redisenado --barrio")
+	fi
 	# Balística, variedad física de muertes y manejo de moto.
-	for prueba in balistica:BALISTICA heridas_zombi:HERIDAS_ZOMBI rotura_zombis:ROTURA_ZOMBIS manejo_moto:MANEJO_MOTO suspension_dinamica:SUSPENSION_DINAMICA detalles_moto:DETALLES_MOTO variedad_ragdoll:VARIEDAD_RAGDOLL cornisa_bucle:CORNISA marcha_armada:MARCHA_ARMADA peso_marcha:PESO_MARCHA guardia:GUARDIA audio_superficies:AUDIO_SUPERFICIES mando:MANDO rueda_combate:RUEDA acceso_moto:ACCESO_MOTO barrio_interiores:BARRIO agua_canal:AGUA_CANAL; do
+	for prueba in balistica:BALISTICA heridas_zombi:HERIDAS_ZOMBI rotura_zombis:ROTURA_ZOMBIS manejo_moto:MANEJO_MOTO suspension_dinamica:SUSPENSION_DINAMICA detalles_moto:DETALLES_MOTO variedad_ragdoll:VARIEDAD_RAGDOLL cornisa_bucle:CORNISA marcha_armada:MARCHA_ARMADA peso_marcha:PESO_MARCHA guardia:GUARDIA audio_superficies:AUDIO_SUPERFICIES mando:MANDO rueda_combate:RUEDA acceso_moto:ACCESO_MOTO barrio_interiores:BARRIO sobrevivir_barrio:SOBREVIVIR recogibles_canal:RECOGIBLES muerte_sigilo:MUERTE_SIGILO agua_canal:AGUA_CANAL; do
 		archivo="${prueba%%:*}"; marca="${prueba##*:}"
 		salida="$("$GODOT" --headless --path "$RAIZ" --fixed-fps 60 -s "res://tests/$archivo.gd" 2>&1)"
 		grep -E "^($marca|MANEJO |VARIEDAD |MAL )" <<<"$salida"

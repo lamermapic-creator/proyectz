@@ -56,6 +56,20 @@ func _ready() -> void:
 		dejar_equipo(EQUIPO_CASAS[i], casa.to_global(Vector3(1.7, 0.28, 4.5)), casa.rotation.y + 0.45)
 	dejar_equipo("Hacha", Vector3(9, 0, 51), 0.65)
 	dejar_equipo("Palanca", Vector3(-10, 0, 62), -0.5)
+	var recogibles := RecogiblesCanal.new()
+	recogibles.name = "Recogibles"
+	add_child(recogibles)
+	recogibles.iniciar(self)
+	if ModoBarrio.sobrevivir:
+		var partida := SobrevivirBarrio.new()
+		partida.name = "Sobrevivir"
+		add_child(partida)
+		partida.iniciar(self)
+	else:
+		var muerte := MuerteMapaLibre.new()
+		muerte.name = "MuerteMapaLibre"
+		add_child(muerte)
+		muerte.iniciar(self)
 
 
 func _preparar_materiales() -> void:

@@ -2,6 +2,12 @@
 
 - HUD de partida. `hud_estado.gd` presenta salud, estamina y los datos de `MedidorRuido`. Los controles y la ficha del arma comparten la tipografía de `hud_visual.gd`. Los elementos de lectura ignoran el ratón.
 
+- 2026-12-22 · Acople sobre el HUD compacto. En el Mapa libre del Barrio del Canal, al morir sale «HAS MUERTO» y a los 4 s un resumen con tiempo y zombis eliminados, Reintentar y Menú (`scripts/nivel/muerte_mapa_libre.gd`). El panel es el mismo que Sobrevivir (`scripts/ui/resumen_partida.gd`). La Zona de pruebas sigue con cuenta atrás y reinicio. `MedidorRuido` sigue siendo un `Node` que alimenta `hud_estado.gd`; las marcas «?» y «!» van en su capa `MarcasSigilo`. El «!» solo sale si te ha visto, no si persigue por ruido. Conservar `tests/muerte_sigilo.gd`. No cambiar la detección.
+
+- 2026-12-22 · El Barrio del Canal tiene botiquines y cajas de munición en Mapa libre y en Sobrevivir (`scripts/nivel/recogibles_canal.gd`). Se recogen con F, el más cercano gana frente a armas, mochila y suministros, y no cuentan como suministros de Sobrevivir. Conservar `tests/recogibles_canal.gd`.
+
+- 2026-12-22 · El Barrio del Canal ofrece Mapa libre y Sobrevivir. El mapa libre sigue igual. Sobrevivir vive en `scripts/nivel/sobrevivir_barrio.gd` y solo se activa con `ModoBarrio.sobrevivir`. El panel de objetivo no se solapa con el HUD compacto. Conservar `tests/sobrevivir_barrio.gd`.
+
 - Rotura de zombis. Regenerar los perfiles de bloques con `animaciones/blender/gore/bloques_zombis.py` cuando cambien los GLB. Conservar las 180 combinaciones y las pruebas de huecos, acumulación de impactos y disparo real en `tests/rotura_zombis.gd`.
 
 - Heridas de zombis. Las perforaciones consultan las mallas del GLB y se conservan en las piezas durante la caída. Los cortes sueltan una sola unión y conservan las demás. Ver `tests/heridas_zombi.gd`. Los fragmentos se regeneran con `animaciones/blender/gore/fragmentos.py`.

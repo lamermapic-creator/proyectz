@@ -1,3 +1,22 @@
+## Muerte en el Mapa libre y lectura del sigilo
+
+- En el Mapa libre del Barrio del Canal, al morir se sigue viendo «HAS MUERTO» y la caída. A los 4 segundos aparece el mismo resumen que Sobrevivir, con el tiempo y los zombis eliminados, y los botones Reintentar y Menú. No hay cuenta atrás ni reinicio automático. Reintentar repone botiquines, munición y armas del suelo. Escape y F1 no abren pausa ni trucos encima del resumen.
+- Sobrevivir no cambia: su resumen al morir sigue mostrando suministros y al escapar sigue «Has escapado». La Zona de pruebas y los demás niveles conservan «HAS MUERTO», la cuenta atrás y el reinicio automático.
+- El panel compacto sigue mostrando ruido y sospecha. Un zombi que sospecha lleva «?» y uno que te ha visto, «!» en rojo, en una capa propia de marcas. Perseguir solo por ruido no pone «!». La marca sigue la cabeza, desaparece al calmarse o morir y no se ve a través de paredes. La detección y F6 no cambian.
+- Prueba: `tests/muerte_sigilo.gd`. Comprueba la vista real mientras el zombi te ve, porque con zombis ciegos la sospecha baja sola y un `sospecha = 1` de prueba no se mantiene. Un zombi ciego que persigue por disparos no muestra «!». La batería `tests/ejecutar_pruebas.sh` en Godot 4.7.2 dejó 1 fallo, `levantar_hueco --x=-33.9 --ang=45`, intermitencia ya conocida; al repetirla aislada pasó tres veces.
+
+## Botiquines y munición en el Barrio del Canal
+
+- En Mapa libre y en Sobrevivir hay cuatro botiquines y seis cajas de munición, sobre todo dentro del mercado, la clínica, el taller y la vivienda. Se recogen con F, con el aviso «F · Botiquín» o «F · Munición». Si hay un arma, un suministro u otro objeto cerca, F coge el más cercano.
+- El botiquín cura 40 de vida, sin pasar del máximo. Si la vida ya está al máximo, no se gasta y avisa «Vida al máximo». Si faltaba menos de 40, el aviso muestra la cura real. La caja añade un cargador de reserva a cada arma de fuego, sin pasar MaxReserve. Si no hay armas de fuego o la reserva ya está al máximo, no se gasta.
+- Sobrevivir no cambia: los tres suministros, el marcador, la salida y los resúmenes siguen igual. Al reiniciar o reintentar, los botiquines y la munición vuelven a aparecer.
+
+## Modo Sobrevivir en el Barrio del Canal
+
+- Jugar → Barrio del Canal ofrece Mapa libre y Sobrevivir, con el mismo panel del selector de destino. El modo elegido se conserva durante el fundido.
+- En Sobrevivir hay tres suministros nuevos en el mercado, el taller y la vivienda. Se recogen con F. El HUD muestra el objetivo, el contador y un marcador hacia el suministro pendiente más cercano o hacia la salida norte. El panel de objetivo no se solapa con el HUD compacto.
+- Al escapar o al morir aparece un resumen con el tiempo, los suministros y los zombis eliminados, y las opciones Reintentar y Menú. El mapa libre no cambia.
+
 ## HUD de partida
 
 - La salud, la estamina, el ruido y la sospecha comparten un panel compacto. La salud deja un rastro breve al recibir daño y la sospecha solo aparece cuando un zombi está atento.

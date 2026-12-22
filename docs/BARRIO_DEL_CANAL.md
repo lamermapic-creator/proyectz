@@ -2,7 +2,7 @@
 
 ![Avenida, canal e interiores en Godot](capturas/canal-reconstruido.jpg)
 
-El barrio se carga desde **Jugar → Barrio del Canal**. La avenida une la entrada sur con el norte. Las paradas y las obras ofrecen cobertura a los lados. El puente central cruza al mirador y unas escaleras junto al puente comunican con el lecho del canal.
+El barrio se carga desde **Jugar → Barrio del Canal**. Ahí se elige **Mapa libre**, el mapa de pruebas de siempre, o **Sobrevivir**. En Sobrevivir el jugador empieza en la entrada sur, recoge con F tres suministros repartidos en el mercado, el taller y la vivienda, y sale por el norte. El mapa libre no muestra objetivo, contador ni esos suministros. En ambos modos hay botiquines y cajas de munición dentro de los edificios; se recogen con F y no cuentan como suministros. Al morir en el Mapa libre se ve «HAS MUERTO» y, a los 4 segundos, un resumen con el tiempo y los zombis eliminados, con Reintentar y Menú. Sobrevivir conserva su resumen con suministros y la pantalla «Has escapado». La avenida une la entrada sur con el norte. Las paradas y las obras ofrecen cobertura a los lados. El puente central cruza al mirador y unas escaleras junto al puente comunican con el lecho del canal.
 
 | Edificio | Distribución y uso |
 | --- | --- |
@@ -13,9 +13,9 @@ El barrio se carga desde **Jugar → Barrio del Canal**. La avenida une la entra
 
 Los cuatro edificios admiten entrada desde la calle y salida posterior. Sus puertas de 8 studs y sus recorridos centrales dejan espacio para la cámara y para los agentes de navegación. Las paredes, los muebles sólidos y las barreras se incluyen en la navegación y conservan su material acústico.
 
-La escena `escenas/barrio_canal.tscn` contiene el entorno y el jugador. `scripts/nivel/barrio_canal.gd` monta la geometría por sectores y la publica en lotes por material antes de generar la navegación. No se usa una malla visual de colisión. El atrezzo de mostrador está en `assets/canal/atrezzo.glb` y las fuentes editables en `animaciones/blender/canal/`.
+La escena `escenas/barrio_canal.tscn` contiene el entorno y el jugador. `scripts/nivel/barrio_canal.gd` monta la geometría por sectores y la publica en lotes por material antes de generar la navegación. No se usa una malla visual de colisión. El atrezzo de mostrador está en `assets/canal/atrezzo.glb` y las fuentes editables en `animaciones/blender/canal/`. El modo Sobrevivir vive en `scripts/nivel/sobrevivir_barrio.gd` y solo se activa con `ModoBarrio.sobrevivir`. El resumen al morir del Mapa libre vive en `scripts/nivel/muerte_mapa_libre.gd` y comparte el panel con Sobrevivir (`scripts/ui/resumen_partida.gd`). Los botiquines y la munición viven en `scripts/nivel/recogibles_canal.gd`.
 
-Para regenerar el GLB desde la raíz del repo, ejecutar `blender -b -t 2 --python animaciones/blender/canal/atrezzo.py`. Las pruebas `barrio_interiores`, `acceso_moto`, `detalles_moto` y `menu_redisenado -- --barrio` cubren el acceso al mapa, el movimiento a pie, la navegación y la moto.
+Para regenerar el GLB desde la raíz del repo, ejecutar `blender -b -t 2 --python animaciones/blender/canal/atrezzo.py`. Las pruebas `barrio_interiores`, `acceso_moto`, `detalles_moto`, `sobrevivir_barrio`, `recogibles_canal`, `muerte_sigilo` y `menu_redisenado -- --barrio` cubren el acceso al mapa, el movimiento a pie, la navegación, la moto, el modo Sobrevivir, los botiquines, la munición, la muerte del Mapa libre y las marcas de sospecha.
 
 
 ## Agua y calidad gráfica

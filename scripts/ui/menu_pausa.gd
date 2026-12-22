@@ -85,6 +85,8 @@ func _al_menu() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if ResumenPartida.hay_visible(self):
+		return
 	var inicio: bool = e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START
 	if inicio or (e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE) or (_raiz.visible and e.is_action_pressed("ui_cancel")):
 		if _opciones.visible:
@@ -98,5 +100,6 @@ func _unhandled_input(e: InputEvent) -> void:
 
 ## si la ventana pierde el foco (Alt+Tab), el juego se pausa solo
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not OS.has_feature("editor") and not _raiz.visible:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not OS.has_feature("editor") and not _raiz.visible \
+			and not ResumenPartida.hay_visible(self):
 		pausar()

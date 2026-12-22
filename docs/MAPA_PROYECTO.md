@@ -85,7 +85,7 @@ Base de código verificada: `2f0e2282ad3cbe51ca1d99cc3307e8d4a60c523b` (main al 
 - `scripts/ui/menu_principal.gd`: Jugar, Opciones, Controles, Salir; teclado y paneles escalables.
 - El Barrio del Canal se monta por sectores en `scripts/nivel/barrio_canal.gd`. Mercado, clínica, taller y vivienda tienen recorridos propios. El atrezzo viene de Blender. Ver [Barrio del Canal](BARRIO_DEL_CANAL.md).
 - `escenas/cielo_exterior.tres` ilumina ambos mapas. `scripts/nivel/superficie_barrio.gdshader` da relieve a las superficies del barrio y al hormigón de la zona de pruebas.
-- Jugar abre Zona de pruebas (`escenas/pruebas_movimiento.tscn`) o Barrio del Canal (`escenas/barrio_canal.tscn`).
+- Jugar abre Zona de pruebas (`escenas/pruebas_movimiento.tscn`) o Barrio del Canal (`escenas/barrio_canal.tscn`). En el barrio se elige Mapa libre o Sobrevivir.
 - `scripts/ui/mesa_menu.gd`: escena 3D del menú y cámara.
 - `scripts/ui/atmosfera_menu.gdshader`: viñeta sobre el paisaje.
 - `scripts/nivel/nivel_pruebas.gd`: escenario, maniquíes, zombis y motos; cielo frío, sol cálido

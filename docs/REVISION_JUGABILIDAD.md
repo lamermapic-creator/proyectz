@@ -52,4 +52,4 @@ Hecho: 1, 2, 3, 4 (cámara), 6 (inercia; 7 medido de nuevo: el pie no patina, er
 Medidas después: tirón de cámara al apuntar 3,9 → 0,76 studs/fotograma, al tumbarse 2,0 → 0,22, al dejar de correr
 1,04 → 0,41; de espaldas a la pared la cámara ya no entra en la cabeza; frenar corriendo ~0,5 s, andando ~0,18 s.
 Además: ragdoll "muchísimo más exagerado" (pedido aparte; ver CAMBIOS.md).
-Quedan: 5 (teclas configurables / mando), 13 (munición y botiquines en el mapa), 18 (`_physics_process`).
+Quedan: 5 (teclas configurables / mando), 18 (`_physics_process`). El punto 13 queda cubierto en el Barrio del Canal: hay botiquines y cajas de munición que se recogen con F.

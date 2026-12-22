@@ -46,7 +46,7 @@ Lo que se nota al jugar:
 - Un zombi que empieza a perseguir **gruñe**, y el gruñido es otro ruido: los zombis cercanos acuden
   (efecto jauría).
 - Una bala que golpea una pared **suena allí**: disparar lejos sirve para distraerlos.
-- Un **medidor de ruido** bajo la estamina enseña cuánto ruido acabas de hacer.
+- Un **medidor de ruido** en el panel compacto enseña cuánto ruido acabas de hacer. Sobre la cabeza de un zombi que sospecha aparece «?» y, si te ha visto, «!»; no se ven a través de paredes.
 
 **Desde la v1 también VEN.** *Analogía:* como alguien que te ve de reojo. Primero "le parece ver algo" y se
 acerca a mirar; si te tiene delante un rato, te reconoce y va a por ti. Cuanto más lejos, más al borde de su
@@ -56,7 +56,8 @@ vista, más agachado o tumbado y más quieto estés, más le cuesta.
 - Si te pierden de vista, van **a donde estarías** si seguiste igual y luego **registran la zona** (varios
   sitios), en vez de quedarse plantados donde te vieron.
 - Al oír algo tardan **medio segundo** en reaccionar (se giran primero): un respiro para el jugador.
-- Un indicador **"visto"** bajo el de ruido avisa cuando un zombi te está mirando, antes de que te descubra.
+- Un indicador **"visto"** en el panel compacto avisa cuando un zombi te está mirando, antes de que te descubra.
+- Una marca discreta sobre la cabeza usa los mismos umbrales: «?» desde `VistaSospecha` y «!» si te ha visto (sospecha 1, o si te persigue o ataca porque te vio). Perseguir solo por ruido no pone «!». Un zombi que solo deambula o investiga un ruido no lleva marca.
 
 ---
 
@@ -363,8 +364,7 @@ En `jugador.gd`:
   golpe (muelles del animador). Con menos de un 35 % de vida ya existían la cojera y la mano en la herida.
 - **Regeneración:** tras `ZConfig.PLAYER.RegenDelay` (10 s) sin daño, recupera `RegenRate` (1,2 vida/s).
   Estos dos valores ya estaban en la configuración desde Roblox pero no se usaban.
-- **Muerte:** "HAS MUERTO", el cuerpo cae de espaldas y a los 4 s (`MUERTE_REINICIO`) se reinicia el nivel.
-  Es provisional: no hay pantalla de muerte ni ragdoll todavía.
+- **Muerte:** "HAS MUERTO" y el cuerpo cae. En la Zona de pruebas y el resto de niveles, a los 4 s (`MUERTE_REINICIO`) se reinicia el nivel. En el Barrio del Canal, Mapa libre y Sobrevivir muestran después un resumen con Reintentar y Menú, sin reinicio automático.
 
 ---
 

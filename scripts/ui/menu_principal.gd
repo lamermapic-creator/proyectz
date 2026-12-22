@@ -33,6 +33,7 @@ static func version_texto() -> String:
 
 var _botones: VBoxContainer
 var _destinos := VBoxContainer.new()
+var _modos := VBoxContainer.new()
 var _novedades := VBoxContainer.new()
 var _boton_novedades: Button
 var _opciones: PanelOpciones
@@ -240,10 +241,17 @@ func _crear_ventanas() -> void:
 	contenido.add_child(_destinos)
 	_destinos.add_theme_constant_override("separation", 16)
 	_destinos.add_child(EstiloUI.titulo("ELEGIR DESTINO", 38))
-	_destinos.add_child(EstiloUI.boton("Zona de pruebas", _cargar_destino.bind(JUEGO)))
-	_destinos.add_child(EstiloUI.boton("Barrio del Canal", _cargar_destino.bind("res://escenas/barrio_canal.tscn")))
+	_destinos.add_child(EstiloUI.boton("Zona de pruebas", _cargar_pruebas))
+	_destinos.add_child(EstiloUI.boton("Barrio del Canal", _abrir_modos))
 	_destinos.add_child(EstiloUI.boton("Volver", _volver))
 	_destinos.hide()
+	contenido.add_child(_modos)
+	_modos.add_theme_constant_override("separation", 16)
+	_modos.add_child(EstiloUI.titulo("BARRIO DEL CANAL", 38))
+	_modos.add_child(EstiloUI.boton("Mapa libre", _cargar_barrio.bind(false)))
+	_modos.add_child(EstiloUI.boton("Sobrevivir", _cargar_barrio.bind(true)))
+	_modos.add_child(EstiloUI.boton("Volver", _mostrar_destinos))
+	_modos.hide()
 	contenido.add_child(_novedades)
 	_novedades.add_theme_constant_override("separation", 16)
 	var version := str(ProjectSettings.get_setting("application/config/version"))
@@ -322,6 +330,7 @@ func _abrir(panel: Control) -> void:
 	_opciones.visible = false
 	_controles.visible = false
 	_destinos.hide()
+	_modos.hide()
 	_novedades.hide()
 	if panel == _opciones:
 		_opciones.abrir()
@@ -351,6 +360,8 @@ func _volver() -> void:
 		_opciones.visible = false
 		_controles.visible = false
 		_novedades.hide()
+		_modos.hide()
+		_destinos.hide()
 		_ventanas.visible = false
 		_portada.visible = true
 		_botones.visible = true
@@ -364,6 +375,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _saliendo and not _cerrando and event.is_action_pressed("ui_cancel") and _ventanas.visible:
 		if _opciones.visible:
 			_opciones._cerrar()
+		elif _modos.visible:
+			_mostrar_destinos()
 		else:
 			_volver()
 		get_viewport().set_input_as_handled()
@@ -371,8 +384,31 @@ func _unhandled_input(event: InputEvent) -> void:
 func _jugar() -> void:
 	_abrir(_destinos)
 
-func _cargar_destino(ruta: String) -> void:
-	_transicion(func(): PantallaCarga.ir_a(get_tree(), ruta))
+func _abrir_modos() -> void:
+	if _saliendo or _cerrando:
+		return
+	_destinos.hide()
+	_modos.show()
+	(_modos.find_children("*", "Button", true, false)[0] as Button).grab_focus()
+
+func _mostrar_destinos() -> void:
+	if _saliendo or _cerrando:
+		return
+	_modos.hide()
+	_destinos.show()
+	(_destinos.get_child(2) as Button).grab_focus()
+
+func _cargar_pruebas() -> void:
+	_cargar_destino(JUEGO, false)
+
+func _cargar_barrio(sobrevivir: bool) -> void:
+	_cargar_destino("res://escenas/barrio_canal.tscn", sobrevivir)
+
+func _cargar_destino(ruta: String, sobrevivir: bool) -> void:
+	# El modo pertenece a la primera transición aceptada, incluso con teclado o mando.
+	_transicion(func():
+		ModoBarrio.sobrevivir = sobrevivir
+		PantallaCarga.ir_a(get_tree(), ruta))
 
 func _salir() -> void:
 	_transicion(func(): get_tree().quit())
@@ -381,8 +417,9 @@ func _transicion(accion: Callable) -> void:
 	if _saliendo:
 		return
 	_saliendo = true
-	for b in _botones.get_children():
-		(b as Button).disabled = true
+	for panel in [_botones, _destinos, _modos]:
+		for b in panel.find_children("*", "Button", true, false):
+			(b as Button).disabled = true
 	_fundido.mouse_filter = Control.MOUSE_FILTER_STOP
 	if _tween_fundido != null and _tween_fundido.is_valid():
 		_tween_fundido.kill()

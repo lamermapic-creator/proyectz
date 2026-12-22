@@ -126,8 +126,15 @@ func probar() -> void:
 	comprobar(menu._destinos.is_visible_in_tree(), "Jugar abre el selector de destino")
 	if "--barrio" in OS.get_cmdline_user_args():
 		await tecla(KEY_DOWN)
+		await tecla(KEY_ENTER)
+		await esperar(4)
+		comprobar(menu._modos.is_visible_in_tree(), "Barrio del Canal abre Mapa libre y Sobrevivir")
+		await captura("barrio_modo")
+		await tecla(KEY_DOWN)
 	await tecla(KEY_ENTER)
 	comprobar(menu._saliendo and jugar.disabled, "Elegir destino inicia una única transición")
+	if "--barrio" in OS.get_cmdline_user_args():
+		await tecla(KEY_UP)
 	await tecla(KEY_ENTER)
 	var limite := Time.get_ticks_msec() + 15000
 	while Time.get_ticks_msec() < limite:
@@ -137,6 +144,8 @@ func probar() -> void:
 		# En headless los FPS fijos avanzan más rápido que el hilo real de carga.
 		OS.delay_msec(2)
 	comprobar(current_scene != null and current_scene.scene_file_path == ("res://escenas/barrio_canal.tscn" if "--barrio" in OS.get_cmdline_user_args() else "res://escenas/pruebas_movimiento.tscn"), "Jugar llega al destino elegido")
+	if "--barrio" in OS.get_cmdline_user_args():
+		comprobar(current_scene != null and current_scene.has_node("Sobrevivir"), "Arriba y Enter durante el fundido respetan Sobrevivir")
 	var cargas := root.get_children().filter(func(n): return n is PantallaCarga)
 	comprobar(cargas.size() <= 1, "Enter repetido no duplica la carga")
 	# Verificar que el nivel queda jugable tras el fundido completo.

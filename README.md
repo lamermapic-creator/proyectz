@@ -3,7 +3,7 @@
 Versión actual de Proyecto Z: **V0.7.8**.
 
 Juego de zombis en tercera persona, realista y de sigilo, hecho en **Godot 4.7.2** (empezó en Roblox).
-Desde **Jugar** puedes entrar en la Zona de pruebas o en el **Barrio del Canal**. El barrio es un mapa de pruebas libre. Hay una moto cerca del inicio y otra al norte. Al avanzar desde la entrada sur encontrarás barreras a la izquierda, una caja y un contenedor a la derecha. Las cuatro casas contienen equipo recogible.
+Desde **Jugar** puedes entrar en la Zona de pruebas o en el **Barrio del Canal**. En el barrio eliges **Mapa libre** (el mapa de pruebas de siempre) o **Sobrevivir**: recoges tres suministros en casas distintas y sales por el norte. Hay una moto cerca del inicio y otra al norte. Al avanzar desde la entrada sur encontrarás barreras a la izquierda, una caja y un contenedor a la derecha. Las cuatro casas contienen equipo recogible.
 Todo lo que haces suena y se ve: agachado y quieto cuesta descubrirte; corriendo o disparando, te descubren enseguida.
 Ver `docs/RUIDO_Y_ZOMBIS.md`.
 

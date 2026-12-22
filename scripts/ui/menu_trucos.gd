@@ -234,6 +234,8 @@ func _input(e: InputEvent) -> void:
 		return
 	var k: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
 	if k == KEY_F1:
+		if ResumenPartida.hay_visible(self):
+			return
 		get_viewport().set_input_as_handled()
 		if _abierto:
 			cerrar()

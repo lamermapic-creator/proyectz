@@ -381,7 +381,7 @@ func _update_hud() -> void:
 			_medidor_ruido.ruido(), _medidor_ruido.visto, exhausted, stance)
 	if hud_danio and camara.is_inside_tree():
 		hud_danio.actualizar(get_process_delta_time(), vida, camara.global_rotation.y, health <= 0.0,
-			MUERTE_REINICIO - (reloj - _muerte_t))
+			MUERTE_REINICIO - (reloj - _muerte_t), not _muerte_con_resumen())
 	if _hud.aviso.visible:
 		var restante := _notif_hasta - ahora()
 		_hud.aviso.modulate.a = clampf(restante * 3.2, 0, 1)
@@ -1458,6 +1458,11 @@ var _muerte_t := -1.0
 var _reiniciando := false
 
 
+func _muerte_con_resumen() -> bool:
+	var escena := get_tree().current_scene
+	return escena != null and str(escena.scene_file_path).ends_with("barrio_canal.tscn")
+
+
 ## recibe un golpe de cantidad puntos desde la posición "desde" (para el empujón y la reacción)
 func recibir_danio(cantidad: float, desde: Vector3 = Vector3.ZERO, pieza := "UpperTorso", punto := Vector3.INF) -> void:
 	if health <= 0.0 or cantidad <= 0.0 or invencible:
@@ -1553,6 +1558,8 @@ func _paso_salud(dt: float) -> void:
 		return
 	# (el cuerpo cae con el ragdoll; ver _morir)
 	if reloj - _muerte_t > MUERTE_REINICIO and get_tree().current_scene and not _reiniciando:
+		if _muerte_con_resumen():
+			return
 		_reiniciando = true
 		get_tree().reload_current_scene()
 

@@ -38,6 +38,8 @@ var balas_infinitas := false      # F5: pruebas
 var golpes_pendientes := []     # [hora, arma]
 const PIXEL_RECOGIDA := 0.008
 var suelo := []                 # armas en el suelo: {name, mag, reserve, nodo, etiqueta}
+var _objetos_mapa: Array[Dictionary] = []
+var _objeto_mochila: Dictionary = {}
 
 var _hud := {}
 var interfaz: CanvasLayer
@@ -139,6 +141,12 @@ func _separar_mochila() -> void:
 		var nombre := String(pieza.name)
 		if nombre.begins_with("M_Mochila_") or nombre.begins_with("M_CorreaMochila_") or nombre in ["M_Backpack", "M_BackpackPocket", "M_Bedroll", "M_StrapL", "M_StrapR"]:
 			pieza.reparent(mochila)
+	var aviso := Label3D.new()
+	aviso.text = "F · Ponerse la mochila"
+	_estilo_aviso_recogida(aviso)
+	aviso.position = Vector3.UP * 0.62
+	mochila.add_child(aviso)
+	_objeto_mochila = {"nodo": mochila, "etiqueta": aviso}
 
 
 func mochila_al_alcance() -> bool:
@@ -514,14 +522,7 @@ func soltar_en_suelo(datos: Dictionary, pos: Vector3, yaw: float) -> void:
 	mdl.global_transform = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), PI / 2), pos + Vector3(0, 0.12, 0))
 	var et := Label3D.new()
 	et.text = "F · " + Armas.WEAPONS[datos.name].Tip
-	et.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	et.font = VisualHUD.CONDENSADA
-	et.font_size = 24
-	et.pixel_size = PIXEL_RECOGIDA
-	et.modulate = VisualHUD.TINTA
-	et.outline_modulate = Color(0.035, 0.039, 0.039, 0.95)
-	et.outline_size = 5
-	et.visible = false
+	_estilo_aviso_recogida(et)
 	J.get_parent().add_child(et)
 	et.global_position = pos + Vector3(0, 0.62, 0)
 	suelo.append({"name": datos.name, "mag": datos.mag, "reserve": datos.reserve, "nodo": mdl, "etiqueta": et})
@@ -537,31 +538,90 @@ var recogiendo = null            # {t0, dur, item, mano, cogida}
 var ir_a_recoger = null          # {item, t0}
 
 
+func _estilo_aviso_recogida(et: Label3D) -> void:
+	et.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	et.font = VisualHUD.CONDENSADA
+	et.font_size = 24
+	et.pixel_size = PIXEL_RECOGIDA
+	et.modulate = VisualHUD.TINTA
+	et.outline_modulate = Color(0.035, 0.039, 0.039, 0.95)
+	et.outline_size = 5
+	et.visible = false
+
+
+## Los objetos del mapa conservan sus reglas de uso, pero compiten por F en un solo sitio.
+func registrar_recogible(item: Dictionary, recoger: Callable) -> void:
+	item.recoger = recoger
+	_objetos_mapa.append(item)
+
+
 ## El aviso y la interacción comparten el mismo candidato. Descartar primero
 ## por distancia para no lanzar rayos hacia todos los objetos del barrio.
 func _recogible() -> Dictionary:
+	if J == null or not J.is_inside_tree() or J.get_world_3d() == null:
+		return {}
 	if J.moto != null or J.levantando_moto != null or J.colgado != null or J.vaulting != null or J.health <= 0:
 		return {}
-	if J.ragdoll != null or recogiendo != null or interfaz.abierto() or not cambio_mochila.is_empty() or mochila_al_alcance():
+	if J.ragdoll != null or recogiendo != null or ir_a_recoger != null or interfaz.abierto() or not cambio_mochila.is_empty():
 		return {}
 	var pies := J.global_position - Vector3.UP * J.center_cur
 	var cerca := {}
 	var mejor := 9.0 * 9.0
-	for s in suelo:
-		var pos := (s.nodo as Node3D).global_position
-		var d := pies.distance_squared_to(pos)
-		if d < mejor and J.raycast(J.global_position, pos - J.global_position).is_empty():
-			mejor = d
-			cerca = s
+	# La mochila tiene un alcance propio y gana los empates.
+	if mochila_al_alcance():
+		cerca = _objeto_mochila
+		mejor = pies.distance_squared_to(mochila.global_position)
+	for grupo in [suelo, _objetos_mapa]:
+		for item in grupo:
+			if item.get("cogido", false):
+				continue
+			var pos := (item.nodo as Node3D).global_position
+			var d := pies.distance_squared_to(pos)
+			if d < mejor and J.raycast(J.global_position, pos - J.global_position).is_empty():
+				mejor = d
+				cerca = item
+	# El Jugador gestiona F junto a una moto.
 	if not cerca.is_empty() and J.moto_cercana() != null:
 		return {}
 	return cerca
 
 
+func _mostrar_aviso_recogida(etiqueta: Label3D, visible: bool) -> void:
+	etiqueta.visible = visible and not J.mostrando_controles()
+	if etiqueta.visible:
+		# Cerca de la cámara la perspectiva ampliaría demasiado el texto.
+		var distancia := J.camara.global_position.distance_to(etiqueta.global_position)
+		etiqueta.pixel_size = PIXEL_RECOGIDA * clampf(distancia / 4.2, 0.44, 1.0)
+
+
+func _actualizar_avisos_recogida() -> void:
+	if J == null:
+		return
+	var candidato := _recogible()
+	if not _objeto_mochila.is_empty():
+		_mostrar_aviso_recogida(_objeto_mochila.etiqueta as Label3D, is_same(_objeto_mochila, candidato))
+	for grupo in [suelo, _objetos_mapa]:
+		for item in grupo:
+			if not item.get("cogido", false):
+				_mostrar_aviso_recogida(item.etiqueta as Label3D, is_same(item, candidato))
+
+
+func _physics_process(_dt: float) -> void:
+	# También se ocultan los avisos si el jugador cae o muere.
+	_actualizar_avisos_recogida()
+
+
 func _recoger() -> void:
 	var cerca := _recogible()
-	if not cerca.is_empty():
+	if cerca.is_empty():
+		return
+	if is_same(cerca, _objeto_mochila):
+		solicitar_mochila()
+	elif cerca.has("recoger"):
+		cerca.recoger.call(cerca)
+	else:
 		ir_a_recoger = {"item": cerca, "t0": ahora()}
+	get_viewport().set_input_as_handled()
 
 
 func _dist_h(item: Dictionary) -> float:
@@ -645,12 +705,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_X: set_rest(rest == null)
 			KEY_G: patada()
 			KEY_F:
-				# junto a una moto (o en ella) F es subir/bajar (lo lleva el Jugador)
-				if J.moto == null and J.moto_cercana() == null:
-					if mochila_al_alcance():
-						solicitar_mochila()
-					else:
-						_recoger()
+				_recoger()
 			KEY_F5:
 				if not OS.is_debug_build():
 					return
@@ -1970,15 +2025,7 @@ func actualizar(dt: float) -> void:
 		aim_blocked = not ac[0] and ac[1] != "cambio" # (pasar el arma de mano es un instante: sin mira roja)
 		aim_block_reason = ac[1]
 	spread_bloom = maxf(0.0, spread_bloom - dt * (2.0 if J.firing else 7.0))
-	# armas en el suelo: aviso al acercarse
-	var candidato := _recogible() if ir_a_recoger == null else {}
-	for s in suelo:
-		var etiqueta := s.etiqueta as Label3D
-		etiqueta.visible = is_same(s, candidato) and not J.mostrando_controles()
-		if etiqueta.visible:
-			# Cerca de la cámara la perspectiva ampliaría demasiado el texto.
-			var distancia := J.camara.global_position.distance_to(etiqueta.global_position)
-			etiqueta.pixel_size = PIXEL_RECOGIDA * clampf(distancia / 4.2, 0.44, 1.0)
+	_actualizar_avisos_recogida()
 	_actualizar_hud()
 
 

@@ -36,7 +36,7 @@ usa `scripts/ui/menu_principal.gd`. No es necesario importar otra escena para ve
 
 ## Funciones y controles
 
-Se conservan Jugar, Opciones, Controles y Salir. Jugar abre el selector de destino. Zona de pruebas y Barrio del Canal usan `PantallaCarga` para entrar al mapa elegido. Salir usa un fundido antes de cerrar. Las acciones se desactivan durante la transición
+Se conservan Jugar, Opciones, Controles y Salir. Jugar abre el selector de destino. Zona de pruebas entra al mapa. Barrio del Canal abre Mapa libre y Sobrevivir. Ambos usan `PantallaCarga` para entrar al mapa elegido. Salir usa un fundido antes de cerrar. Las acciones se desactivan durante la transición
 para que pulsar Enter varias veces no duplique cargas.
 
 Ratón o flechas para navegar; Enter para seleccionar. Esc cierra el selector de destino, Opciones o Controles y devuelve el
