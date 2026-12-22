@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Posturas en el agua. El jugador compara la posición de la boca en cada postura con el nivel local. La corrección automática respeta el espacio del techo. Conservar los casos de agua somera y profunda en `tests/piscina_pruebas.gd`.
+
 - La ropa mojada se mide por pieza en `ropa_mojada.gd`. El Canal y la piscina mantienen el goteo al salir del volumen. Conservar en `tests/piscina_pruebas.gd` la diferencia entre paso y carrera, y el secado de botas y pantalón sin gotas del torso seco.
 
 - Superficie local del agua. `superficie_agua.gd` calcula altura y velocidad a 30 pasos por segundo en una cuadrícula desplazable. Las paredes físicas reflejan las ondas y el borde móvil las amortigua. Conservar la prueba de propagación, cancelación y rebote de `tests/piscina_pruebas.gd`.

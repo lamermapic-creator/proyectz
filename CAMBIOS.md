@@ -1,3 +1,8 @@
+## Posturas en el agua
+
+- En el Canal y la piscina, agacharse o acostarse depende del nivel del agua donde quedaría la boca. Cuando falta aire, aparece un aviso y se conserva la postura actual.
+- Al avanzar hacia agua más profunda, el jugador se incorpora a la postura más baja que le deja respirar, siempre que tenga espacio bajo el techo.
+
 ## Reacción del agua y goteo al salir
 
 - Al correr o caer, el personaje desplaza más agua. La fuerza de cada apoyo aumenta con la velocidad, de modo que caminar, correr y saltar producen reacciones distintas.

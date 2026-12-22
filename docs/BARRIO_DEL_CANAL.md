@@ -59,3 +59,6 @@ Los pies desplazan la superficie mientras se mueven, al apoyarse y al caer. El c
 
 
 Al salir de la piscina o del Canal, solo gotean las piezas que estuvieron bajo la superficie. Las botas y la ropa pierden agua a ritmos distintos. La simulación conserva la velocidad lateral de las gotas al caminar y termina cuando las piezas se secan.
+
+
+En la piscina y el Canal, **C** para agacharse y **Z** para acostarse funcionan si la boca queda por encima de la superficie. Los escalones someros permiten ambas posturas. En el fondo de la piscina puedes ir agachado, y al entrar en agua más profunda el personaje se incorpora si tiene espacio.

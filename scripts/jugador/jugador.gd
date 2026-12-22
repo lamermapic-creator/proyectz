@@ -570,24 +570,58 @@ func headroom(height: float) -> bool:
 	return raycast(base, Vector3(0, height, 0)).is_empty()
 
 
-func set_stance(n: int) -> void:
+# Altura y avance de la boca respecto a los pies en las poses ya asentadas.
+# Usar la cabeza del rig al entrar en la postura daría la altura de la pose anterior.
+const BOCA_POSTURA := [Vector2(0.34, 4.90), Vector2(0.93, 3.88), Vector2(1.90, 1.01)]
+const MARGEN_AIRE_ENTRADA := 0.13
+const MARGEN_AIRE_POSTURA := 0.045
+
+
+func _postura_con_aire(n: int, margen: float) -> bool:
+	var aguas := get_tree().get_nodes_in_group("volumen_agua")
+	if aguas.is_empty():
+		return true
+	var referencias: Vector2 = BOCA_POSTURA[n]
+	var origen := global_position - Vector3.UP * center_cur
+	var rumbo := _flat_unit(Rbx.look(root_cf()))
+	if n == 2 and stance != 2:
+		rumbo = Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var boca := origen + rumbo * referencias.x + Vector3.UP * referencias.y
+	for agua in aguas:
+		if agua.contiene_xz(boca) and boca.y < agua.altura_en(boca) + margen:
+			return false
+	return true
+
+
+func _corregir_postura_agua() -> void:
+	if stance == 0 or not en_suelo or vaulting != null or colgado != null or levantando_moto != null or L.knocked:
+		return
+	if _postura_con_aire(stance, MARGEN_AIRE_POSTURA):
+		return
+	for n in range(stance - 1, -1, -1):
+		if _postura_con_aire(n, MARGEN_AIRE_ENTRADA):
+			set_stance(n, true)
+			return
+
+
+func set_stance(n: int, correccion_agua := false) -> void:
 	if health <= 0 or L.knocked or vaulting != null:
 		return
-	if n == stance:
+	if n == stance or (not correccion_agua and prone_p > 0.001 and prone_p < 0.999):
 		return
-	if prone_p > 0.001 and prone_p < 0.999:
-		return
-	arsenal.al_cambiar_postura(n)
-	# no se puede cambiar a mitad de una transición de cuerpo a tierra
-	if prone_p > 0.001 and prone_p < 0.999:
+	if n > 0 and not _postura_con_aire(n, MARGEN_AIRE_ENTRADA):
+		if not correccion_agua:
+			notify("Demasiada profundidad para acostarte" if n == 2 else "Demasiada profundidad para agacharte")
 		return
 	if n < stance:
 		var need := 5.6 if n == 0 else 3.9
 		if not headroom(need):
-			notify("No hay espacio para levantarse")
+			if not correccion_agua:
+				notify("No hay espacio para levantarse")
 			return
 	if n == 2 and not en_suelo:
 		return
+	arsenal.al_cambiar_postura(n)
 	# levantarse estando BOCA ARRIBA (2026-11-02): ya no rueda a boca abajo para levantarse (se veía girar el cuerpo
 	# de forma extraña); se sienta, mete los pies y se levanta hacia donde tiene los pies. Para eso el cuerpo gira
 	# 180° y avanza hasta los pies (el Animador lo compensa en el primer fotograma: no se ve ningún salto)
@@ -1366,6 +1400,8 @@ func _physics_process(dt: float) -> void:
 			_paso_salud(dt)
 			return
 	move_direction = _leer_movimiento() if health > 0 else Vector3.ZERO
+	if health > 0:
+		_corregir_postura_agua()
 	if levantando_moto != null:
 		_paso_levantar()
 	_aproximar_escalada()

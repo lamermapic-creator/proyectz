@@ -134,6 +134,45 @@ func _probar_ropa(j: Jugador, agua: Node) -> bool:
 	return botas and torso_seco and emitidas >= 3 and seco and finaliza
 
 
+func _probar_posturas(j: Jugador, agua: Node) -> bool:
+	var centro: Vector3 = agua.global_position
+	var fondo := centro - Vector3.UP * (0.45 / 0.31)
+	var somero := centro + Vector3(3.10, -0.10, -1.85) / 0.31
+	j.set_stance(0)
+	j.teletransportar(somero, PI * 0.5)
+	await esperar(35)
+	j.set_stance(2)
+	var se_acuesta := j.stance == 2
+	await esperar(85)
+	# Usar el fondo plano y cambiar la profundidad bajo el jugador para aislar
+	# la corrección de la colisión de la caja tumbada con los escalones.
+	var nivel: float = agua.position.y
+	agua.position.y -= 1.03
+	j.teletransportar(fondo, 0.0)
+	await esperar(25)
+	var sigue_acostado := j.stance == 2
+	agua.position.y = nivel
+	await esperar(12)
+	var se_incorpora := sigue_acostado and j.stance == 1
+	await esperar(85)
+	j.set_stance(0)
+	await esperar(65)
+	j.set_stance(2)
+	var impide_acostarse := j.stance == 0 and "acostarte" in String(j._hud.aviso.text)
+	j.set_stance(1)
+	var permite_agacharse := j.stance == 1
+	j.set_stance(0)
+	await esperar(65)
+	agua.position.y += 3.2
+	j.set_stance(1)
+	var impide_agacharse := j.stance == 0 and "agacharte" in String(j._hud.aviso.text)
+	agua.position.y = nivel
+	print("POSTURA_AGUA acostarse_somero=", se_acuesta, " se_incorpora=", se_incorpora,
+		" impide_acostarse=", impide_acostarse, " permite_agacharse=", permite_agacharse,
+		" impide_agacharse_profundo=", impide_agacharse)
+	return se_acuesta and se_incorpora and impide_acostarse and permite_agacharse and impide_agacharse
+
+
 func probar() -> void:
 	change_scene_to_file("res://escenas/pruebas_movimiento.tscn")
 	await scene_changed
@@ -159,7 +198,8 @@ func probar() -> void:
 	var interaccion := _probar_superficie() and _probar_desplazamiento()
 	var presion := await _probar_movimiento(agua)
 	var ropa := await _probar_ropa(j, agua)
-	var ok := ropa and presion and interaccion and giro and mover_superficie and vadeando and silencio and limite
+	var posturas := await _probar_posturas(j, agua)
+	var ok := posturas and ropa and presion and interaccion and giro and mover_superficie and vadeando and silencio and limite
 	print("PISCINA_PRUEBAS vadeo=", vadeando, " superficie=", mover_superficie,
 		" disipa=", silencio, " interacción=", interaccion, " límite=", limite, " fallos=", int(not ok))
 	current_scene.queue_free()
