@@ -52,9 +52,9 @@ func emitir(punto: Vector3, entrada: Vector3, intensidad: float, ancho: float) -
 		gota.velocidad = lateral * randf_range(0.10, 0.36)
 		gota.velocidad += radial * randf_range(1.7, 5.3) * (0.53 + intensidad * 0.87)
 		gota.velocidad.y = subida * (randf_range(1.12, 1.57) if chorro else randf_range(0.27, 0.88))
-		gota.radio = randf_range(0.063, 0.123) * (0.45 + intensidad * 0.82)
+		gota.radio = randf_range(0.049, 0.109) * (0.45 + intensidad * 0.82)
 		if chorro:
-			gota.radio *= 1.55
+			gota.radio *= 1.68
 			gota.alargamiento = 2.1
 		_gotas.append(gota)
 
@@ -82,5 +82,5 @@ func dibujar() -> void:
 		var eje := Basis.looking_at(direccion, Vector3.RIGHT if absf(direccion.y) > 0.95 else Vector3.UP)
 		var estiramiento := clampf(gota.velocidad.length() * 0.23, 1.0, 3.1)
 		estiramiento *= lerpf(gota.alargamiento, 1.0, smoothstep(0.09, 0.42, gota.vida))
-		var escala := Vector3(1.0, 1.0, estiramiento) * gota.radio
+		var escala := Vector3(0.91, 0.89, estiramiento) * gota.radio
 		multimesh.set_instance_transform(i, Transform3D(eje.scaled_local(escala), gota.posicion))

@@ -1,3 +1,9 @@
+## Piscina de prácticas y ondas de pisadas
+
+- La Zona de pruebas tiene una piscina a la izquierda del inicio, un poco hacia atrás. Incluye escalones, un tramo somero, un fondo más profundo y una plataforma para saltar.
+- Las pisadas levantan ondas desde el punto de apoyo de cada pie. Su forma depende del rumbo, la velocidad y la profundidad. La superficie suma las ondas con su fase y refleja parte de ellas en los bordes.
+- Las gotas pequeñas pierden definición al caer. Los chorros fuertes conservan una silueta alargada y afilada.
+
 ## Salpicaduras y vadeo del Canal
 
 - Al caer al agua, los pies marcan el primer cruce de la superficie. La fuerza de la caída determina el chorro, la depresión inicial y la onda que se expande. El agua amortigua el descenso antes de tocar el fondo.
