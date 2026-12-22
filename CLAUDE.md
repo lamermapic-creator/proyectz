@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Combate y atropellos. El disparo apuntado corrige el paralaje residual solo cuando la retícula toca un objetivo y la desviación entra en el margen del cañón. Los golpes comprueban el recorrido entre muestras. La moto erguida separa el barrido de objetivos de la colisión que frena el chasis. Conservar en `tests/balistica.gd` el blanco cercano con y sin cobertura, y en `tests/moto.gd` el avance tras el atropello y la protección detrás de una pared.
+
 - Posturas en el agua. El jugador compara la posición de la boca en cada postura con el nivel local. La corrección automática respeta el espacio del techo. Conservar los casos de agua somera y profunda en `tests/piscina_pruebas.gd`.
 
 - La ropa mojada se mide por pieza en `ropa_mojada.gd`. El Canal y la piscina mantienen el goteo al salir del volumen. Conservar en `tests/piscina_pruebas.gd` la diferencia entre paso y carrera, y el secado de botas y pantalón sin gotas del torso seco.

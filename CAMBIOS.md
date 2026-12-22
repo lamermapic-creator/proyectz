@@ -1,3 +1,9 @@
+## Puntería, contacto y atropellos
+
+- Al apuntar directamente a un objetivo, el disparo compensa el pequeño desfase entre el cañón y la retícula. Los disparos conservan su dispersión y las estructuras siguen bloqueando la trayectoria.
+- Los golpes comprueban el recorrido del arma, el puño o el pie entre dos muestras. Un ataque solo aplica daño una vez y requiere contacto al alcance del golpe.
+- Al atropellar, la moto empuja o derriba según la fuerza del impacto y conserva parte de su velocidad. Los cuerpos caídos amortiguan ligeramente el paso y las paredes siguen frenando el chasis.
+
 ## Posturas en el agua
 
 - En el Canal y la piscina, agacharse o acostarse depende del nivel del agua donde quedaría la boca. Cuando falta aire, aparece un aviso y se conserva la postura actual.

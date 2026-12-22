@@ -88,6 +88,7 @@ func probar() -> void:
 	await probar_reaccion_viva()
 	await probar_cadaver()
 	await probar_arma()
+	await probar_paralaje_cercano()
 	await probar_reaparicion()
 	print("BALISTICA comprobaciones=%d fallos=%d" % [comprobaciones, fallos])
 	mundo.free()
@@ -134,6 +135,52 @@ func probar_arma() -> void:
 	obj.free()
 	j.free()
 	await frames(2)
+
+func probar_paralaje_cercano() -> void:
+	var j := load("res://escenas/jugador.tscn").instantiate() as Jugador
+	j.position = Vector3(0, 3.1, 5)
+	mundo.add_child(j)
+	j.set_process(false)
+	j.set_physics_process(false)
+	j.get_node("Animador").set_process(false)
+	j.arsenal._equipar("Pistola")
+	j.arsenal.modelo_mano.visible = true
+	j.arsenal.draw_until = -100.0
+	j.aiming = true
+	j.en_suelo = true
+	var blanco := Maniqui.new()
+	mundo.add_child(blanco)
+	blanco.set_process(false)
+	var punto: Vector3 = blanco.rig.P.Head.global_position
+	j.camara.global_position = punto + Vector3(0, 0, 7.0)
+	j.camara.look_at(punto)
+	var boca := j.arsenal.modelo_mano.get_node("Muzzle") as Node3D
+	var salida := punto + Vector3(0.86, 0, 4.2)
+	j.arsenal.modelo_mano.global_transform = Transform3D(Basis.IDENTITY, salida - boca.position)
+	await frames(2)
+	comprobar(j.arsenal._rayo_bala(salida, Vector3.FORWARD, 8.0).is_empty(), "el cañón sin convergencia pasa al lado del objetivo")
+	var pared := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var caja := BoxShape3D.new()
+	caja.size = Vector3(0.43, 2.0, 0.18)
+	cs.shape = caja
+	pared.position = punto + Vector3(0.68, 0, 3.4)
+	pared.add_child(cs)
+	mundo.add_child(pared)
+	await frames(2)
+	j.arsenal.last_shot = -100.0
+	j.arsenal.shoot()
+	comprobar(blanco.health == 100.0, "un obstáculo entre la boca y el blanco detiene el tiro convergente")
+	pared.free()
+	await frames(2)
+	j.arsenal.last_shot = -100.0
+	j.arsenal.spread_bloom = 0.0
+	j.arsenal.shoot()
+	comprobar(blanco.health < 100.0, "la pistola alcanza al blanco cercano centrado en la mira")
+	blanco.free()
+	j.free()
+	await frames(2)
+
 
 func probar_reaparicion() -> void:
 	var obj := Maniqui.new()

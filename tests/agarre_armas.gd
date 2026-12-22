@@ -12,6 +12,7 @@ func probar() -> void:
  j.teletransportar(Vector3(-100,3.2,100),0)
  var fallos := 0
  for arma in ["Pistola","Revolver","Subfusil","Rifle","Escopeta","Francotirador"]:
+  j.arsenal.dar_arma(arma, false)
   j.arsenal._equipar(arma)
   j.arsenal.switching=null
   j.arsenal.draw_until=-100

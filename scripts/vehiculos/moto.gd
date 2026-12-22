@@ -138,7 +138,8 @@ func _ready() -> void:
 	motion_mode = MOTION_MODE_FLOATING
 	collision_layer = 1
 	set_meta("superficie_audio", "Metal")
-	collision_mask = 1 | 4 | Ragdoll.CAPA
+	# Los bípedos y ragdolls reciben el impacto mediante el barrido del carenado.
+	collision_mask = 1
 	rumbo = rotation.y
 	rotation = Vector3(0, rumbo, 0)
 	n = ModeloMoto.construir(self)
@@ -896,11 +897,6 @@ func _mover(dt: float) -> void:
 	for i in get_slide_collision_count():
 		var col := get_slide_collision(i)
 		var cn := col.get_normal()
-		var objeto := col.get_collider() as CollisionObject3D
-		if objeto != null and (objeto.collision_layer & (4 | Ragdoll.CAPA)) != 0:
-			pared = true
-			_atropellar_contacto(objeto, col.get_position(), cn)
-			continue
 		# una cuesta que se puede subir no es un choque (de la altura se encargan las ruedas)
 		if cn.y >= 0.5 or _es_contacto_bordillo(col, h_del, h_tras):
 			continue
@@ -926,10 +922,10 @@ func _mover(dt: float) -> void:
 				vel_h = f * (real.dot(f) / maxf(0.2, k_c)) + r * real.dot(r)
 	if not contacto_carenado.is_empty() and is_instance_valid(contacto_carenado.cuerpo):
 		var contacto: Vector3 = contacto_carenado.punto
-		var alcance := Rbx.flat(global_position - Vector3(p0.x, y, p0.z)).length()
+		var alcance := Rbx.flat(global_position - Vector3(p0.x, y, p0.z)).dot(mov.normalized())
 		if float(contacto_carenado.recorrido) <= alcance + 0.14:
-			if _atropellar_contacto(contacto_carenado.cuerpo, contacto, contacto_carenado.normal):
-				vel_h *= 0.73
+			var perdida := _atropellar_contacto(contacto_carenado.cuerpo, contacto, contacto_carenado.normal)
+			vel_h *= 1.0 - perdida
 	var golpe_nuevo := impacto > 3.0 and (_reloj - _contacto_t > 0.35 or (piloto != null and impacto >= CHOQUE))
 	if impacto > 3.0:
 		_contacto_t = _reloj
@@ -1415,14 +1411,14 @@ var _consulta_carenado: PhysicsShapeQueryParameters3D
 ## El guardabarros y el carenado pueden tocar la cápsula elevada del zombi
 ## antes que las formas pequeñas que permiten a la rueda superar bordillos.
 func _barrer_contacto_objetivo(mov: Vector3, frente: Vector3) -> Dictionary:
-	if mov.length_squared() < 0.0001 or Rbx.flat(_vel_antes).length() < 2.0:
+	if mov.length_squared() < 0.000001:
 		return {}
 	if _consulta_carenado == null:
 		_consulta_carenado = PhysicsShapeQueryParameters3D.new()
 		var forma := BoxShape3D.new()
 		forma.size = Vector3(0.90, 1.26, 1.28)
 		_consulta_carenado.shape = forma
-		_consulta_carenado.collision_mask = 1 | 4
+		_consulta_carenado.collision_mask = 4 | Ragdoll.CAPA
 		_consulta_carenado.exclude = [get_rid()]
 	var eje := ModeloMoto.EJE_DEL if mov.dot(frente) >= 0.0 else ModeloMoto.EJE_TRAS
 	var inicio := global_transform * (eje + Vector3.UP * 0.69)
@@ -1446,13 +1442,13 @@ func _barrer_contacto_objetivo(mov: Vector3, frente: Vector3) -> Dictionary:
 	if info.is_empty():
 		return {}
 	var contacto := instance_from_id(info.collider_id) as CollisionObject3D
-	if not is_instance_valid(contacto) or (contacto.collision_layer & 4) == 0:
+	if not is_instance_valid(contacto) or (contacto.collision_layer & (4 | Ragdoll.CAPA)) == 0:
 		return {}
 	var normal := Rbx.flat(info.normal).normalized()
 	if normal.is_zero_approx() or normal.dot(mov) >= -0.0001:
 		return {}
-	# La recuperación de un solape puede devolver al zombi aunque el
-	# volumen también roce una pared fina. Comprobar el punto de impacto.
+	# El volumen puede alcanzar un blanco detrás de una pared fina.
+	# Comprueba el recorrido hasta el contacto antes de aplicar el golpe.
 	var linea := PhysicsRayQueryParameters3D.create(inicio - mov.normalized() * 0.20, info.point, 1)
 	linea.exclude = _consulta_carenado.exclude
 	linea.hit_from_inside = true
@@ -1461,16 +1457,16 @@ func _barrer_contacto_objetivo(mov: Vector3, frente: Vector3) -> Dictionary:
 	return {"cuerpo": contacto, "punto": info.point, "normal": normal, "recorrido": recorrido}
 
 
-func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vector3) -> bool:
+func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vector3) -> float:
 	var objetivo: Node = cuerpo.get_meta("objetivo", cuerpo)
 	if not objetivo.has_method("recibir_danio"):
 		objetivo = cuerpo.get_parent()
 	if not is_instance_valid(objetivo) or not objetivo.is_in_group("objetivos"):
-		return false
+		return 0.0
 	var velocidad_impacto := maxf(0.0, -_vel_antes.dot(normal))
 	var id := objetivo.get_instance_id()
-	if velocidad_impacto < 2.0 or _reloj - float(_golpeados.get(id, -9.0)) < 0.7:
-		return false
+	if velocidad_impacto < 0.4 or _reloj - float(_golpeados.get(id, -9.0)) < 0.7:
+		return 0.0
 	_golpeados[id] = _reloj
 	var direccion := -Rbx.flat(normal).normalized()
 	if direccion.is_zero_approx():
@@ -1478,11 +1474,11 @@ func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vec
 	if not objetivo.en_pie():
 		var pieza_caida: String = cuerpo.get_meta("pieza", Jugador.pieza_cercana(objetivo.rig, punto))
 		objetivo.recibir_danio(velocidad_impacto * 0.45, pieza_caida, direccion * velocidad_impacto)
-		_golpe_susp(2.5, 2.0)
-		return false
+		_golpe_susp(1.2, 0.8)
+		return clampf(velocidad_impacto * 0.002, 0.01, 0.06)
 	if velocidad_impacto < ATROPELLO_MIN:
-		objetivo.empujar(direccion * velocidad_impacto, 0.3)
-		return false
+		objetivo.empujar(direccion * (2.0 + velocidad_impacto), 0.3)
+		return 0.04
 	var pieza := Jugador.pieza_cercana(objetivo.rig, punto)
 	var impulso := direccion * velocidad_impacto * 0.9 + Vector3.UP * velocidad_impacto * 0.18
 	var murio: bool = objetivo.recibir_danio((velocidad_impacto - 4.5) * 2.45, pieza, impulso)
@@ -1493,7 +1489,7 @@ func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vec
 	Efectos.blood_at(self, punto, direccion, 0.85)
 	Efectos.sonido(self, "Blunt", punto, 1.4, 0.75)
 	Ruido.emitir(self, punto, C.RUIDO.GolpeContundente, Ruido.GOLPE, piloto if piloto != null else self)
-	return true
+	return clampf(0.07 + velocidad_impacto * 0.002, 0.08, 0.19)
 
 
 ## ---------------------------------------------------------------- aspecto

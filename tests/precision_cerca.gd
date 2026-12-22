@@ -20,6 +20,7 @@ func probar() -> void:
  escena.add_child(blanco)
  var fallos := 0
  for arma in ["Rifle","Pistola","Escopeta"]:
+  j.arsenal.dar_arma(arma, false)
   j.arsenal._equipar(arma)
   j.arsenal.switching=null
   j.arsenal.draw_until=-100

@@ -442,6 +442,10 @@ func _process(dt: float) -> void:
 	if moto.en_aire:
 		aire_max = maxf(aire_max, moto.t_aire)
 	v_max = maxf(v_max, moto.velocidad())
+	if modo == "zombi" and _una("contacto_zombi", moto.atropellos > 0):
+		notas.conserva_avance = en and moto.velocidad() > float(notas.get("v_antes_zombi", 0.0)) * 0.68
+	if modo == "zombi" and moto.atropellos == 0:
+		notas.v_antes_zombi = moto.velocidad()
 	if man:
 		notas.man_min = minf(float(notas.get("man_min", 100.0)), man.health)
 	if not moto.caida:
@@ -859,6 +863,8 @@ func _veredicto() -> void:
 					fallos.append("atropello a través de pared")
 			elif moto.atropellos != 1 or zom.health >= 100.0 or zom.en_pie():
 				fallos.append("el contacto debe dañar y derribar una vez")
+			elif not notas.get("conserva_avance", false):
+				fallos.append("la moto se clava al tocar el zombi")
 		"eyecta":
 			if notas.has("choco"):
 				var d: Vector3 = notas.j_fin - notas.p_choque

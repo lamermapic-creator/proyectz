@@ -843,14 +843,19 @@ func punto_mira() -> Vector3:
 	if f == _mira_f:
 		return _mira_p
 	_mira_f = f
+	var mira := _rayo_mira()
+	_mira_p = mira.position
+	return _mira_p
+
+
+func _rayo_mira() -> Dictionary:
 	var cam := J.camara.global_transform
 	var look := Rbx.look(cam)
 	var head: Vector3 = (J.rig.P.Head as Node3D).global_position
 	var origin := cam.origin + look * maxf(0.0, (head - cam.origin).dot(look))
 	var rango := float(cfg().get("Range", 1000.0))
 	var r := _rayo_bala(origin, look, rango)
-	_mira_p = r.position if not r.is_empty() else origin + look * rango
-	return _mira_p
+	return r if not r.is_empty() else {"position": origin + look * rango}
 
 
 ## por dónde sale la bala: del cañón, en la dirección del cañón. Si el cañón está metido en una pared
@@ -867,6 +872,27 @@ func salida_bala() -> Array:
 	# un zombi pegado, la boca del cañón queda DENTRO de él (el rayo cuenta los blancos desde dentro)
 	var atras := maxf(0.0, (mz_t.origin - empu).dot(dir))
 	return [mz_t.origin, dir, dentro, mz_t.origin - dir * atras, mz_t]
+
+
+## Corrige el paralaje residual al apuntar a un blanco visible. Conserva la boca
+## como origen habitual y el tramo posterior si el blanco ya está junto a ella.
+func _alinear_tiro_apuntado(boca: Vector3, eje: Vector3, desde: Vector3) -> Array:
+	var mira := _rayo_mira()
+	var collider: Object = mira.get("collider")
+	if collider == null or not collider.has_meta("objetivo"):
+		return [eje, desde]
+	var punto: Vector3 = mira.position
+	var hacia := punto - boca
+	var origen := boca
+	if hacia.dot(eje) < 0.15:
+		origen = desde
+		hacia = punto - desde
+	if hacia.length_squared() < 0.0025:
+		return [eje, desde]
+	var cerca := 1.0 - smoothstep(2.0, 9.0, boca.distance_to(punto))
+	if eje.angle_to(hacia) > deg_to_rad(lerpf(5.0, 16.0, cerca)):
+		return [eje, desde]
+	return [hacia.normalized(), origen]
 
 
 ## ---------------------------------------------------------------- apoyar el arma (X)
@@ -1078,6 +1104,10 @@ func shoot() -> void:
 	var eje: Vector3 = sb[1]
 	var forzado: Dictionary = sb[2]
 	var desde: Vector3 = sb[3]
+	if J.aiming and forzado.is_empty():
+		var alineado := _alinear_tiro_apuntado(origin, eje, desde)
+		eje = alineado[0]
+		desde = alineado[1]
 	# perdigones (escopeta): varios rayos con su propia dispersión; un solo marcador de impacto
 	var n_balas := int(w.get("Pellets", 1))
 	var pell := float(w.get("PelletSpread", 0.0))
@@ -1324,6 +1354,14 @@ func _resolver_golpe(arma: String) -> bool:
 	var perfil: Array = CONTACTO_ARMA[arma]
 	var inicio := modelo_mano.to_global(perfil[0])
 	var fin := modelo_mano.to_global(perfil[1])
+	var trayectos: Array[Vector3] = [inicio, fin]
+	if is_instance_valid(_cc_arma_muestreada) and _cc_arma_muestreada == modelo_mano:
+		var previo_i: Vector3 = _cc_arma_previa * perfil[0]
+		var previo_f: Vector3 = _cc_arma_previa * perfil[1]
+		if maxf(previo_i.distance_squared_to(inicio), previo_f.distance_squared_to(fin)) < 6.25:
+			for fraccion in [0.0, 0.5, 1.0]:
+				trayectos.append(previo_i.lerp(previo_f, fraccion))
+				trayectos.append(inicio.lerp(fin, fraccion))
 	var w: Dictionary = Armas.WEAPONS[arma]
 	for blanco in _cc_blancos(float(w.Range) + 1.5):
 		var man = blanco[1]
@@ -1333,15 +1371,17 @@ func _resolver_golpe(arma: String) -> bool:
 			var parte: Node3D = man.rig.P[pn]
 			var tam: Vector3 = parte.get_meta("size")
 			var caja := AABB(-tam * 0.5, tam).grow(perfil[2])
-			var local := parte.to_local(inicio)
-			var contacto = local if caja.has_point(local) else caja.intersects_segment(local, parte.to_local(fin))
-			if contacto == null:
-				continue
-			var punto := parte.to_global(contacto)
-			if not J.raycast(J.root_cf().origin, punto - J.root_cf().origin).is_empty():
-				continue
-			_aplicar_contacto_arma(man, pn, punto, w)
-			return true
+			var inversa := parte.global_transform.affine_inverse()
+			for i in range(0, trayectos.size(), 2):
+				var local := inversa * trayectos[i]
+				var contacto = local if caja.has_point(local) else caja.intersects_segment(local, inversa * trayectos[i + 1])
+				if contacto == null:
+					continue
+				var punto := parte.to_global(contacto)
+				if not J.raycast(J.root_cf().origin, punto - J.root_cf().origin).is_empty():
+					continue
+				_aplicar_contacto_arma(man, pn, punto, w)
+				return true
 	return false
 
 
@@ -1744,6 +1784,8 @@ const CC_CAIDA_MAX := 0.8
 const CC_ALTURA_CAIDA := {"Head": 0.7, "UpperTorso": 0.9, "LowerTorso": 1.0, "LeftUpperLeg": 1.3, "RightUpperLeg": 1.3,
 	"LeftLowerLeg": 1.4, "RightLowerLeg": 1.4}
 const CC_MIEMBROS := ["RightHand", "LeftHand", "RightFoot", "LeftFoot"]
+var _cc_arma_muestreada: Node3D
+var _cc_arma_previa := Transform3D.IDENTITY
 var _cc_miembro := {}             # pieza -> {pos, vels: [[hora, v]]}
 var _cc_desequilibrio := {}       # id del blanco -> hasta cuándo va tambaleándose (un segundo empujón lo tira antes)
 var cc_ultimo_impacto := {}       # (para las pruebas)
@@ -1758,6 +1800,7 @@ func _cc_seguir_miembros(dt: float) -> void:
 		var p := nd.global_position
 		var m: Dictionary = _cc_miembro.get(n, {"pos": p, "vels": []})
 		var v: Vector3 = (p - (m.pos as Vector3)) / maxf(dt, 1e-3)
+		m.previa = m.pos
 		m.pos = p
 		var vs: Array = m.vels
 		vs.append([now, v])
@@ -1803,6 +1846,12 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 	# contacto de verdad: la distancia del pie / la mano a la caja de cada pieza (radio del pie o del puño + margen)
 	var dist := 0.6 if tipo == "pisoton" else (0.55 if tipo == "patada" else (0.24 if tipo == "puno" else 0.45))
 	var al_suelo: bool = tipo == "pisoton" or impacto.va_al_suelo()
+	var anterior: Vector3 = _cc_miembro.get(mejor, {}).get("previa", punto)
+	if anterior.distance_squared_to(punto) > 4.0:
+		anterior = punto
+	if modelo_mano and tipo == "empujon" and cc_clase() in ["larga", "fuego_larga"]:
+		anterior = modelo_mano.global_position.lerp(anterior, 0.5)
+	var punto_contacto := punto
 	for b in _cc_blancos(float(d.get("alcance", CC_PATADA.alcance)) + 1.5):
 		var o = b[1]
 		if not al_suelo and not (o.vivo() and o.en_pie()):
@@ -1813,15 +1862,25 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 				continue
 			var nd: Node3D = o.rig.P[pn]
 			var sz: Vector3 = nd.get_meta("size", Vector3.ONE)
-			var lp: Vector3 = nd.global_transform.affine_inverse() * punto
+			var inversa := nd.global_transform.affine_inverse()
+			var lp := inversa * punto
+			var previo := inversa * anterior
+			var caja := AABB(-sz * 0.5, sz).grow(dist)
+			if not previo.is_equal_approx(lp):
+				var cruce = previo if caja.has_point(previo) else caja.intersects_segment(previo, lp)
+				if cruce != null:
+					lp = cruce
 			var fuera := Vector3(maxf(absf(lp.x) - sz.x * 0.5, 0.0), maxf(absf(lp.y) - sz.y * 0.5, 0.0), maxf(absf(lp.z) - sz.z * 0.5, 0.0))
 			var dd := fuera.length()
-			if dd < dist:
+			var candidato := nd.to_global(lp)
+			if dd <= dist and J.raycast(origen, candidato - origen).is_empty():
 				dist = dd
 				man = o
 				pieza = pn
+				punto_contacto = candidato
 	if man == null:
 		return false
+	punto = punto_contacto
 	# Δv por la cantidad de movimiento
 	# (el pisotón va hacia abajo; lo demás, hacia delante)
 	var dir_g := Vector3.DOWN if tipo == "pisoton" else look
@@ -1971,11 +2030,13 @@ func actualizar(dt: float) -> void:
 			var fuerza := {"Cuchillo": 4.5, "Machete": 4.0, "Bate": 3.0, "Hacha": 3.5, "Palanca": 3.8}.get(g[1], 3.0) as float
 			if J.moto == null:
 				J.empuje += Rbx.look(J.root_cf()) * fuerza
-		if now >= g[0]:
-			# En movimiento la ventana cubre el barrido, con un solo impacto.
+		if now >= g[0] - 0.04:
 			var contacto: bool = equipado == g[1] and _resolver_golpe(g[1])
-			if contacto or J.moto == null or now >= g[0] + 0.12 or equipado != g[1]:
+			if contacto or now >= g[0] + 0.12 or equipado != g[1]:
 				golpes_pendientes.erase(g)
+	_cc_arma_muestreada = modelo_mano if is_instance_valid(modelo_mano) and CONTACTO_ARMA.has(equipado) else null
+	if _cc_arma_muestreada != null:
+		_cc_arma_previa = _cc_arma_muestreada.global_transform
 	var w := cfg()
 	var moving := J.move_direction.length() > 0.1
 	# arma apoyada: se suelta al moverse, cambiar de postura o de arma, caer...
