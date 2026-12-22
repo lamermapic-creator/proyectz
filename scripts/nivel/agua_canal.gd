@@ -7,15 +7,16 @@ const VISTA_SUMERGIDA := preload("res://scripts/nivel/vista_sumergida.gdshader")
 const GRUPO := &"volumen_agua"
 const MAX_TINTES := 8
 const VIDA_TINTE := 13.0
-const ANCHO := 34.0
-const LARGO := 320.0
-const CORRIENTE := Vector2(0.024, -0.34)
+@export var ancho_agua := 34.0
+@export var largo_agua := 320.0
+@export var corriente_agua := Vector2(0.024, -0.34)
+@export var amplitud_agua := 1.0
 const RASTROS := 8
 const MAX_ESTELAS := 22
 const VIDA_ESTELA := 2.45
 const DURACION_RASTRO := 2.0
-const TRAMOS := 8
-const CORRIENTE_3D := Vector3(CORRIENTE.x, 0.0, CORRIENTE.y)
+const MAX_PULSOS := 16
+const VIDA_PULSO := 1.35
 # Dirección (radianes), amplitud, longitud de onda y velocidad angular.
 const ONDAS := [
 	Vector4(1.29, 0.030, 9.4, 0.0), Vector4(2.07, 0.018, 5.45, 0.0),
@@ -23,6 +24,10 @@ const ONDAS := [
 ]
 
 var _t := 0.0
+var _pulsos := PackedVector4Array()
+var _forma_pulsos := PackedVector4Array()
+var _pulsos_cambiaron := false
+var _corriente_mundo := Vector3.ZERO
 var _ondas := PackedVector4Array()
 var _rastros := PackedVector4Array()
 var _indice := 0
@@ -51,13 +56,14 @@ var _subida_tintes := false
 
 func _ready() -> void:
 	add_to_group(GRUPO)
+	_corriente_mundo = Vector3(corriente_agua.x, 0.0, corriente_agua.y)
 	collision_layer = 0
 	collision_mask = 1 | 4 | Ragdoll.CAPA | Efectos.CAPA_CASQUILLOS
 	monitorable = false
 	body_entered.connect(_entrar)
 	body_exited.connect(_salir)
 	var volumen := BoxShape3D.new()
-	volumen.size = Vector3(ANCHO, 3.5, LARGO)
+	volumen.size = Vector3(ancho_agua, 3.5, largo_agua)
 	var col := CollisionShape3D.new()
 	col.shape = volumen
 	col.position.y = -0.7
@@ -67,15 +73,16 @@ func _ready() -> void:
 	for onda: Vector4 in ONDAS:
 		var direccion := Vector2.from_angle(onda.x)
 		var k := TAU / onda.z
-		var velocidad := sqrt(GRAVEDAD * k) + direccion.dot(CORRIENTE) * k
-		_ondas.append(Vector4(direccion.x * k, direccion.y * k, onda.y, velocidad))
+		var velocidad := sqrt(GRAVEDAD * k) + direccion.dot(corriente_agua) * k
+		_ondas.append(Vector4(direccion.x * k, direccion.y * k, onda.y * amplitud_agua, velocidad))
 	_rastros.resize(RASTROS)
 	for i in RASTROS:
 		_rastros[i] = Vector4(0, 0, -20, 0)
 	_material.set_shader_parameter("ondas", _ondas)
-	_material.set_shader_parameter("corriente", CORRIENTE)
+	_material.set_shader_parameter("corriente", corriente_agua)
+	_material.set_shader_parameter("amplitud_ambiente", amplitud_agua)
 	_material.set_shader_parameter("rastros", _rastros)
-	_material.set_shader_parameter("canal", Vector4(global_position.x, global_position.z, ANCHO * 0.5, LARGO * 0.5))
+	_material.set_shader_parameter("canal", Vector4(global_position.x, global_position.z, ancho_agua * 0.5, largo_agua * 0.5))
 	if DisplayServer.get_name() == "headless":
 		set_process(false)
 		return
@@ -94,15 +101,17 @@ func _ready() -> void:
 	_pantalla_sumergida.hide()
 	add_child(_pantalla_sumergida)
 	# Bordes compartidos y coordenadas mundiales aseguran continuidad entre tramos.
-	var longitud := LARGO / TRAMOS
+	var tramos := maxi(1, ceili(largo_agua / 40.0))
+	var longitud := largo_agua / tramos
 	var plano := PlaneMesh.new()
-	plano.size = Vector2(ANCHO, longitud)
-	plano.subdivide_width = 47
-	plano.subdivide_depth = 31
-	for i in TRAMOS:
+	plano.size = Vector2(ancho_agua, longitud)
+	var espacio := 0.38 if tramos == 1 else 0.74
+	plano.subdivide_width = ceili(ancho_agua / espacio) - 1
+	plano.subdivide_depth = ceili(longitud / (espacio if tramos == 1 else 1.25)) - 1
+	for i in tramos:
 		var visual := MeshInstance3D.new()
 		visual.mesh = plano
-		visual.position.z = -LARGO * 0.5 + longitud * (i + 0.5)
+		visual.position.z = -largo_agua * 0.5 + longitud * (i + 0.5)
 		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		visual.extra_cull_margin = 0.25
 		visual.material_override = _material
@@ -119,7 +128,7 @@ func altura_en(posicion_mundo: Vector3) -> float:
 
 func contiene_xz(punto: Vector3) -> bool:
 	var centro := global_position
-	return absf(punto.x - centro.x) <= ANCHO * 0.5 and absf(punto.z - centro.z) <= LARGO * 0.5
+	return absf(punto.x - centro.x) <= ancho_agua * 0.5 and absf(punto.z - centro.z) <= largo_agua * 0.5
 
 
 func contiene(punto: Vector3) -> bool:
@@ -132,7 +141,7 @@ func entrada_gota(desde: Vector3, hasta: Vector3) -> float:
 		return 0.0
 	var delta := hasta - desde
 	var centro := global_position
-	var margen := Vector3(ANCHO * 0.5, 0.0, LARGO * 0.5)
+	var margen := Vector3(ancho_agua * 0.5, 0.0, largo_agua * 0.5)
 	var minimo := centro - margen + Vector3.DOWN * 1.8
 	var maximo := centro + margen + Vector3.UP * 0.061
 	var entrada := 0.0
@@ -189,15 +198,50 @@ func paso_en_agua(punto: Vector3, velocidad: Vector3, peso: float) -> bool:
 		return false
 	var nivel := altura_en(punto)
 	var profundidad := nivel - punto.y
-	if profundidad < 0.045 or profundidad > 1.1:
+	if profundidad < 0.045 or profundidad > 1.82:
 		return false
+	var marcha := Rbx.flat(velocidad).length()
+	if marcha < 0.45:
+		return true
+	# En agua más profunda llega a la superficie una perturbación más ancha y débil.
+	var fuerza := peso * lerpf(0.56, 0.21, smoothstep(0.12, 1.62, profundidad))
+	var huella := Vector2(punto.x, punto.z) + Vector2(velocidad.x, velocidad.z) * (0.028 + profundidad * 0.023)
+	var pulso := Vector4(huella.x, huella.y, _t, fuerza)
+	var dir := Vector2(velocidad.x, velocidad.z) / marcha
+	var forma := Vector4(dir.x, dir.y, lerpf(1.04, 1.48, smoothstep(0.8, 7.2, marcha)), profundidad)
+	_agregar_pulso(pulso, forma)
+	var centro := Vector2(global_position.x, global_position.z)
+	var distancia := huella - centro
+	var pared_x := centro.x + (1.0 if distancia.x >= 0.0 else -1.0) * ancho_agua * 0.5
+	var pared_z := centro.y + (1.0 if distancia.y >= 0.0 else -1.0) * largo_agua * 0.5
+	var dx := absf(pared_x - huella.x)
+	var dz := absf(pared_z - huella.y)
+	if minf(dx, dz) < 1.8:
+		# Fuente espejo detrás del borde. La onda que vuelve se suma con su fase.
+		if dx < dz:
+			pulso.x = pared_x * 2.0 - huella.x
+			forma.x *= -1.0
+		else:
+			pulso.y = pared_z * 2.0 - huella.y
+			forma.y *= -1.0
+		pulso.w *= 0.50
+		_agregar_pulso(pulso, forma)
 	if _gotas != null and _t >= _proxima_salpicadura:
 		punto.y = nivel
 		_proxima_salpicadura = _t + 0.045
-		var fuerza := peso * lerpf(0.31, 0.08, smoothstep(0.12, 0.95, profundidad))
-		_gotas.emitir(punto, velocidad * 0.42, fuerza, 0.17)
-		Efectos.sonido.call_deferred(self, "Splash", punto, peso * 0.22, 1.18 + peso * 0.24)
+		if profundidad < 0.99 and marcha > 1.7:
+			_gotas.emitir(punto, velocidad * 0.37, fuerza * 0.50, 0.14)
+		Efectos.sonido.call_deferred(self, "Splash", punto, peso * 0.19, 1.22 - profundidad * 0.12)
 	return true
+
+
+func _agregar_pulso(pulso: Vector4, forma: Vector4) -> void:
+	if _pulsos.size() == MAX_PULSOS:
+		_pulsos.remove_at(0)
+		_forma_pulsos.remove_at(0)
+	_pulsos.append(pulso)
+	_forma_pulsos.append(forma)
+	_pulsos_cambiaron = true
 
 
 func retorno_gota(punto: Vector3, velocidad: float, radio: float) -> void:
@@ -261,9 +305,9 @@ func _publicar_tintes(reloj_visual: float) -> void:
 		var radio := 0.26 + 0.29 * sqrt(edad) + 0.055 * edad
 		var dilucion := 1.0 - smoothstep(3.0, VIDA_TINTE, edad)
 		var densidad := _masas_tinte[i] * dilucion / (0.50 + 1.35 * radio * radio)
-		var centro := Vector3(pluma.x, pluma.y, pluma.z) + CORRIENTE_3D * edad * 0.86
-		centro.x = clampf(centro.x, global_position.x - ANCHO * 0.5 + 0.2, global_position.x + ANCHO * 0.5 - 0.2)
-		centro.z = clampf(centro.z, global_position.z - LARGO * 0.5 + 0.2, global_position.z + LARGO * 0.5 - 0.2)
+		var centro := Vector3(pluma.x, pluma.y, pluma.z) + _corriente_mundo * edad * 0.86
+		centro.x = clampf(centro.x, global_position.x - ancho_agua * 0.5 + 0.2, global_position.x + ancho_agua * 0.5 - 0.2)
+		centro.z = clampf(centro.z, global_position.z - largo_agua * 0.5 + 0.2, global_position.z + largo_agua * 0.5 - 0.2)
 		centro.y = maxf(global_position.y - 1.34, centro.y - minf(0.26, edad * 0.052))
 		centros.append(Vector4(centro.x, centro.y, centro.z, 0.0))
 		parametros.append(Vector4(radio, densidad, edad * 0.88 + pluma.w, 1.0 + minf(0.80, edad * 0.11)))
@@ -303,6 +347,10 @@ func _salir(cuerpo: Node3D) -> void:
 
 func _physics_process(dt: float) -> void:
 	_t += dt
+	while not _pulsos.is_empty() and _t - _pulsos[0].z > VIDA_PULSO:
+		_pulsos.remove_at(0)
+		_forma_pulsos.remove_at(0)
+		_pulsos_cambiaron = true
 	while not _estelas.is_empty() and _t - _estelas[0].z >= VIDA_ESTELA:
 		_estelas.pop_front()
 		_perfiles_estela.pop_front()
@@ -389,7 +437,7 @@ func _paso_rigido(cuerpo: RigidBody3D, dt: float) -> void:
 	var inmersion := smoothstep(-radio, radio, profundidad)
 	var empuje := float(cuerpo.get_meta("flotabilidad", 0.40 if es_moto else 1.18))
 	var velocidad := cuerpo.linear_velocity
-	var relativa := CORRIENTE_3D - velocidad
+	var relativa := _corriente_mundo - velocidad
 	var arrastre := float(cuerpo.get_meta("arrastre_agua", 4.0)) + relativa.length() * 0.65
 	if not _sumergidos.has(id) and inmersion > 0.10:
 		_sumergidos[id] = true
@@ -436,6 +484,16 @@ func _process(dt: float) -> void:
 		_calidad = clampi(Opciones.calidad, 0, 2)
 		_material.set_shader_parameter("pasos_reflejo", [0, 5, 9][_calidad])
 	_publicar_estelas(reloj_visual)
+	if _pulsos_cambiaron:
+		_material.set_shader_parameter("pulsos_activos", _pulsos.size())
+		if not _pulsos.is_empty():
+			var visibles := _pulsos.duplicate()
+			visibles.resize(MAX_PULSOS)
+			_material.set_shader_parameter("pulsos_pies", visibles)
+			var variaciones := _forma_pulsos.duplicate()
+			variaciones.resize(MAX_PULSOS)
+			_material.set_shader_parameter("forma_pisada", variaciones)
+		_pulsos_cambiaron = false
 	_gotas.dibujar()
 	if not _actualizar_rastros and reloj_visual < _proxima_limpieza:
 		return
@@ -459,11 +517,13 @@ func _registrar_estela(cuerpo: Node3D, punto: Vector3, velocidad: Vector3, inmer
 	if rapidez < 0.55 or inmersion <= 0.035 or not contiene_xz(punto):
 		_cerrar_estela(id)
 		return
-	var relativa := rumbo - CORRIENTE
+	var relativa := rumbo - corriente_agua
 	var eje := rumbo / rapidez
 	var posicion := Vector2(punto.x, punto.z)
 	var fuerza := smoothstep(0.035, 0.61, inmersion) * smoothstep(0.50, 6.5, relativa.length())
 	fuerza *= lerpf(0.12, 1.0, smoothstep(0.06, 0.48, radio))
+	if cuerpo is Jugador or cuerpo is Zombi:
+		fuerza *= lerpf(0.39, 0.75, smoothstep(2.1, 7.0, rapidez))
 	var largo := clampf(rapidez * 0.24, 0.56, 2.50)
 	var frente := Vector4(posicion.x, posicion.y, _t, fuerza)
 	var perfil := Vector4(eje.x, eje.y, radio, largo)

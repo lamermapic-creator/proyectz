@@ -1282,7 +1282,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 				if era_paso == true and anim_w >= 1.0:
 					Ruido.emitir(jugador, p, Ruido.radio_paso(step_k, false), Ruido.PASO, jugador)
 					var v_paso := clampf(step_k, 0.12, 1.0)
-					_sonido_paso(p, 0.25 + 0.75 * v_paso)
+					_sonido_paso(Vector3(p.x, f.anim_suelo, p.z), 0.25 + 0.75 * v_paso)
 					_registrar_paso(k, run01)
 			y = f.anim_suelo
 		else:
@@ -1405,12 +1405,12 @@ func _parar_animada(body_yaw: float) -> void:
 
 
 func _sonido_paso(punto: Vector3, volumen: float) -> void:
-	if DisplayServer.get_name() == "headless":
-		return
 	if jugador.profundidad_agua > 0.045:
 		var agua := get_tree().get_first_node_in_group("volumen_agua")
 		if agua != null and agua.paso_en_agua(punto, jugador.vel_real, volumen):
 			return
+	if DisplayServer.get_name() == "headless":
+		return
 	var contacto := jugador.raycast(punto + Vector3.UP * 0.35, Vector3.DOWN * 0.9)
 	Efectos.paso(jugador, punto, contacto.get("collider"), volumen, 0.92 + step_k * 0.12, int(contacto.get("shape", -1)))
 

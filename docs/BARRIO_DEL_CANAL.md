@@ -47,3 +47,12 @@ La entrada por salto produce una depresión y una cresta radial. Las gotas se le
 La cámara bajo la superficie activa una pasada de absorción y neblina en función de la distancia visible en el agua. Por encima de ella se mantiene la refracción del fondo. Las dos vistas consultan hasta ocho nubes de tinte con las mismas posiciones y concentraciones. Las gotas interceptan primero la superficie del canal si la alcanzan antes que una pared o el lecho. Si la gota llega primero a un sólido, deja una marca o se suma a la más cercana. El tinte se amplía, se desplaza con la corriente y se atenúa durante 13 segundos. `tests/agua_canal.gd` comprueba la entrada desde el aire, los impactos sumergidos y la desaparición del tinte.
 
 [Vista desde arriba y bajo la superficie](capturas/sangre-disuelta.jpg).
+
+
+## Piscina de la Zona de pruebas
+
+Desde el punto de inicio, ve a la izquierda y un poco hacia atrás. El cartel **PRUEBAS DE AGUA** queda junto a los escalones. Puedes entrar por la zona somera, caminar hacia el fondo o saltar desde la plataforma. Es el mismo sistema de agua que usa el Canal, con una corriente nula y una superficie de fondo más tranquila.
+
+Las ondas salen de cada apoyo. Cuando se cruzan, dos crestas se refuerzan y una cresta frente a un valle se atenúa. Cerca de una pared, una parte de la onda vuelve hacia la piscina. Ejecuta `godot --headless --fixed-fps 60 -s tests/piscina_pruebas.gd` para verificar los apoyos, el rebote y la disipación.
+
+[Ver la piscina en la Zona de pruebas](capturas/piscina-pruebas.jpg).

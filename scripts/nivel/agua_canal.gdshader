@@ -6,6 +6,10 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform sampler2D escena : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D profundidad_escena : hint_depth_texture, repeat_disable, filter_nearest;
 uniform vec4 ondas[4];
+uniform vec4 pulsos_pies[16];
+uniform vec4 forma_pisada[16];
+uniform int pulsos_activos = 0;
+uniform float amplitud_ambiente = 1.0;
 uniform vec4 rastros[8];
 uniform vec4 estelas[22];
 uniform vec4 perfiles_estela[22];
@@ -123,13 +127,48 @@ vec4 impacto_en(vec2 punto) {
 	return total;
 }
 
+// Sumar altura y pendiente con signo antes de calcular reflejos: dos crestas
+// coincidentes ganan altura, mientras que una cresta frente a un valle se atenúa.
+vec3 pisadas_en(vec2 punto) {
+	vec3 total = vec3(0.0);
+	for (int i = 0; i < pulsos_activos; i++) {
+		vec4 pulso = pulsos_pies[i];
+		float edad = reloj - pulso.z;
+		if (edad <= 0.0 || edad >= 1.35) {
+			continue;
+		}
+		vec2 delta = punto - pulso.xy - corriente * edad;
+		float centro = edad * 1.86 + 0.14;
+		vec4 forma = forma_pisada[i];
+		float longitudinal = dot(delta, forma.xy);
+		float compresion = 1.0 - 1.0 / (forma.z * forma.z);
+		float radio2 = max(0.0, dot(delta, delta) - longitudinal * longitudinal * compresion);
+		if (radio2 > (centro + 0.9) * (centro + 0.9)) {
+			continue;
+		}
+		float radio = sqrt(radio2);
+		float d = radio - centro;
+		float ancho = 0.20 + edad * 0.23 + forma.w * 0.115;
+		float k = 9.0 / (1.0 + edad * 0.38);
+		float energia = pulso.w * 0.197 * smoothstep(0.0, 0.065, edad) *
+			(1.0 - smoothstep(0.31, 1.35, edad)) * inversesqrt(1.0 + 2.4 * radio);
+		float perfil = energia * exp(-d * d / (ancho * ancho));
+		float altura = perfil * cos(k * d);
+		float pendiente = -2.0 * d * altura / (ancho * ancho) - k * perfil * sin(k * d);
+		total.z += altura;
+		vec2 gradiente = delta - forma.xy * longitudinal * compresion;
+		total.xy += gradiente * (pendiente / max(radio, 0.12));
+	}
+	return total;
+}
+
 void vertex() {
 	mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	for (int i = 0; i < 4; i++) {
 		vec4 o = ondas[i];
 		VERTEX.y += o.z * sin(dot(o.xy, mundo.xz) - reloj * o.w);
 	}
-	VERTEX.y += clamp(estela_en(mundo.xz).z + impacto_en(mundo.xz).z, -0.18, 0.18);
+	VERTEX.y += clamp(estela_en(mundo.xz).z + impacto_en(mundo.xz).z + pisadas_en(mundo.xz).z, -0.18, 0.18);
 	mundo.y += VERTEX.y;
 }
 
@@ -142,7 +181,7 @@ void fragment() {
 	}
 
 	// Ondas cortas desviadas por turbulencia. El filtro evita centelleo a distancia.
-	vec2 deriva = p + vec2(-0.024, 0.34) * reloj;
+	vec2 deriva = p - corriente * reloj;
 	vec2 remolino = vec2(ruido(deriva * 0.28), ruido(deriva * 0.33 + 17.0));
 	vec2 fase = vec2(dot(p, vec2(5.3, 3.2)), dot(p, vec2(-8.4, 4.8))) + remolino * 4.75;
 	fase += reloj * vec2(-2.45, 3.3);
@@ -157,13 +196,14 @@ void fragment() {
 	vec2 detalle = cos(fina) * (1.0 - smoothstep(vec2(0.6), vec2(2.8), fwidth(fina)));
 	inclinacion += brisa * (vec2(0.008, 0.007) * detalle.x + vec2(-0.006, 0.003) * detalle.y);
 
+	inclinacion *= mix(0.52, 1.0, amplitud_ambiente);
 	vec4 estela = estela_en(p);
 	float difusion = 0.75 + ruido(deriva * 1.8) * 0.25;
 	inclinacion += clamp(estela.xy * difusion, vec2(-0.49), vec2(0.49));
 	float burbujas = smoothstep(0.46, 0.86, ruido(deriva * 8.3));
 	float espuma_rastro = estela.w * burbujas;
 	vec4 impacto = impacto_en(p);
-	inclinacion += clamp(impacto.xy, vec2(-0.45), vec2(0.45));
+	inclinacion += clamp(impacto.xy + pisadas_en(p).xy, vec2(-0.54), vec2(0.54));
 	espuma_rastro += impacto.w * burbujas;
 
 	vec3 n_mundo = normalize(vec3(-inclinacion.x, 1.0, -inclinacion.y));
@@ -208,7 +248,7 @@ void fragment() {
 	float detalle_luz = 1.0 - smoothstep(0.85, 3.0, length(fwidth(fase_luz)));
 	float luz_fondo = smoothstep(0.09, 0.58, max(max(color_fondo.r, color_fondo.g), color_fondo.b));
 	color_fondo *= 1.0 + concentracion * detalle_luz * luz_fondo * continuidad *
-		smoothstep(0.15, 0.55, bajo_superficie) * exp(-absorcion * 0.24) * 0.27;
+		smoothstep(0.15, 0.55, bajo_superficie) * exp(-absorcion * 0.24) * mix(0.08, 0.22, amplitud_ambiente);
 	vec3 refraccion = color_fondo * transmision + color_canal(vec3(0.012, 0.038, 0.031)) * (1.0 - transmision);
 	if (tintes_activos > 0 && vista_sumergida < 0.98) {
 		vec3 fin = fondo_mundo;

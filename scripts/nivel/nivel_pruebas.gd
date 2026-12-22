@@ -23,6 +23,8 @@ var _mats := {}
 func _ready() -> void:
 	if get_node_or_null("Geometria") == null:
 		_construir()
+	if not Engine.is_editor_hint():
+		_llenar_piscina()
 	if not Engine.is_editor_hint() and not has_meta("sin_maniquies"):
 		_crear_maniquies()
 		_crear_zombis()
@@ -89,6 +91,8 @@ func _construir() -> void:
 
 	# Suelo 200 x 200 m con cuadricula de 1 m
 	_caja(g, "Suelo", Vector3(0, -0.5, 0), Vector3(200, 1, 200), _mat_cuadricula())
+
+	_piscina_pruebas(g)
 
 	# Bloques de distintas alturas (subir, saltar, vault)
 	var alturas := [0.2, 0.4, 0.6, 0.9, 1.2, 1.5, 2.0]
@@ -180,6 +184,65 @@ func _construir() -> void:
 	env.adjustment_contrast = 1.03
 	we.environment = env
 	g.add_child(we)
+
+
+const AGUA_PRUEBAS := preload("res://scripts/nivel/agua_canal.gd")
+const CENTRO_PISCINA := Vector3(-13.0, 0.54, 3.2)
+const TAM_PISCINA := Vector2(6.8, 8.4)
+
+
+func _piscina_pruebas(geometria: Node3D) -> void:
+	var zona := Node3D.new()
+	zona.name = "PiscinaPruebas"
+	zona.position = Vector3(CENTRO_PISCINA.x, 0.0, CENTRO_PISCINA.z) * M
+	geometria.add_child(zona)
+	var muro := _mat(Color("#454f52"))
+	var lecho := _mat(Color("#789192"))
+	var borde := _mat(Color("#dc9e54"))
+	_caja(zona, "Lecho", Vector3(0, 0.045, 0), Vector3(6.8, 0.09, 8.4), lecho)
+	for x in [-3.53, 3.53]:
+		_caja(zona, "BordeLateral", Vector3(x, 0.30, 0), Vector3(0.26, 0.60, 8.4), muro)
+		_caja(zona, "LineaLateral", Vector3(x, 0.606, 0), Vector3(0.22, 0.012, 8.4), borde, false)
+	for z in [-4.33, 4.33]:
+		_caja(zona, "BordeFinal", Vector3(0, 0.30, z), Vector3(7.32, 0.60, 0.26), muro)
+		_caja(zona, "LineaFinal", Vector3(0, 0.606, z), Vector3(7.25, 0.012, 0.22), borde, false)
+	# Entrada escalonada hacia la zona de poca profundidad y salida por el mismo lado.
+	for i in 3:
+		var altura := 0.20 * (3 - i)
+		_caja(zona, "Acceso_%d" % i, Vector3(3.87 + 0.44 * i, altura * 0.5, -1.85),
+			Vector3(0.44, altura, 2.4), muro)
+		var interior := 0.44 - i * 0.16
+		_caja(zona, "Vadeo_%d" % i, Vector3(3.11 - 0.58 * i, interior * 0.5, -1.85),
+			Vector3(0.58, interior, 2.4), lecho)
+	_caja(zona, "PlataformaSalto", Vector3(-2.25, 0.41, -3.5), Vector3(1.9, 0.82, 1.05), muro)
+	_caja(zona, "BordeSalto", Vector3(-2.25, 0.826, -3.04), Vector3(1.9, 0.01, 0.11), borde, false)
+	for i in 6:
+		_caja(zona, "MarcaFondo_%d" % i, Vector3(0, 0.091, -3.35 + i * 1.32),
+			Vector3(5.6, 0.002, 0.035), _mat(Color("#60797d")), false)
+	var cartel := Label3D.new()
+	cartel.name = "CartelAgua"
+	cartel.text = "PRUEBAS DE AGUA"
+	cartel.position = Vector3(4.1, 1.18, -3.5) * M
+	cartel.font = preload("res://assets/fuentes/OpenSans-CondBold.ttf")
+	cartel.font_size = 40
+	cartel.pixel_size = 0.013
+	cartel.outline_size = 5
+	cartel.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	zona.add_child(cartel)
+
+
+func _llenar_piscina() -> void:
+	var zona := get_node("Geometria").get_node_or_null("PiscinaPruebas")
+	if zona == null:
+		return
+	var agua := AGUA_PRUEBAS.new()
+	agua.name = "Agua"
+	agua.ancho_agua = TAM_PISCINA.x * M
+	agua.largo_agua = TAM_PISCINA.y * M
+	agua.corriente_agua = Vector2.ZERO
+	agua.amplitud_agua = 0.27
+	agua.position.y = CENTRO_PISCINA.y * M
+	zona.add_child(agua)
 
 
 func _caja(padre: Node, nombre: String, pos: Vector3, tam: Vector3, mat: Material, con_colision := true, superficie_audio := "") -> StaticBody3D:
