@@ -1,3 +1,11 @@
+## Ciclo día/noche en el Barrio del Canal
+
+- El Barrio del Canal, en Mapa libre y en Sobrevivir, tiene un ciclo de 15 minutos reales de día y 15 de noche. La partida arranca a las 09:45, con un aspecto cercano al del barrio actual. El reloj se detiene en pausa y vuelve a empezar al recargar o reintentar.
+- El sol recorre un arco de este a oeste. Al ponerse, la luz pasa a la luna sin un salto brusco de sombras. La noche sigue legible: la luna llena ilumina más y la luna nueva deja un ambiente mínimo.
+- El cielo muestra una luna con mares suaves, terminador esférico y luz cenicienta, y un campo de estrellas sobrio que aparece en el crepúsculo y se oculta de día, cerca del horizonte y detrás de las nubes. Las fases siguen un ciclo fijo de ocho noches: luna llena, gibosa menguante, cuarto menguante, menguante cóncava, luna nueva, creciente cóncava, cuarto creciente y gibosa creciente.
+- F1, solo en el barrio, permite saltar a amanecer, mediodía, atardecer o noche, cambiar la velocidad del ciclo y avanzar la fase lunar. La Zona de pruebas y el menú no cambian.
+- Prueba: `tests/ciclo_dia_noche.gd`.
+
 ## Muerte en el Mapa libre y lectura del sigilo
 
 - En el Mapa libre del Barrio del Canal, al morir se sigue viendo «HAS MUERTO» y la caída. A los 4 segundos aparece el mismo resumen que Sobrevivir, con el tiempo y los zombis eliminados, y los botones Reintentar y Menú. No hay cuenta atrás ni reinicio automático. Reintentar repone botiquines, munición y armas del suelo. Escape y F1 no abren pausa ni trucos encima del resumen.

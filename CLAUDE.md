@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Ciclo día/noche. Solo en el Barrio del Canal (`scripts/nivel/ciclo_dia_noche.gd`): 15 min reales de día y 15 de noche, arranque a las 09:45. Conservar la pausa, el reinicio al recargar y `tests/ciclo_dia_noche.gd`. Fases lunares fijas de ocho noches, empezando en luna llena. No añadir el ciclo a la Zona de pruebas ni al menú. El cielo compartido se duplica en el barrio para no teñir los demás mapas.
+
 - HUD de partida. `hud_estado.gd` presenta salud, estamina y los datos de `MedidorRuido`. Los controles y la ficha del arma comparten la tipografía de `hud_visual.gd`. Los elementos de lectura ignoran el ratón.
 
 - 2026-12-22 · Acople sobre el HUD compacto. En el Mapa libre del Barrio del Canal, al morir sale «HAS MUERTO» y a los 4 s un resumen con tiempo y zombis eliminados, Reintentar y Menú (`scripts/nivel/muerte_mapa_libre.gd`). El panel es el mismo que Sobrevivir (`scripts/ui/resumen_partida.gd`). La Zona de pruebas sigue con cuenta atrás y reinicio. `MedidorRuido` sigue siendo un `Node` que alimenta `hud_estado.gd`; las marcas «?» y «!» van en su capa `MarcasSigilo`. El «!» solo sale si te ha visto, no si persigue por ruido. Conservar `tests/muerte_sigilo.gd`. No cambiar la detección.

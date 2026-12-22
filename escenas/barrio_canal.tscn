@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/nivel/barrio_canal.gd" id="Barrio"]
 [ext_resource type="PackedScene" path="res://escenas/jugador.tscn" id="Jugador"]
 [ext_resource type="Sky" path="res://escenas/cielo_exterior.tres" id="Cielo"]
+[ext_resource type="Script" path="res://scripts/nivel/ciclo_dia_noche.gd" id="Ciclo"]
 
 [sub_resource type="Environment" id="Ambiente"]
 background_mode = 2
@@ -36,6 +37,9 @@ light_angular_distance = 1.3
 shadow_enabled = true
 directional_shadow_max_distance = 130.0
 directional_shadow_blend_splits = true
+
+[node name="CicloDiaNoche" type="Node" parent="."]
+script = ExtResource("Ciclo")
 
 [node name="Jugador" parent="." instance=ExtResource("Jugador")]
 position = Vector3(0, 3.2, 74)
