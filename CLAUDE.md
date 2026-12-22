@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Entrada al agua. El Canal detecta el primer cruce descendente de los pies del personaje. Las gotas se integran con gravedad y arrastre hasta regresar a la superficie. Mantener los ensayos de salto, retorno de gotas y estela de vadeo en `tests/agua_canal.gd`.
+
 - Estelas del Canal. Los cuerpos en movimiento aportan dirección, ancho proyectado e inmersión. Las estelas se conservan por tramos y los círculos se reservan para impactos puntuales. Mantener la prueba de giro y disipación en `tests/agua_canal.gd`.
 
 - HUD de partida. `hud_estado.gd` presenta salud, estamina y los datos de `MedidorRuido`. Los controles y la ficha del arma comparten la tipografía de `hud_visual.gd`. Los elementos de lectura ignoran el ratón.

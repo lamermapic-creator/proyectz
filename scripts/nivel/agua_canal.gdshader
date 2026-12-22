@@ -71,10 +71,12 @@ vec4 estela_en(vec2 punto) {
 		float k = 7.4 / (0.8 + ancho * 0.65 + edad * 0.24);
 		float efecto = ventana * perdida * paso.w * exp(-0.58 * d * d / (ancho_onda * ancho_onda));
 		vec2 gradiente = lado * signo + dir * apertura * step(0.0, atras);
-		total.z += efecto * cos(k * d) * 0.105;
-		total.xy -= gradiente * efecto * sin(k * d) * k * 0.105;
+		float altura = mix(0.038, 0.105, smoothstep(0.24, 0.84, paso.w));
+		total.z += efecto * cos(k * d) * altura;
+		total.xy -= gradiente * efecto * sin(k * d) * k * altura;
 		float espuma = smoothstep(0.65, 0.95, cos(k * d)) * efecto;
-		total.w += espuma * smoothstep(0.29, 0.9, paso.w) * 0.42;
+		// El vadeo leve ondula la superficie. Solo la turbulencia fuerte deja espuma.
+		total.w += espuma * smoothstep(0.72, 0.98, paso.w) * 0.17;
 
 		if (vivo && atras < 0.4) {
 			// Cresta delantera que acompaña al volumen que desplaza el agua.
@@ -82,12 +84,41 @@ vec4 estela_en(vec2 punto) {
 			float radio = length(arco);
 			float huella = radio - (ancho + 0.20);
 			float cresta = exp(-huella * huella * 28.0) *
-				(1.0 - smoothstep(-0.20, 0.34, atras)) * perdida * paso.w * 0.12;
+				(1.0 - smoothstep(-0.20, 0.34, atras)) * perdida * paso.w * mix(0.044, 0.12, smoothstep(0.29, 0.88, paso.w));
 			total.z += cresta;
 			vec2 normal_arco = (-dir * arco.x * 1.25 + lado * arco.y) / max(radio, 0.08);
 			total.xy -= normal_arco * huella * 56.0 * cresta;
-			total.w += cresta * smoothstep(0.28, 0.88, paso.w) * 1.4;
+			total.w += cresta * smoothstep(0.74, 0.98, paso.w) * 0.70;
 		}
+	}
+	return total;
+}
+
+// Una entrada rápida crea primero una depresión y luego una cresta que se propaga.
+vec4 impacto_en(vec2 punto) {
+	vec4 total = vec4(0.0);
+	for (int i = 0; i < rastros_activos; i++) {
+		vec4 golpe = rastros[i];
+		float edad = reloj - golpe.z;
+		if (edad <= 0.0 || edad >= 2.0) {
+			continue;
+		}
+		vec2 delta = punto - golpe.xy - corriente * edad;
+		float limite = edad * 3.8 + 1.6;
+		float radio2 = dot(delta, delta);
+		if (radio2 > limite * limite) {
+			continue;
+		}
+		float radio = sqrt(radio2);
+		float distancia = radio - (0.22 + edad * 3.8);
+		float inicio = smoothstep(0.0, 0.095, edad);
+		float perdida = inicio * (1.0 - smoothstep(0.28, 2.0, edad)) * inversesqrt(1.0 + radio);
+		float ancho = mix(0.18, 0.48, golpe.w) + edad * 0.09;
+		float cresta = exp(-distancia * distancia / (ancho * ancho)) * perdida * golpe.w * 0.145;
+		float hueco = exp(-radio2 * 3.9 - edad * 7.5) * inicio * golpe.w * 0.15;
+		total.z += cresta - hueco;
+		total.xy += (delta / max(radio, 0.08)) * (-2.0 * distancia * cresta / (ancho * ancho) + radio * 7.8 * hueco);
+		total.w += hueco * smoothstep(0.55, 0.94, golpe.w) * 0.42;
 	}
 	return total;
 }
@@ -98,7 +129,7 @@ void vertex() {
 		vec4 o = ondas[i];
 		VERTEX.y += o.z * sin(dot(o.xy, mundo.xz) - reloj * o.w);
 	}
-	VERTEX.y += clamp(estela_en(mundo.xz).z, -0.12, 0.12);
+	VERTEX.y += clamp(estela_en(mundo.xz).z + impacto_en(mundo.xz).z, -0.18, 0.18);
 	mundo.y += VERTEX.y;
 }
 
@@ -127,27 +158,13 @@ void fragment() {
 	inclinacion += brisa * (vec2(0.008, 0.007) * detalle.x + vec2(-0.006, 0.003) * detalle.y);
 
 	vec4 estela = estela_en(p);
-	inclinacion += clamp(estela.xy, vec2(-0.76), vec2(0.76));
-	float espuma_rastro = estela.w * (0.72 + ruido(deriva * 3.2) * 0.28);
-	// Caídas y disparos conservan la onda radial de un impacto puntual.
-	for (int i = 0; i < rastros_activos; i++) {
-		vec4 evento = rastros[i];
-		float edad = reloj - evento.z;
-		if (edad <= 0.0 || edad >= 2.0) {
-			continue;
-		}
-		vec2 delta = p - evento.xy - corriente * edad;
-		float limite = edad * 4.1 + 1.25;
-		if (dot(delta, delta) > limite * limite) {
-			continue;
-		}
-		float radio = length(delta);
-		float distancia = radio - edad * 4.1;
-		float frente = exp(-distancia * distancia * 6.5) *
-			(1.0 - edad * 0.5) * evento.w * inversesqrt(1.0 + radio);
-		inclinacion += delta / max(radio, 0.08) * frente * sin(distancia * 8.0) * 0.18;
-		espuma_rastro += pow(frente, 2.5) * 0.60;
-	}
+	float difusion = 0.75 + ruido(deriva * 1.8) * 0.25;
+	inclinacion += clamp(estela.xy * difusion, vec2(-0.49), vec2(0.49));
+	float burbujas = smoothstep(0.46, 0.86, ruido(deriva * 8.3));
+	float espuma_rastro = estela.w * burbujas;
+	vec4 impacto = impacto_en(p);
+	inclinacion += clamp(impacto.xy, vec2(-0.45), vec2(0.45));
+	espuma_rastro += impacto.w * burbujas;
 
 	vec3 n_mundo = normalize(vec3(-inclinacion.x, 1.0, -inclinacion.y));
 	vec3 n_vista = normalize(mat3(VIEW_MATRIX) * n_mundo);
@@ -235,9 +252,9 @@ void fragment() {
 	float orilla = (1.0 - smoothstep(0.12, 1.2, min(limite.x, limite.y))) *
 		smoothstep(0.50, 0.79, ruido(p * vec2(1.8, 2.7) + vec2(0.0, reloj * 0.70)));
 	// La espuma se deposita en el margen del cauce y en las estelas.
-	float espuma = clamp(orilla * 0.45 + espuma_rastro, 0.0, 0.67);
+	float espuma = clamp(orilla * 0.29 + espuma_rastro, 0.0, 0.48);
 	vec3 agua = mix(refraccion, color_reflejo, fresnel);
-	agua += vec3(1.0, 0.77, 0.50) * destello * 0.33;
+	agua += vec3(1.0, 0.77, 0.50) * destello * 0.22;
 	float incidencia = max(0.0, dot(-n_vista, vista));
 	// Reflexión interna fuera de la abertura por la que se ve el cielo.
 	float ventana = smoothstep(0.645, 0.715, incidencia);

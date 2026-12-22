@@ -1,3 +1,9 @@
+## Salpicaduras y vadeo del Canal
+
+- Al caer al agua, los pies marcan el primer cruce de la superficie. La fuerza de la caída determina el chorro, la depresión inicial y la onda que se expande. El agua amortigua el descenso antes de tocar el fondo.
+- Las gotas tienen vuelo y frenado. Al volver a la superficie se integran en el agua y las más grandes dejan ondas secundarias.
+- La marcha normal deja ondulaciones suaves y pequeñas salpicaduras ligadas a los pasos. La espuma irregular se concentra donde el agua se agita con más fuerza.
+
 ## Estelas direccionales del Canal
 
 - Al vadear, conducir o empujar un objeto que toca la superficie, el agua forma una cresta delante y dos ondas que se abren detrás. La anchura y la intensidad dependen del perfil del objeto, de la inmersión y de su velocidad.

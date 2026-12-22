@@ -1,0 +1,86 @@
+extends MultiMeshInstance3D
+## Gotas emitidas por el agua. El primer contacto, el vuelo y el retorno se calculan en el mundo.
+const LIMITE := 192
+const MATERIAL := preload("res://scripts/nivel/gotas_canal.gdshader")
+var _gotas: Array[Gota] = []
+
+
+class Gota:
+	var posicion: Vector3
+	var velocidad: Vector3
+	var radio: float
+	var vida := 0.0
+	var alargamiento := 1.0
+
+
+func _ready() -> void:
+	top_level = true
+	global_transform = Transform3D.IDENTITY
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var malla := SphereMesh.new()
+	malla.radius = 0.5
+	malla.height = 1.0
+	malla.radial_segments = 7
+	malla.rings = 3
+	var mat := ShaderMaterial.new()
+	mat.shader = MATERIAL
+	mat.render_priority = 8
+	malla.material = mat
+	multimesh = MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = malla
+	multimesh.instance_count = LIMITE
+	multimesh.visible_instance_count = 0
+
+
+func emitir(punto: Vector3, entrada: Vector3, intensidad: float, ancho: float) -> void:
+	var cantidad := mini(roundi(10 + 62.0 * intensidad), LIMITE - _gotas.size())
+	if cantidad <= 0:
+		return
+	var lateral := Vector3(entrada.x, 0.0, entrada.z).limit_length(10.0)
+	var subida := clampf(entrada.length() * 0.52 + 2.0, 2.1, 11.6)
+	var corona := randf() * TAU
+	for i in cantidad:
+		var franja := float(i) / cantidad
+		var angulo := corona + franja * TAU + randf_range(-0.13, 0.13)
+		var radial := Vector3(cos(angulo), 0.0, sin(angulo))
+		var chorro := i % 5 == 0 and intensidad > 0.4
+		if chorro:
+			radial = Vector3(cos(angulo + 0.12), 0.0, sin(angulo + 0.12))
+		var gota := Gota.new()
+		gota.posicion = punto + radial * ancho * randf_range(0.18, 0.89) + Vector3.UP * randf_range(0.035, 0.105)
+		gota.velocidad = lateral * randf_range(0.10, 0.36)
+		gota.velocidad += radial * randf_range(1.7, 5.3) * (0.53 + intensidad * 0.87)
+		gota.velocidad.y = subida * (randf_range(1.12, 1.57) if chorro else randf_range(0.27, 0.88))
+		gota.radio = randf_range(0.063, 0.123) * (0.45 + intensidad * 0.82)
+		if chorro:
+			gota.radio *= 1.55
+			gota.alargamiento = 2.1
+		_gotas.append(gota)
+
+
+func avanzar(dt: float, agua: Node) -> void:
+	var g: Vector3 = Vector3.DOWN * agua.GRAVEDAD
+	for i in range(_gotas.size() - 1, -1, -1):
+		var gota := _gotas[i]
+		gota.vida += dt
+		gota.posicion += (gota.velocidad + 0.5 * g * dt) * dt
+		gota.velocidad = (gota.velocidad + g * dt) * exp(-dt * 0.94)
+		if gota.vida > 1.3 or not agua.contiene_xz(gota.posicion):
+			_gotas.remove_at(i)
+		elif gota.velocidad.y < 0.0 and gota.posicion.y <= agua.altura_en(gota.posicion):
+			agua.retorno_gota(gota.posicion, gota.velocidad.y, gota.radio)
+			_gotas.remove_at(i)
+
+
+func dibujar() -> void:
+	if multimesh.visible_instance_count != _gotas.size():
+		multimesh.visible_instance_count = _gotas.size()
+	for i in _gotas.size():
+		var gota := _gotas[i]
+		var direccion := gota.velocidad.normalized()
+		var eje := Basis.looking_at(direccion, Vector3.RIGHT if absf(direccion.y) > 0.95 else Vector3.UP)
+		var estiramiento := clampf(gota.velocidad.length() * 0.23, 1.0, 3.1)
+		estiramiento *= lerpf(gota.alargamiento, 1.0, smoothstep(0.09, 0.42, gota.vida))
+		var escala := Vector3(1.0, 1.0, estiramiento) * gota.radio
+		multimesh.set_instance_transform(i, Transform3D(eje.scaled_local(escala), gota.posicion))
