@@ -46,6 +46,42 @@ func _probar_disparo() -> bool:
 	return blanco.health < vida and blanco.vivo()
 
 
+func _probar_estela(agua: Node) -> bool:
+	var caja := RigidBody3D.new()
+	caja.gravity_scale = 0.0
+	caja.set_meta("flotabilidad", 0.0)
+	caja.set_meta("radio_agua", 0.54)
+	caja.position = Vector3(111, -3.21, 104)
+	var forma := CollisionShape3D.new()
+	var volumen := BoxShape3D.new()
+	volumen.size = Vector3(0.60, 1.08, 1.60)
+	forma.shape = volumen
+	caja.add_child(forma)
+	current_scene.add_child(caja)
+	var id := caja.get_instance_id()
+	var anillos: int = agua._indice
+	for i in 19:
+		caja.linear_velocity = Vector3(4.8, 0.0, 0.0)
+		await physics_frame
+	var tramo_x: Vector4 = agua._emisores.get(id, {}).get("perfil", Vector4.ZERO)
+	for i in 17:
+		caja.linear_velocity = Vector3(0.0, 0.0, -4.8)
+		await physics_frame
+	var tramo_z: Vector4 = agua._emisores.get(id, {}).get("perfil", Vector4.ZERO)
+	var sigue_el_giro := tramo_x.x > 0.93 and tramo_z.y < -0.93
+	var ancho := tramo_x.z > tramo_z.z + 0.36
+	caja.linear_velocity = Vector3.ZERO
+	await _esperar(7)
+	var quedan_ondas: bool = not agua._estelas.is_empty() and not agua._emisores.has(id)
+	var sin_anillos: bool = agua._indice == anillos
+	caja.queue_free()
+	await _esperar(155)
+	var se_disipa: bool = agua._estelas.is_empty()
+	print("ESTELA rumbo=", sigue_el_giro, " huella=", ancho, " se_frena=", quedan_ondas,
+		" sin_anillos=", sin_anillos, " se_disipa=", se_disipa)
+	return sigue_el_giro and ancho and quedan_ondas and sin_anillos and se_disipa
+
+
 func probar() -> void:
 	seed(33)
 	change_scene_to_file("res://escenas/barrio_canal.tscn")
@@ -157,9 +193,10 @@ func probar() -> void:
 	var sangre_ok := disuelta and sin_manchas_en_fondo and se_diluye and manchas_ok
 	print("CONTACTO_AGUA casquillo=", casquillo_ok, " cruce=", cruce_ok, " manchas=", cantidades)
 	print("SANGRE_AGUA disuelta=", disuelta, " sin_manchas=", sin_manchas_en_fondo, " se_diluye=", se_diluye)
+	var estela_ok := await _probar_estela(agua)
 	var disparo_ok := await _probar_disparo()
 	print("ALCANCE_SUMERGIDO ok=", disparo_ok)
-	var ok := disparo_ok and cambian_olas and andar_ok and moto_ok and flota and sangre_ok and casquillo_ok and cruce_ok
+	var ok := estela_ok and disparo_ok and cambian_olas and andar_ok and moto_ok and flota and sangre_ok and casquillo_ok and cruce_ok
 	print("AGUA_CANAL jugador=", velocidad_mojado, "/", velocidad_seco, " profundidad=", profundidad,
 		" moto=", v_mojada, "/", v_seca, " profundidad moto=", moto_mojada,
 		" sale=", salio, " flota=", flota, " olas=", cambian_olas, " fallos=", int(not ok))

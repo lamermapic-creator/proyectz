@@ -9,7 +9,9 @@ const VIDA_TINTE := 13.0
 const ANCHO := 34.0
 const LARGO := 320.0
 const CORRIENTE := Vector2(0.024, -0.34)
-const RASTROS := 12
+const RASTROS := 8
+const MAX_ESTELAS := 22
+const VIDA_ESTELA := 2.45
 const DURACION_RASTRO := 2.0
 const TRAMOS := 8
 const CORRIENTE_3D := Vector3(CORRIENTE.x, 0.0, CORRIENTE.y)
@@ -24,6 +26,10 @@ var _ondas := PackedVector4Array()
 var _rastros := PackedVector4Array()
 var _indice := 0
 var _contactos := {}
+var _estelas: Array[Vector4] = []
+var _perfiles_estela: Array[Vector4] = []
+var _emisores := {}
+var _formas_contacto := {}
 var _sumergidos := {}
 var _cuerpos: Array[PhysicsBody3D] = []
 var _proxima_limpieza := 0.0
@@ -63,6 +69,7 @@ func _ready() -> void:
 	for i in RASTROS:
 		_rastros[i] = Vector4(0, 0, -20, 0)
 	_material.set_shader_parameter("ondas", _ondas)
+	_material.set_shader_parameter("corriente", CORRIENTE)
 	_material.set_shader_parameter("rastros", _rastros)
 	_material.set_shader_parameter("canal", Vector4(global_position.x, global_position.z, ANCHO * 0.5, LARGO * 0.5))
 	if DisplayServer.get_name() == "headless":
@@ -160,7 +167,7 @@ func impacto_agua(punto: Vector3, velocidad: Vector3, intensidad: float) -> void
 	if not is_processing() or intensidad < 0.045:
 		return
 	punto.y = altura_en(punto)
-	_agregar_rastro(punto, -intensidad)
+	_agregar_rastro(punto, intensidad)
 	if intensidad >= 0.06 and _t >= _proxima_salpicadura:
 		var camara := get_viewport().get_camera_3d()
 		if camara != null and camara.global_position.distance_squared_to(punto) < 3025.0:
@@ -247,6 +254,12 @@ func _publicar_tintes(reloj_visual: float) -> void:
 func _entrar(cuerpo: Node3D) -> void:
 	if cuerpo is Jugador or cuerpo is Zombi or cuerpo is Moto or cuerpo is RigidBody3D:
 		_cuerpos.append(cuerpo as PhysicsBody3D)
+		if cuerpo is RigidBody3D:
+			for hijo in cuerpo.get_children():
+				var forma := hijo as CollisionShape3D
+				if forma != null and not forma.disabled and forma.shape != null:
+					_formas_contacto[cuerpo.get_instance_id()] = forma
+					break
 
 
 func _salir(cuerpo: Node3D) -> void:
@@ -254,13 +267,18 @@ func _salir(cuerpo: Node3D) -> void:
 		return
 	_cuerpos.erase(cuerpo)
 	_contactos.erase(cuerpo.get_instance_id())
+	_cerrar_estela(cuerpo.get_instance_id())
 	_sumergidos.erase(cuerpo.get_instance_id())
+	_formas_contacto.erase(cuerpo.get_instance_id())
 	if cuerpo is Jugador or cuerpo is Zombi or cuerpo is Moto:
 		cuerpo.profundidad_agua = 0.0
 
 
 func _physics_process(dt: float) -> void:
 	_t += dt
+	while not _estelas.is_empty() and _t - _estelas[0].z >= VIDA_ESTELA:
+		_estelas.pop_front()
+		_perfiles_estela.pop_front()
 	while not _tintes.is_empty() and _t - _tintes[0].w >= VIDA_TINTE:
 		_tintes.remove_at(0)
 		_masas_tinte.remove_at(0)
@@ -281,8 +299,10 @@ func _physics_process(dt: float) -> void:
 			velocidad = cuerpo.vel_mundo()
 		var profundidad := clampf(altura_en(pies) - pies.y, 0.0, 1.8)
 		cuerpo.profundidad_agua = lerpf(cuerpo.profundidad_agua, profundidad, 1.0 - exp(-dt * 16.0))
-		if cuerpo.profundidad_agua > 0.12:
-			_registrar_rastro(cuerpo, Rbx.flat(velocidad).length(), cuerpo.profundidad_agua)
+		var ancho := 0.48 if cuerpo is Jugador else 0.40
+		if cuerpo is Moto:
+			ancho += absf(cuerpo.global_basis.x.dot(Rbx.flat(velocidad).normalized())) * 0.45
+		_registrar_estela(cuerpo, pies, velocidad, profundidad, ancho)
 
 
 func _paso_rigido(cuerpo: RigidBody3D, dt: float) -> void:
@@ -290,11 +310,13 @@ func _paso_rigido(cuerpo: RigidBody3D, dt: float) -> void:
 	var profundidad := altura_en(punto) - punto.y
 	var es_moto := cuerpo.name == &"MotoFisica"
 	if cuerpo.freeze or cuerpo.sleeping:
+		_cerrar_estela(cuerpo.get_instance_id())
 		return
 	var radio := float(cuerpo.get_meta("radio_agua", 0.46 if es_moto else 0.25))
 	var id := cuerpo.get_instance_id()
 	if profundidad <= -radio or not contiene_xz(punto):
 		_sumergidos.erase(id)
+		_cerrar_estela(id)
 		return
 	var inmersion := smoothstep(-radio, radio, profundidad)
 	var empuje := float(cuerpo.get_meta("flotabilidad", 0.40 if es_moto else 1.18))
@@ -313,8 +335,27 @@ func _paso_rigido(cuerpo: RigidBody3D, dt: float) -> void:
 	var fuerza := relativa * factor + Vector3.UP * GRAVEDAD * empuje * inmersion
 	cuerpo.apply_central_force(fuerza * cuerpo.mass)
 	cuerpo.apply_torque(-cuerpo.angular_velocity * (cuerpo.mass * radio * radio * 3.5 * inmersion))
-	if radio > 0.10:
-		_registrar_rastro(cuerpo, Rbx.flat(velocidad).length(), profundidad)
+	var contacto_superficie := 1.0 - smoothstep(radio * 0.5, radio + 0.26, profundidad)
+	var ancho := _ancho_superficie(id, velocidad, radio)
+	_registrar_estela(cuerpo, punto, velocidad, (profundidad + radio) * contacto_superficie, ancho)
+
+
+func _ancho_superficie(id: int, velocidad: Vector3, radio: float) -> float:
+	var forma = _formas_contacto.get(id)
+	if not is_instance_valid(forma):
+		return radio
+	var figura: Shape3D = forma.shape
+	if figura is SphereShape3D:
+		return clampf(figura.radius, 0.06, 1.65)
+	var lateral := Vector3.UP.cross(Rbx.flat(velocidad)).normalized()
+	var eje: Vector3 = (forma.global_basis.inverse() * lateral).abs()
+	if figura is BoxShape3D:
+		return clampf(eje.dot(figura.size) * 0.5, 0.06, 1.65)
+	if (figura is CapsuleShape3D or figura is CylinderShape3D):
+		var corte := sqrt(eje.x * eje.x + eje.z * eje.z)
+		return clampf(corte * figura.radius + eje.y * figura.height * 0.5, 0.06, 1.65)
+	return radio
+
 
 
 func _process(dt: float) -> void:
@@ -326,6 +367,7 @@ func _process(dt: float) -> void:
 	if _calidad != Opciones.calidad:
 		_calidad = clampi(Opciones.calidad, 0, 2)
 		_material.set_shader_parameter("pasos_reflejo", [0, 5, 9][_calidad])
+	_publicar_estelas(reloj_visual)
 	if not _actualizar_rastros and reloj_visual < _proxima_limpieza:
 		return
 	var activos := PackedVector4Array()
@@ -341,20 +383,106 @@ func _process(dt: float) -> void:
 	_actualizar_rastros = false
 
 
-func _registrar_rastro(cuerpo: Node3D, velocidad: float, profundidad: float) -> void:
-	if velocidad < 2.1 or not is_processing():
-		return
+func _registrar_estela(cuerpo: Node3D, punto: Vector3, velocidad: Vector3, inmersion: float, radio: float) -> void:
 	var id := cuerpo.get_instance_id()
-	if _t - float(_contactos.get(id, -1.0)) < 0.24:
+	var rumbo := Vector2(velocidad.x, velocidad.z)
+	var rapidez := rumbo.length()
+	if rapidez < 0.55 or inmersion <= 0.035 or not contiene_xz(punto):
+		_cerrar_estela(id)
 		return
-	_contactos[id] = _t
-	var punto := cuerpo.global_position
-	var intensidad := clampf(velocidad * 0.07, 0.17, 1.0) * smoothstep(-0.20, 0.33, profundidad)
-	_agregar_rastro(punto, intensidad)
-	if intensidad >= 0.28 and _t >= _proxima_salpicadura:
-		var camara := get_viewport().get_camera_3d()
-		if camara != null and camara.global_position.distance_squared_to(punto) < 55.0 * 55.0:
-			punto.y = altura_en(punto) + 0.055
-			_proxima_salpicadura = _t + 0.07
-			Efectos.burst.call_deferred(self, punto, Vector3.UP, Color("9cb5b0"),
-				3 + roundi(intensidad * 5.0), lerpf(2.5, 6.5, intensidad), 0.16, 0.32, GRAVEDAD)
+	var relativa := rumbo - CORRIENTE
+	var eje := rumbo / rapidez
+	var posicion := Vector2(punto.x, punto.z)
+	var fuerza := smoothstep(0.035, 0.61, inmersion) * smoothstep(0.50, 6.5, relativa.length())
+	fuerza *= lerpf(0.12, 1.0, smoothstep(0.06, 0.48, radio))
+	var largo := clampf(rapidez * 0.24, 0.56, 2.50)
+	var frente := Vector4(posicion.x, posicion.y, _t, fuerza)
+	var perfil := Vector4(eje.x, eje.y, radio, largo)
+	if not _emisores.has(id):
+		_emisores[id] = {"ancla": posicion, "tiempo": _t, "frente": frente, "perfil": perfil, "cuerpo": weakref(cuerpo)}
+		return
+	var previo: Dictionary = _emisores[id]
+	var tramo := posicion - Vector2(previo.ancla)
+	var distancia := tramo.length()
+	var antiguedad := _t - float(previo.tiempo)
+	var perfil_anterior: Vector4 = previo.perfil
+	var giro := Vector2(perfil_anterior.x, perfil_anterior.y).dot(eje) < 0.90
+	if (antiguedad >= (0.09 if giro else 0.21) and distancia >= 0.24) or distancia > 1.8:
+		# Registrar el tramo recorrido. Un traslado brusco no dibuja una estela a través del mapa.
+		if distancia < maxf(2.8, rapidez * (antiguedad + 0.09)):
+			var dir := tramo / distancia
+			_guardar_estela(frente, Vector4(dir.x, dir.y, radio, distancia))
+		previo.ancla = posicion
+		previo.tiempo = _t
+	previo.frente = frente
+	previo.perfil = perfil
+	if fuerza > 0.37 and is_processing() and _t >= _proxima_salpicadura:
+		if _t - float(_contactos.get(id, -1.0)) > 0.30:
+			var camara := get_viewport().get_camera_3d()
+			if camara != null and camara.global_position.distance_squared_to(punto) < 3025.0:
+				_contactos[id] = _t
+				_proxima_salpicadura = _t + 0.07
+				punto.y = altura_en(punto) + 0.04
+				var direccion := (Vector3.UP + Rbx.flat(velocidad).limit_length(6.0) * 0.12).normalized()
+				Efectos.burst.call_deferred(self, punto, direccion, Color("9cb5b0"),
+					3 + roundi(fuerza * 4.0), lerpf(2.6, 5.2, fuerza), 0.14, 0.29, GRAVEDAD, true)
+
+
+func _guardar_estela(frente: Vector4, perfil: Vector4) -> void:
+	if frente.w < 0.009:
+		return
+	if _estelas.size() >= MAX_ESTELAS:
+		_estelas.pop_front()
+		_perfiles_estela.pop_front()
+	_estelas.append(frente)
+	_perfiles_estela.append(perfil)
+
+
+func _cerrar_estela(id: int) -> void:
+	if _emisores.has(id):
+		var anterior: Dictionary = _emisores[id]
+		var frente: Vector4 = anterior.frente
+		var distancia := Vector2(frente.x, frente.y).distance_to(anterior.ancla)
+		var perfil: Vector4 = anterior.perfil
+		perfil.w = -maxf(0.42, distancia)
+		_guardar_estela(frente, perfil)
+		_emisores.erase(id)
+
+
+func _publicar_estelas(reloj_visual: float) -> void:
+	for id in _emisores.keys():
+		var emisor: Dictionary = _emisores[id]
+		if emisor.cuerpo.get_ref() == null or reloj_visual - float(emisor.frente.z) > 0.22:
+			_cerrar_estela(id)
+	var camara := get_viewport().get_camera_3d()
+	var observador := Vector2.INF
+	if camara != null:
+		observador = Vector2(camara.global_position.x, camara.global_position.z)
+	var frentes := PackedVector4Array()
+	var formas := PackedVector4Array()
+	for emisor in _emisores.values():
+		var frente: Vector4 = emisor.frente
+		if observador.is_finite() and observador.distance_squared_to(Vector2(frente.x, frente.y)) > 4900.0:
+			continue
+		frentes.append(frente)
+		var perfil: Vector4 = emisor.perfil
+		perfil.w = -perfil.w # Frente vivo. El shader añade la onda de proa.
+		formas.append(perfil)
+		if frentes.size() == MAX_ESTELAS:
+			break
+	for i in range(_estelas.size() - 1, -1, -1):
+		if frentes.size() == MAX_ESTELAS:
+			break
+		var frente := _estelas[i]
+		if _perfiles_estela[i].w < 0.0 and reloj_visual - frente.z > 0.63:
+			continue
+		if observador.is_finite() and observador.distance_squared_to(Vector2(frente.x, frente.y)) > 4900.0:
+			continue
+		frentes.append(frente)
+		formas.append(_perfiles_estela[i])
+	_material.set_shader_parameter("estelas_activas", frentes.size())
+	if not frentes.is_empty():
+		frentes.resize(MAX_ESTELAS)
+		formas.resize(MAX_ESTELAS)
+		_material.set_shader_parameter("estelas", frentes)
+		_material.set_shader_parameter("perfiles_estela", formas)

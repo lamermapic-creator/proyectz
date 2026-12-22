@@ -6,7 +6,11 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform sampler2D escena : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D profundidad_escena : hint_depth_texture, repeat_disable, filter_nearest;
 uniform vec4 ondas[4];
-uniform vec4 rastros[12];
+uniform vec4 rastros[8];
+uniform vec4 estelas[22];
+uniform vec4 perfiles_estela[22];
+uniform int estelas_activas = 0;
+uniform vec2 corriente = vec2(0.024, -0.34);
 uniform vec4 canal;
 uniform float reloj = 0.0;
 uniform float vista_sumergida = 0.0;
@@ -36,12 +40,65 @@ vec3 reconstruir(vec2 uv, mat4 inversa) {
 	return p.xyz / max(p.w, 0.00001);
 }
 
+// Devuelve la pendiente XZ, la altura y la espuma. Cada tramo conserva el rumbo
+// que tenía el cuerpo al pasar, incluso si después se detiene o gira.
+vec4 estela_en(vec2 punto) {
+	vec4 total = vec4(0.0);
+	for (int i = 0; i < estelas_activas; i++) {
+		vec4 paso = estelas[i];
+		vec4 forma = perfiles_estela[i];
+		float edad = max(reloj - paso.z, 0.0);
+		bool vivo = forma.w < 0.0;
+		float largo = abs(forma.w);
+		float ancho = max(forma.z, 0.08);
+		vec2 delta = punto - paso.xy - corriente * edad;
+		float alcance = largo + ancho + edad * 1.4 + 1.8;
+		if (edad > (vivo ? 0.63 : 2.45) || dot(delta, delta) > alcance * alcance) {
+			continue;
+		}
+		vec2 dir = forma.xy;
+		vec2 lado = vec2(-dir.y, dir.x);
+		float atras = -dot(delta, dir);
+		float lateral = dot(delta, lado);
+		float signo = sign(lateral);
+		float apertura = mix(0.29, 0.59, clamp(ancho * 1.18, 0.0, 1.0));
+		float separacion = ancho * 0.62 + max(atras, 0.0) * apertura + edad * 0.94;
+		float d = abs(lateral) - separacion;
+		float ventana = smoothstep(-0.32 - edad * 0.3, 0.16, atras)
+			* (1.0 - smoothstep(largo * 0.8, largo + 0.52 + edad * 0.36, atras));
+		float perdida = vivo ? (1.0 - smoothstep(0.045, 0.63, edad)) : (1.0 - smoothstep(0.20, 2.45, edad));
+		float ancho_onda = 0.23 + ancho * 0.32 + edad * 0.15;
+		float k = 7.4 / (0.8 + ancho * 0.65 + edad * 0.24);
+		float efecto = ventana * perdida * paso.w * exp(-0.58 * d * d / (ancho_onda * ancho_onda));
+		vec2 gradiente = lado * signo + dir * apertura * step(0.0, atras);
+		total.z += efecto * cos(k * d) * 0.105;
+		total.xy -= gradiente * efecto * sin(k * d) * k * 0.105;
+		float espuma = smoothstep(0.65, 0.95, cos(k * d)) * efecto;
+		total.w += espuma * smoothstep(0.29, 0.9, paso.w) * 0.42;
+
+		if (vivo && atras < 0.4) {
+			// Cresta delantera que acompaña al volumen que desplaza el agua.
+			vec2 arco = vec2((atras + ancho * 0.25) * 1.25, lateral);
+			float radio = length(arco);
+			float huella = radio - (ancho + 0.20);
+			float cresta = exp(-huella * huella * 28.0) *
+				(1.0 - smoothstep(-0.20, 0.34, atras)) * perdida * paso.w * 0.12;
+			total.z += cresta;
+			vec2 normal_arco = (-dir * arco.x * 1.25 + lado * arco.y) / max(radio, 0.08);
+			total.xy -= normal_arco * huella * 56.0 * cresta;
+			total.w += cresta * smoothstep(0.28, 0.88, paso.w) * 1.4;
+		}
+	}
+	return total;
+}
+
 void vertex() {
 	mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	for (int i = 0; i < 4; i++) {
 		vec4 o = ondas[i];
 		VERTEX.y += o.z * sin(dot(o.xy, mundo.xz) - reloj * o.w);
 	}
+	VERTEX.y += clamp(estela_en(mundo.xz).z, -0.12, 0.12);
 	mundo.y += VERTEX.y;
 }
 
@@ -69,27 +126,27 @@ void fragment() {
 	vec2 detalle = cos(fina) * (1.0 - smoothstep(vec2(0.6), vec2(2.8), fwidth(fina)));
 	inclinacion += brisa * (vec2(0.008, 0.007) * detalle.x + vec2(-0.006, 0.003) * detalle.y);
 
-	float espuma_rastro = 0.0;
+	vec4 estela = estela_en(p);
+	inclinacion += clamp(estela.xy, vec2(-0.76), vec2(0.76));
+	float espuma_rastro = estela.w * (0.72 + ruido(deriva * 3.2) * 0.28);
+	// Caídas y disparos conservan la onda radial de un impacto puntual.
 	for (int i = 0; i < rastros_activos; i++) {
 		vec4 evento = rastros[i];
 		float edad = reloj - evento.z;
-		if (edad > 0.0 && edad < 2.0 && evento.w != 0.0) {
-			vec2 delta = p - evento.xy + vec2(-0.024, 0.34) * edad * 0.35;
-			float radio2 = dot(delta, delta);
-			bool impacto = evento.w < 0.0;
-			float velocidad = impacto ? 4.1 : 2.8;
-			float limite_rastro = edad * velocidad + 1.75;
-			if (radio2 > limite_rastro * limite_rastro) {
-				continue;
-			}
-			float radio = sqrt(radio2);
-			float distancia = radio - edad * velocidad;
-			float ancho = impacto ? 6.5 : 1.8;
-			float frente = exp(-distancia * distancia * ancho) * (1.0 - edad * 0.5) * abs(evento.w);
-			frente *= impacto ? inversesqrt(1.0 + radio) : 1.0;
-			inclinacion += delta / max(radio, 0.08) * frente * sin(distancia * 8.0) * 0.18;
-			espuma_rastro += pow(frente, 2.5) * (impacto ? 0.60 : 0.46);
+		if (edad <= 0.0 || edad >= 2.0) {
+			continue;
 		}
+		vec2 delta = p - evento.xy - corriente * edad;
+		float limite = edad * 4.1 + 1.25;
+		if (dot(delta, delta) > limite * limite) {
+			continue;
+		}
+		float radio = length(delta);
+		float distancia = radio - edad * 4.1;
+		float frente = exp(-distancia * distancia * 6.5) *
+			(1.0 - edad * 0.5) * evento.w * inversesqrt(1.0 + radio);
+		inclinacion += delta / max(radio, 0.08) * frente * sin(distancia * 8.0) * 0.18;
+		espuma_rastro += pow(frente, 2.5) * 0.60;
 	}
 
 	vec3 n_mundo = normalize(vec3(-inclinacion.x, 1.0, -inclinacion.y));

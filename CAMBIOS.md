@@ -1,3 +1,8 @@
+## Estelas direccionales del Canal
+
+- Al vadear, conducir o empujar un objeto que toca la superficie, el agua forma una cresta delante y dos ondas que se abren detrás. La anchura y la intensidad dependen del perfil del objeto, de la inmersión y de su velocidad.
+- Las estelas conservan la trayectoria de cada tramo, derivan con la corriente y se disipan al parar. Las salpicaduras puntuales conservan sus ondas circulares.
+
 ## Muerte en el Mapa libre y lectura del sigilo
 
 - En el Mapa libre del Barrio del Canal, al morir se sigue viendo «HAS MUERTO» y la caída. A los 4 segundos aparece el mismo resumen que Sobrevivir, con el tiempo y los zombis eliminados, y los botones Reintentar y Menú. No hay cuenta atrás ni reinicio automático. Reintentar repone botiquines, munición y armas del suelo. Escape y F1 no abren pausa ni trucos encima del resumen.

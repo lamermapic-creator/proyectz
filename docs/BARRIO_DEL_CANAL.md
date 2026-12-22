@@ -26,6 +26,11 @@ Izquierda, shader anterior. Derecha, refracción limitada a muestras bajo el agu
 
 El Canal tiene una zona de vadeo poco profunda. El shader y el volumen de agua usan las mismas ondas y la misma corriente. La profundidad regula la resistencia para el jugador, los zombis y la moto. Los cuerpos rígidos reciben empuje y arrastre según cuánto se sumergen. Al entrar, su masa y velocidad regulan el frenado y las salpicaduras. Los casquillos pierden velocidad dentro del agua y los disparos se atenúan hasta detenerse. El shader lee el color y la profundidad de la escena, refracta el fondo y dibuja reflejos, luz enfocada en el fondo, espuma y estelas. Las pruebas se ejecutan con `godot --headless --fixed-fps 60 -s tests/agua_canal.gd`.
 
+
+Al moverse un objeto, el agua levanta una cresta delante y dibuja una estela en V. Los tramos conservan el rumbo con el que se formaron, se desplazan con la corriente y desaparecen gradualmente. Un cuerpo rectangular que gira deja una estela de otro ancho porque cambia su perfil frente al agua. La deformación de la superficie y la espuma se calculan en el shader. El empuje y el arrastre de los cuerpos usan la profundidad del canal. El shader conserva hasta 22 tramos visibles simultáneos, contando los cuerpos que siguen en movimiento.
+
+[Estela de un cuerpo al girar](capturas/estela-canal.jpg).
+
 - En el juego, abre **Opciones → Calidad gráfica → Alta** para usar escala 3D del 100 %, MSAA 2×, sombras de 4096 y SSAO en los renderizadores compatibles. **Media** conserva la resolución y los reflejos del agua con un coste menor. **Baja** sustituye el reflejo de la escena por el del cielo.
 - En el editor, selecciona **Forward+** en el selector de renderizador, arriba a la derecha, si la GPU admite Vulkan o Direct3D 12. **Compatibility** permite usar el agua en equipos con OpenGL y conserva los efectos principales.
 - En **Ajustes del proyecto → Rendering → Anti Aliasing**, MSAA 4× puede ayudar con bordes en una GPU con margen. El menú del juego aplica su propio ajuste de MSAA al arrancar. Para que 4× afecte al juego, cambia el perfil Alta en `scripts/ui/opciones.gd`.
