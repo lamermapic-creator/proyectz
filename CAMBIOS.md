@@ -1,3 +1,10 @@
+## Distracciones, señuelo y presión coordinada
+
+- Añadido `Ruido.DISTRACCION` con peso, radio y color de F6. El señuelo `scripts/ruido/senuelo_arrojable.gd` vuela con gravedad, choca con el escenario y suena al impactar con `fuente = null`, sin revelar al jugador. No cambia el HUD ni la rueda de armas.
+- Un zombi que ve al jugador no abandona esa vista por una distracción o un impacto. Sin línea de visión sí puede acudir y registrar el punto. El spam en la misma zona pierde peso y se recupera tras la calma. Siguen valiendo `Zombi.sordos` y la oclusión por muro.
+- Si varios oyen el mismo foco sin ver al jugador, el director manda un cupo al punto exacto y el resto al perímetro. Al perder de vista a un grupo, 1–2 vigías cubren la salida observada y los demás buscan con reclamaciones separadas. Mover al jugador oculto no desvía a nadie. Sin evidencia nueva vuelven a deambular.
+- Prueba: `tests/distraccion_y_director.gd`.
+
 ## Búsqueda táctica, heridas lejanas y oclusión por cuerpos
 
 - Al perder de vista al jugador, el zombi sigue usando solo la última posición y velocidad observadas. Si esa huida queda detrás de una pared, sondea la línea de escape, los flancos y el borde de la oclusión para rodear la esquina o un hueco cercano, con rayos y malla de navegación, sin nombres de edificios.

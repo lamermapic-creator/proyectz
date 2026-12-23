@@ -3,7 +3,8 @@
 > **Para quién:** cualquier persona o Claude que vaya a tocar el sigilo, los zombis o añadir algo que
 > haga ruido. **Estado:** v0 (oído) el 2026-10-23; **v1 (vista e ingenio) el 2026-10-24**; **arreglos de la
 > auditoría el 2026-11-10** (paredes, heridas de lejos, fondo del mundo); **luz, sombra y jauría el 2026-12-22**;
-> **búsqueda táctica, heridas lejanas y oclusión por cuerpos el 2026-12-23**.
+> **búsqueda táctica, heridas lejanas y oclusión por cuerpos el 2026-12-23**;
+> **distracciones, señuelo arrojable y presión coordinada el 2026-12-23**.
 > Si cambias algo de esto, actualiza este documento en el mismo commit.
 > (El archivo conserva su nombre, `RUIDO_Y_ZOMBIS.md`, porque otros documentos lo enlazan.)
 
@@ -140,7 +141,7 @@ Ruido.emitir(self, posicion, radio_en_studs, Ruido.DISPARO, self)
 - `ctx`: cualquier nodo dentro del árbol (sirve para llegar a la escena).
 - `fuente`: quién lo hace. Si es el jugador (grupo `jugador`), los zombis saben que es él; si es `null`
   (una bala contra una pared), solo saben que algo ha sonado allí. El que emite no se oye a sí mismo.
-- Tipos: `PASO`, `REPTAR`, `ATERRIZAJE`, `SORTEAR`, `DISPARO`, `IMPACTO`, `GOLPE`, `ARMA`, `GRUNIDO`. Cada
+- Tipos: `PASO`, `REPTAR`, `ATERRIZAJE`, `SORTEAR`, `DISPARO`, `IMPACTO`, `GOLPE`, `ARMA`, `GRUNIDO`, `MOTOR`, `DISTRACCION`. Cada
   tipo tiene un **peso** (`Ruido.PESO`) que dice cuánto alarma a un zombi: un disparo alarma más que una
   pisada del mismo volumen.
 
@@ -187,6 +188,7 @@ Los disparos usan el `Alert` que cada arma ya tenía en Roblox (`Armas.WEAPONS`)
 | Recargar / clic sin balas | 10 / 5 | | `Arsenal.reload`, `shoot` |
 | Gruñido de un zombi que empieza a perseguir | 45 | 14 | `Zombi._grunir` |
 | Motor de la moto, del ralentí a tope de vueltas (cada 0,35 s; tipo `Ruido.MOTOR`) | 26 – 95 | 8 – 29 | `Moto` (KangooG) |
+| Señuelo arrojable al chocar (tipo `Ruido.DISTRACCION`, fuente `null`) | 34 | 10,5 | `SenueloArrojable` |
 
 Medido en el juego (prueba `pasos`): agachado **5,2**, andando **12,4**, corriendo **31,7** studs de media.
 
@@ -362,6 +364,22 @@ Cuando un zombi **confirma** al jugador o **lo pierde de vista**, avisa a compa�
 El gruñido de siempre sigue existiendo: avisa de que *algo* pasa, sin decir dónde está el jugador.
 La memoria de jauría es el canal que sí comparte la última observación, y solo de cerca.
 
+### Distracciones y presión coordinada (2026-12-23)
+
+Un señuelo (`scripts/ruido/senuelo_arrojable.gd`) vuela con gravedad, choca con el escenario (capa 1)
+y emite `Ruido.DISTRACCION` con `fuente = null`. No entra en el HUD ni en la rueda de armas.
+
+- Con `_visto` vigente el zombi **no** abandona al jugador por `DISTRACCION` ni por `IMPACTO`.
+- Sin línea de visión, en `DEAMBULAR`, `INVESTIGAR`, `BUSCAR` o `PERSEGUIR`, una distracción bastante
+  fuerte le hace ir al punto y registrar un rato. Respeta `Zombi.sordos` y `RUIDO.Oclusion`.
+- Si caen varios impactos en la misma zona dentro de `DistraccionVentana`, el peso baja con
+  `DistraccionDecae` hasta ignorarlos o dejar solo una mirada. Tras `DistraccionCalma` se reinicia.
+- Si varios oyen el mismo foco sin ver al jugador, el director manda como mucho `DistraccionCupo`
+  al punto exacto (los más cercanos y alertas) y el resto a un perímetro navegable.
+- Al perder de vista un grupo, 1–2 vigías cubren la salida según `jauria_pos` / `jauria_vel` y el
+  resto busca con las reclamaciones de siempre. Nadie lee al jugador oculto. Sin evidencia nueva
+  vuelven a `DEAMBULAR`. Con la horda tranquila el director no añade rayos por fotograma.
+
 ---
 
 ## 7. El director (`DirectorZombis`) y la navegación
@@ -383,6 +401,8 @@ dz.crear_zombi(pies, giro_grados)       # pies = punto del suelo en studs
 - **Luz y jauría** (2026-12-22, `_physics_process`): cachea `ExposicionLuz` una vez por tick, vacía
   los avisos de jauría en un solo reparto, decae la memoria compartida, reasigna flancos y limpia
   reclamaciones de búsqueda. `factor_luz_jugador()` expone el factor cacheado.
+- **Distracciones y contención** (2026-12-23): reparte el cupo de un foco sin visión y, al perder
+  de vista a un grupo, asigna vigías de salida. Sale pronto si no hay roles, memoria ni contención.
 - **Red de seguridad: fondo del mundo** (2026-11-10, `_physics_process`). El suelo del nivel tiene bordes y
   nada paraba la caída (a los 12 s el jugador iba por y = −1374, vivo y sin reinicio). Si el jugador baja de
   `ZConfig.WORLD.FondoMundo` (−200 studs) recibe un daño mortal por su `recibir_danio` de siempre (sin
@@ -499,6 +519,7 @@ tests/ejecutar_pruebas.sh /ruta/a/Godot_v4.7.2 sigilo    # solo una
 | `vista_luz` (`tests/vista_luz.gd`) | sin ciclo el factor es 1.0; día > luna llena > luna nueva; calle > interior; la noche no anula periférica ni contacto |
 | `jauria_memoria` (`tests/jauria_memoria.gd`) | aviso con posición y rumbo, radio y pared, sin posición en vivo, sin cascada infinita, sordos/ciegos, flancos distintos y búsqueda repartida |
 | `busqueda_y_reaccion` (`tests/busqueda_y_reaccion.gd`) | esquina sin telepatía, reparto de búsqueda, herida lejana dirigida, alerta corta al compañero y oclusión por otros zombis vivos |
+| `distraccion_y_director` (`tests/distraccion_y_director.gd`) | señuelo balístico sin delatar, vista vigente ignora, habituación, sordos y muro, cupo/perímetro y contención sin telepatía |
 
 **Cuidado al escribir pruebas nuevas:** la oclusión funciona de verdad. Si el jugador corre hacia la fila de
 bloques naranjas del nivel, los bloques amortiguan sus pisadas y el zombi no le oye. Las pruebas usan la zona
@@ -560,7 +581,7 @@ Limitaciones:
 
 Siguientes pasos propuestos (por orden):
 1. Linterna y temperatura usando `ExposicionLuz` (sombra / interior).
-2. Objetos arrojables para distraer (botellas, latas): son solo `Ruido.emitir` en el punto de impacto.
+2. Enganchar el señuelo al inventario o a una tecla: el objeto físico y `Ruido.DISTRACCION` ya existen.
 3. LOD: zombis lejanos sin animar o a menos Hz; fusionar las ~50 mallas del muñeco en una con `Skeleton3D`.
 4. Sonidos reales y pisadas según superficie.
 5. Hordas y oleadas desde el director; zombis que comen / se quedan junto al cadáver.
@@ -630,4 +651,4 @@ El Canal tiene doce puntos de aparición. Los zombis vuelven al reiniciar la esc
 
 Los intervalos de visión tienen fases distintas. A partir de 32 y 80 studs la pose se actualiza a unos 30 y 15 Hz, respectivamente. La física y los ataques siguen a su frecuencia habitual. La expresión facial se omite a más de 48 studs. F6 permite inspeccionar las poses a frecuencia completa.
 
-Ejecuta `godot --headless --fixed-fps 60 -s tests/coste_horda.gd` para medir 480 cuadros de simulación tras 120 de calentamiento con 45 zombis. Compara los percentiles en el mismo equipo y con carga equivalente. Esta prueba excluye el renderizado. `tests/barrio_interiores.gd` comprueba aparición, flancos, rutas, entradas, equipo, obstáculos, salto y apoyo. La luz, la jauría y la búsqueda táctica se cubren con `tests/vista_luz.gd`, `tests/jauria_memoria.gd` y `tests/busqueda_y_reaccion.gd`.
+Ejecuta `godot --headless --fixed-fps 60 -s tests/coste_horda.gd` para medir 480 cuadros de simulación tras 120 de calentamiento con 45 zombis. Compara los percentiles en el mismo equipo y con carga equivalente. Esta prueba excluye el renderizado. `tests/barrio_interiores.gd` comprueba aparición, flancos, rutas, entradas, equipo, obstáculos, salto y apoyo. La luz, la jauría, la búsqueda táctica y las distracciones se cubren con `tests/vista_luz.gd`, `tests/jauria_memoria.gd`, `tests/busqueda_y_reaccion.gd` y `tests/distraccion_y_director.gd`.

@@ -113,6 +113,12 @@ var _ultima_vista_pos := Vector3.ZERO
 var _ultima_vista_vel := Vector3.ZERO
 var flanco := 0 # asignado por el director: centro, izquierda o derecha
 var rol_corte := false # corta la línea de huida cuando el grupo es grande
+var rol_vigia := false # vigía de perímetro / salida al perder de vista
+var _dist_hab := 0              # repeticiones de distracción en la misma zona
+var _dist_zona := Vector3.ZERO
+var _dist_t := -99.0
+var _mirada_pos := Vector3.ZERO
+var _mirada_breve := false
 var _jauria_emit_t := -99.0
 var _jauria_gen := 0
 var _jauria_saltos := 99
@@ -401,7 +407,49 @@ func oir(ev: Ruido.Evento) -> void:
 		return
 	var fuerza := (1.0 - d / r) * Ruido.peso(ev.tipo)
 	var del_jugador := ev.fuente != null and ev.fuente.is_in_group("jugador")
+	if not del_jugador and (ev.tipo == Ruido.DISTRACCION or ev.tipo == Ruido.IMPACTO):
+		_oir_distraccion(ev.posicion, maxf(fuerza, 0.05))
+		return
 	_percibir(ev.posicion, maxf(fuerza, 0.05), del_jugador)
+
+
+## Distracción o impacto sin fuente: no abandona al jugador si lo está viendo.
+## Sin LOS vigente puede atraer; el spam en la misma zona pierde peso.
+func _oir_distraccion(pos: Vector3, fuerza: float) -> void:
+	if estado == Estado.MUERTO or estado == Estado.CAIDO:
+		return
+	if _visto:
+		return
+	if estado != Estado.DEAMBULAR and estado != Estado.INVESTIGAR \
+			and estado != Estado.BUSCAR and estado != Estado.PERSEGUIR:
+		return
+	var efectiva := _habituar_distraccion(pos, fuerza)
+	if efectiva < float(C.ZOMBI.DistraccionIgnorar):
+		return
+	if efectiva < float(C.ZOMBI.DistraccionFuerzaMin):
+		_mirada_breve = true
+		_mirada_pos = pos
+		_reaccion_hasta = reloj + 0.38
+		return
+	_percibir(pos, efectiva, false)
+	var dz := _director()
+	if dz != null:
+		dz.notar_distraccion(self, pos, efectiva)
+
+
+func _habituar_distraccion(pos: Vector3, fuerza: float) -> float:
+	if reloj - _dist_t > float(C.ZOMBI.DistraccionCalma):
+		_dist_hab = 0
+	elif _dist_zona.distance_to(pos) > float(C.ZOMBI.DistraccionZona) \
+			or reloj - _dist_t > float(C.ZOMBI.DistraccionVentana):
+		_dist_hab = 0
+	else:
+		_dist_hab += 1
+	_dist_zona = pos
+	_dist_t = reloj
+	if _dist_hab <= 0:
+		return fuerza
+	return fuerza * pow(float(C.ZOMBI.DistraccionDecae), float(_dist_hab))
 
 
 ## algo le ha llamado la atención en pos (fuerza 0..1)
@@ -705,6 +753,9 @@ func _perder_vista() -> void:
 	pista = Pista.new(destino, reloj, 1.0, true)
 	if estado == Estado.PERSEGUIR or estado == Estado.INVESTIGAR:
 		_ir_a(destino)
+	var dz_perdida := _director()
+	if dz_perdida != null:
+		dz_perdida.notar_perdida_vista(self)
 
 
 ## ---------------------------------------------------------------- cerebro (paso de física)
@@ -722,6 +773,12 @@ func _physics_process(dt: float) -> void:
 		_paso_caida(dt)
 		return
 	alerta = maxf(0.0, alerta - float(C.ZOMBI.AlertaDecae) * dt)
+	if _dist_hab > 0 and reloj - _dist_t > float(C.ZOMBI.DistraccionCalma):
+		_dist_hab = 0
+	if _mirada_breve and reloj < _reaccion_hasta:
+		_mirar_hacia(_mirada_pos, float(C.ZOMBI.Giro) * 1.5)
+	elif _mirada_breve:
+		_mirada_breve = false
 	if not sordos:
 		_sentir_contacto()
 	_paso_vista()
@@ -785,6 +842,7 @@ func _cambiar(nuevo: Estado) -> void:
 			_herida_lejana = false
 			_herida_golpes = 0
 			rol_corte = false
+			rol_vigia = false
 			_jauria_por_aviso = false
 			var dz_libre := _director()
 			if dz_libre:
@@ -899,7 +957,13 @@ func _preparar_busqueda() -> void:
 		if _herida_lejana:
 			_preparar_busqueda_herida()
 		return
+	if rol_vigia:
+		_buscar_limite = float(C.ZOMBI.ContencionTiempo)
+		return
 	_buscar_limite = float(C.ZOMBI.BuscarTiempo)
+	var dz_cont := _director()
+	if dz_cont != null:
+		dz_cont.notar_perdida_vista(self)
 	var base := pista.pos
 	var dir := _busqueda_dir
 	if dir.length() < 0.1:
@@ -957,7 +1021,9 @@ func _preparar_busqueda_herida() -> void:
 func _reaccionando() -> bool:
 	if reloj >= _reaccion_hasta:
 		return false
-	if pista != null:
+	if _mirada_breve:
+		_mirar_hacia(_mirada_pos, float(C.ZOMBI.Giro) * 1.5)
+	elif pista != null:
 		_mirar_hacia(pista.pos, float(C.ZOMBI.Giro) * 1.5)
 	return true
 
@@ -1785,6 +1851,34 @@ func _jugador() -> Node3D:
 
 func _director() -> DirectorZombis:
 	return get_parent() as DirectorZombis
+
+
+## El director reparte un ruido de entorno: punto exacto o perímetro. No revela al jugador.
+func acudir_a_ruido(punto: Vector3, foco: Vector3) -> void:
+	if estado == Estado.MUERTO or estado == Estado.CAIDO or _visto:
+		return
+	var fuerza := pista.fuerza if pista != null else 0.45
+	pista = Pista.new(punto, reloj, fuerza, false)
+	rol_vigia = false
+	if punto.distance_to(foco) > 3.0:
+		_busqueda_dir = Rbx.flat(foco - global_position)
+	if estado == Estado.DEAMBULAR or estado == Estado.BUSCAR or estado == Estado.PERSEGUIR:
+		_cambiar(Estado.INVESTIGAR)
+	_ir_a(punto)
+
+
+## Vigía de contención: cubre la salida observada, sin seguir al jugador oculto.
+func asignar_vigia(punto: Vector3, eje: Vector3) -> void:
+	if estado == Estado.MUERTO or estado == Estado.CAIDO or _visto:
+		return
+	rol_vigia = true
+	pista = Pista.new(punto, reloj, 0.85, true)
+	_busqueda_dir = eje
+	if estado == Estado.DEAMBULAR or estado == Estado.PERSEGUIR:
+		_cambiar(Estado.INVESTIGAR)
+	elif estado == Estado.BUSCAR:
+		_preparar_busqueda()
+	_ir_a(punto)
 
 
 ## Comparte la última observación con la jauría cercana. No envía la posición en vivo

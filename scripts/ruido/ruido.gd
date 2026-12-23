@@ -24,6 +24,7 @@ const GOLPE := "golpe"
 const ARMA := "arma"            # recargar, clic sin balas
 const GRUNIDO := "grunido"      # zombis
 const MOTOR := "motor"          # la moto (scripts/vehiculos/moto.gd), según las revoluciones
+const DISTRACCION := "distraccion" # señuelo / objeto que suena al chocar, sin revelar al jugador
 
 ## cuánto alarma cada tipo a un zombi (0..1): un disparo alarma más que una pisada del mismo volumen
 const PESO := {
@@ -32,6 +33,7 @@ const PESO := {
 	# (el motor ya pesaba 0.5 sin estar en la tabla, por omisión; se deja igual a propósito: suena cada 0,35 s y
 	# con más peso los zombis perseguirían a la moto desde mucho más lejos)
 	MOTOR: 0.5,
+	DISTRACCION: 0.84,
 }
 
 ## color de cada tipo en la vista de depuración (F6)
@@ -40,6 +42,7 @@ const COLOR := {
 	SORTEAR: Color(1.0, 0.8, 0.3), DISPARO: Color(1.0, 0.25, 0.2), IMPACTO: Color(1.0, 0.55, 0.2),
 	GOLPE: Color(1.0, 0.4, 0.6), ARMA: Color(0.6, 0.8, 1.0), GRUNIDO: Color(0.7, 0.4, 1.0),
 	MOTOR: Color(0.3, 0.8, 0.9),
+	DISTRACCION: Color(0.95, 0.82, 0.22),
 }
 
 

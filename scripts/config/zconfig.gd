@@ -78,6 +78,7 @@ const RUIDO := {
 	"Encaramarse": 10.0,
 	"Colgarse": 8.0,
 	"Impacto": 25.0,         # bala contra una superficie (sirve para distraer)
+	"Distraccion": 34.0,     # señuelo arrojable al chocar (fuente = null, no delata al jugador)
 	"GolpeAire": 5.0,        # blandir un arma blanca
 	"GolpeCarne": 16.0,      # cuchillo o machete que acierta
 	"GolpeContundente": 28.0, # bate que acierta
@@ -169,4 +170,18 @@ const ZOMBI := {
 	"HeridaAlertaRadio": 14.0,   # studs: compañeros muy cercanos oyen la herida
 	"HeridaAlertaConfianza": 0.40, # confianza moderada; no equivale a ver al jugador
 	"HeridaAlertaCada": 1.8,     # s mínimos entre alertas de herida del mismo zombi
+	# DISTRACCIONES Y PRESIÓN COORDINADA (2026-12-23). Sin leer al jugador.
+	"DistraccionFuerzaMin": 0.20, # por debajo, como mucho una mirada breve
+	"DistraccionIgnorar": 0.08,  # habituado del todo: ni se gira
+	"DistraccionZona": 7.5,      # studs: misma zona de habituación
+	"DistraccionVentana": 2.8,   # s: impactos seguidos en esa zona
+	"DistraccionDecae": 0.50,    # el peso se multiplica por esto en cada repetición
+	"DistraccionCalma": 5.5,     # s sin nuevas distracciones para reiniciar
+	"DistraccionCupo": 2,        # cuántos van al punto exacto; el resto, al perímetro
+	"DistraccionPerimetro": 8.5, # studs alrededor del foco para flancos navegables
+	"SenueloVida": 4.0,          # s que permanece el señuelo tras aparecer
+	"ContencionGrupoMin": 3,     # a partir de aquí hay vigías al perder de vista
+	"ContencionVigias": 2,       # máximo de vigías de perímetro / salida
+	"ContencionSalida": 11.0,    # studs por el eje de huida para el puesto de vigía
+	"ContencionTiempo": 8.0,     # s máximos de vigilancia antes de rendirse
 }
