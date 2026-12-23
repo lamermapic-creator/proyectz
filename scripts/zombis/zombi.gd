@@ -653,6 +653,7 @@ func _perder_vista() -> void:
 ## ---------------------------------------------------------------- cerebro (paso de física)
 func _physics_process(dt: float) -> void:
 	reloj += dt
+	_caducar_aviso_jauria()
 	if _fuera_del_mundo():
 		return
 	if estado == Estado.MUERTO:
@@ -724,6 +725,7 @@ func _cambiar(nuevo: Estado) -> void:
 			_busqueda.clear()
 			_busqueda_dir = Vector3.ZERO
 			rol_corte = false
+			_jauria_por_aviso = false
 			var dz_libre := _director()
 			if dz_libre:
 				dz_libre.liberar_busqueda(self)
@@ -1533,12 +1535,32 @@ func recibir_alerta_jauria(pos: Vector3, vel: Vector3, confianza: float, saltos:
 
 
 ## Quien vio por su cuenta comparte y puede relevar. Quien llegó por un aviso
-## solo sostiene la instantánea si ahora ve: no abre otra oleada ni gruñe el rastro.
+## solo sostiene la instantánea mientras esa misma generación sigue viva.
 func _emitir_vista_jauria(forzar: bool) -> void:
-	if _jauria_por_aviso:
+	if _aviso_jauria_vigente():
 		_sostener_memoria_vista()
 		return
 	_avisar_jauria(0, forzar)
+
+
+## El silencio por un aviso dura solo mientras esa generación sigue activa.
+func _aviso_jauria_vigente() -> bool:
+	_caducar_aviso_jauria()
+	return _jauria_por_aviso
+
+
+func _caducar_aviso_jauria() -> void:
+	if not _jauria_por_aviso:
+		return
+	if estado == Estado.DEAMBULAR:
+		_jauria_por_aviso = false
+		return
+	var dz := _director()
+	# El origen puede refrescar y subir la generación: eso sigue siendo la misma alerta.
+	# El silencio acaba si no hay director, si la memoria compartida caducó o si la
+	# generación retrocede (alerta distinta o reinicio).
+	if dz == null or dz.confianza_jauria() <= 0.02 or dz.jauria_gen < _jauria_gen:
+		_jauria_por_aviso = false
 
 
 func _sostener_memoria_vista() -> void:

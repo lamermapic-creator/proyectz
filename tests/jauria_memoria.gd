@@ -82,6 +82,7 @@ func probar() -> void:
 	await _sin_telepatia()
 	await _anti_cascada()
 	await _fila_densa()
+	await _reaviso_tras_calma()
 	await _sordos_y_ciegos()
 	await _flancos()
 	await _busqueda_compartida()
@@ -226,6 +227,45 @@ func _fila_densa() -> void:
 		"la fila densa no despierta entera (%d de %d fuera de deambular)" % [despiertos, fila.size()])
 	comprobar(fila[fila.size() - 1].estado == Zombi.Estado.DEAMBULAR,
 		"el último de la fila densa sigue deambulando (%s)" % fila[fila.size() - 1].nombre_estado())
+
+
+func _reaviso_tras_calma() -> void:
+	await cargar()
+	var a := mirando_al_jugador(Vector3(-1, 0, 0), 16.0)
+	var x := dz.crear_zombi(pies() + Vector3(-28, 0, 0), -90.0, false)
+	comprobar(await esperar_visto(a, 4.0), "A ve al jugador para avisar a X")
+	await esperar(0.35)
+	comprobar(x.pista != null and x.pista.del_jugador, "X recibe el aviso de A")
+	comprobar(x._jauria_por_aviso, "X queda en silencio mientras dura ese aviso")
+	# A y el jugador se alejan: la jauría se calma y X tiene que poder volver a deambular.
+	a.global_position = x.global_position + Vector3(0, 0, 160)
+	J.teletransportar(pies() + Vector3(140, 0, 140), 0)
+	var t := 0.0
+	while t < 30.0 and (x.estado != Zombi.Estado.DEAMBULAR or dz.confianza_jauria() > 0.02):
+		await process_frame
+		t += 1.0 / 60.0
+	comprobar(x.estado == Zombi.Estado.DEAMBULAR, "X vuelve a deambular cuando la jauría se calma (%s, %.1f s)" % [x.nombre_estado(), t])
+	comprobar(dz.confianza_jauria() <= 0.02, "la memoria compartida caduca (%.2f)" % dz.confianza_jauria())
+	comprobar(not x._jauria_por_aviso, "al calmarse, X deja de estar silenciado por el aviso anterior")
+	# X ve al jugador por su cuenta; Y, cerca y de espaldas, tiene que oír el aviso nuevo.
+	var frente := -x.global_transform.basis.z
+	frente.y = 0.0
+	if frente.length() < 0.1:
+		frente = Vector3(-1, 0, 0)
+	frente = frente.normalized()
+	var x_pies := x.global_position - Vector3(0, Zombi.CENTRO, 0)
+	J.teletransportar(x_pies + frente * 16.0, rad_to_deg(atan2(frente.x, frente.z)))
+	x.rotation.y = atan2(-frente.x, -frente.z)
+	x.sospecha = 0.0
+	x._visto = false
+	var y_pies := x_pies - frente * 12.0
+	var y := dz.crear_zombi(y_pies, rad_to_deg(atan2(frente.x, frente.z)), false)
+	await esperar(0.2)
+	comprobar(await esperar_visto(x, 4.0), "tras la calma, X ve al jugador por sí mismo")
+	await esperar(0.35)
+	comprobar(not y._visto, "Y no ve al jugador por sí mismo (sospecha %.2f)" % y.sospecha)
+	comprobar(y.pista != null and y.pista.del_jugador, "Y recibe el aviso nuevo de X")
+	comprobar(y.estado != Zombi.Estado.DEAMBULAR, "Y deja de deambular al oír a X (%s)" % y.nombre_estado())
 
 
 func _sordos_y_ciegos() -> void:
