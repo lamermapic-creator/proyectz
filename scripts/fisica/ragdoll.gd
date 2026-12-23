@@ -367,16 +367,28 @@ func _musculo_6dof(mn: String, obj: Basis, k: float, c: float) -> void:
 	var e := delta.get_euler(CONV_ORDEN) * CONV_SIGNO
 	# (solo se tocan los parámetros si han cambiado algo: cambiarlos cuesta)
 	var prev: Array = _ultimo_musculo.get(mn, [])
-	if not prev.is_empty() and absf(prev[0] - k) <= maxf(0.0001, 0.04 * k) and (prev[1] as Vector3).distance_to(e) < 0.012:
+	var resorte := prev.is_empty() or absf(prev[0] - k) > maxf(0.0001, 0.04 * k)
+	var posicion := prev.is_empty() or (k > 0.0 and (prev[1] as Vector3).distance_squared_to(e) >= 0.000144)
+	if not resorte and not posicion:
 		return
-	_ultimo_musculo[mn] = [k, e]
-	var K := Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS
-	var D := Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING
-	var E := Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT
-	g.set_param_x(K, k); g.set_param_x(D, c); g.set_param_x(E, e.x)
-	if ART[mn][0] == "bola":
-		g.set_param_y(K, k); g.set_param_y(D, c); g.set_param_y(E, e.y)
-		g.set_param_z(K, k); g.set_param_z(D, c); g.set_param_z(E, e.z)
+	var bola: bool = ART[mn][0] == "bola"
+	if resorte:
+		var K := Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS
+		var D := Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING
+		g.set_param_x(K, k)
+		g.set_param_x(D, c)
+		if bola:
+			g.set_param_y(K, k)
+			g.set_param_y(D, c)
+			g.set_param_z(K, k)
+			g.set_param_z(D, c)
+	if posicion:
+		var E := Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT
+		g.set_param_x(E, e.x)
+		if bola:
+			g.set_param_y(E, e.y)
+			g.set_param_z(E, e.z)
+	_ultimo_musculo[mn] = [k if resorte else prev[0], e if posicion else prev[1]]
 
 
 ## inercia que mueve cada músculo: la de la rama que cuelga de la articulación (o la del resto del cuerpo, si es
@@ -651,9 +663,10 @@ func _physics_process(dt: float) -> void:
 		impacto.emit(choque)
 	_v_prev = v
 	# distancia al suelo (para prepararse antes de caer)
-	var q := PhysicsRayQueryParameters3D.create(bt.global_position, bt.global_position + Vector3(0, -60, 0), 1)
-	var r := get_world_3d().direct_space_state.intersect_ray(q)
-	_dist_suelo = maxf(0.0, bt.global_position.distance_to(r.position) - 1.2) if not r.is_empty() else 99.0
+	if vivo or comportamiento != "morir":
+		var q := PhysicsRayQueryParameters3D.create(bt.global_position, bt.global_position + Vector3(0, -60, 0), 1)
+		var r := get_world_3d().direct_space_state.intersect_ray(q)
+		_dist_suelo = maxf(0.0, bt.global_position.distance_to(r.position) - 1.2) if not r.is_empty() else 99.0
 	# transiciones automáticas
 	if comportamiento == "caer" and _t_comp > 0.8 and v.length() < 6.0 and _dist_suelo < 1.5:
 		cambiar("retorcerse" if vivo else "morir", 1.2 if not vivo else 0.0)

@@ -43,10 +43,11 @@ func probar() -> void:
 	var fragmentos := piezas.size() == 4 and piezas.all(func(n): return n is RigidBody3D and n.linear_velocity.length() > 0.1)
 	var cuello := await probar_cuello(mundo)
 	var suelo := await probar_flujo(mundo)
-	var ok := perfiles and emite and rama and anclada and fragmentos and cuello and suelo
+	var sin_placas := await probar_sin_placas(mundo)
+	var ok := perfiles and emite and rama and anclada and fragmentos and cuello and suelo and sin_placas
 	print("HERIDAS_ZOMBI perfiles=", perfiles, " emite=", emite, " rama=", rama,
 		" anclada=", anclada, " fragmentos=", fragmentos, " cuello=", cuello,
-		" reguero=", suelo, " fallos=", int(not ok))
+		" reguero=", suelo, " sin_placas=", sin_placas, " fallos=", int(not ok))
 	mundo.queue_free()
 	await process_frame
 	quit(int(not ok))
@@ -130,3 +131,31 @@ func probar_flujo(mundo: Node3D) -> bool:
 	var termina := not reguero.is_physics_processing() and rampa.get_child_count() > 2
 	print("SANGRE_SUELO avanza=", avanza, " cinta=", cinta, " charco=", termina, " distancia=", final_local.x)
 	return avanza and cinta and termina
+
+
+func probar_sin_placas(mundo: Node3D) -> bool:
+	var parte := RigidBody3D.new()
+	parte.collision_layer = Ragdoll.CAPA
+	parte.collision_mask = 0
+	parte.freeze = true
+	var col := CollisionShape3D.new()
+	var caja := BoxShape3D.new()
+	caja.size = Vector3(1, 0.5, 1)
+	col.shape = caja
+	parte.add_child(col)
+	parte.position = Vector3(60, 1, 0)
+	mundo.add_child(parte)
+	var piso := StaticBody3D.new()
+	var forma := CollisionShape3D.new()
+	forma.shape = caja
+	piso.add_child(forma)
+	piso.position = Vector3(60, 0, 0)
+	mundo.add_child(piso)
+	await esperar(2)
+	var gota := Efectos.GotaSangre.new()
+	gota.velocidad = Vector3.DOWN * 5.0
+	gota.diametro = 0.13
+	mundo.add_child(gota)
+	gota.global_position = parte.global_position + Vector3.UP
+	await esperar(28)
+	return parte.get_child_count() == 1 and piso.get_child_count() == 2

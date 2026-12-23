@@ -2,7 +2,7 @@ extends RefCounted
 ## Un volumen destruible por segmento. Los intactos conservan su malla original.
 const DATOS := preload("res://modelos/efectos/bloques_zombis.tres")
 const CARAS := [Vector3i.RIGHT, Vector3i.LEFT, Vector3i.UP, Vector3i.DOWN, Vector3i.BACK, Vector3i.FORWARD]
-const MAX_ESCOMBROS := 64
+const MAX_ESCOMBROS := 40
 const GRUPO := &"bloques_zombi_sueltos"
 static var _material: StandardMaterial3D
 static var _cubo: BoxMesh
@@ -11,6 +11,8 @@ var _vivos := {}
 var _extraidos := {}
 var _visual: MeshInstance3D
 var _paso := 0.2
+var _limites := AABB()
+var _reconstruccion_pendiente := false
 
 
 func preparar(modelo: String, nombre: String) -> bool:
@@ -19,8 +21,14 @@ func preparar(modelo: String, nombre: String) -> bool:
 	if celdas.is_empty():
 		return false
 	_paso = celdas[0] * 0.001
+	var menor := Vector3i(celdas[1], celdas[2], celdas[3])
+	var mayor := menor
 	for i in range(1, celdas.size(), 4):
-		_vivos[Vector3i(celdas[i], celdas[i + 1], celdas[i + 2])] = celdas[i + 3]
+		var celda := Vector3i(celdas[i], celdas[i + 1], celdas[i + 2])
+		_vivos[celda] = celdas[i + 3]
+		menor = menor.min(celda)
+		mayor = mayor.max(celda)
+	_limites = AABB(Vector3(menor) * _paso - Vector3.ONE * _paso * 0.5, Vector3(mayor - menor + Vector3i.ONE) * _paso)
 	return not _vivos.is_empty()
 
 
@@ -31,19 +39,26 @@ func impacto(parte: Node3D, punto: Vector3, direccion: Vector3, energia: float) 
 	var profundidad := lerpf(0.135, 0.46, smoothstep(52.0, 180.0, energia)) * maxf(0.95, sqrt(_paso / 0.20))
 	var radio := lerpf(0.25, 0.55, smoothstep(48.0, 165.0, energia)) * maxf(0.95, sqrt(_paso / 0.20))
 	var centro := local + adelante * profundidad
-	for celda: Vector3i in _vivos:
-		var delta := Vector3(celda) * _paso - centro
-		var eje := delta.dot(adelante)
-		var lateral := delta - adelante * eje
-		if lateral.length_squared() + eje * eje * 0.83 < radio * radio:
-			seleccion.append(celda)
+	var margen := Vector3.ONE * radio * 1.10
+	var minimo := Vector3i(((centro - margen) / _paso).floor())
+	var maximo := Vector3i(((centro + margen) / _paso).ceil())
+	for x in range(minimo.x, maximo.x + 1):
+		for y in range(minimo.y, maximo.y + 1):
+			for z in range(minimo.z, maximo.z + 1):
+				var celda := Vector3i(x, y, z)
+				if not _vivos.has(celda):
+					continue
+				var delta := Vector3(celda) * _paso - centro
+				var eje := delta.dot(adelante)
+				if delta.length_squared() - eje * eje * 0.17 < radio * radio:
+					seleccion.append(celda)
 	if seleccion.is_empty():
 		return false
 	seleccion.sort_custom(func(a: Vector3i, b: Vector3i):
 		return (Vector3(a) * _paso).distance_squared_to(local) < (Vector3(b) * _paso).distance_squared_to(local))
 	var arbol := parte.get_tree()
 	var presupuesto := maxi(0, MAX_ESCOMBROS - arbol.get_node_count_in_group(GRUPO))
-	var limite := mini(presupuesto, 15)
+	var limite := mini(presupuesto, 7)
 	var intervalo := maxi(1, ceili(float(seleccion.size()) / maxi(1, limite)))
 	for i in seleccion.size():
 		var celda := seleccion[i]
@@ -54,34 +69,50 @@ func impacto(parte: Node3D, punto: Vector3, direccion: Vector3, energia: float) 
 			limite -= 1
 			_suelta(parte, parte.to_global(Vector3(celda) * _paso), direccion, rgb, energia)
 	if _visual == null:
-		for hijo in parte.get_children():
-			if hijo is MeshInstance3D:
-				hijo.hide()
 		var marcas := parte.get_node_or_null("Heridas")
 		if marcas != null:
-			# Las marcas del volumen viejo quedarían suspendidas al desaparecer esa superficie.
-			parte.remove_child(marcas)
-			marcas.queue_free()
+			for marca in marcas.get_children():
+				if not marca.has_meta("seccion_abierta"):
+					marca.queue_free()
 		_visual = MeshInstance3D.new()
 		_visual.name = "BloquesRestantes"
 		parte.add_child(_visual)
-	_reconstruir()
+	if not _reconstruccion_pendiente:
+		_reconstruccion_pendiente = true
+		_reconstruir.call_deferred()
 	return true
 
 
 func distancia_rayo(parte: Node3D, origen: Vector3, direccion: Vector3) -> float:
-	var mejor := INF
+	if _vivos.is_empty():
+		return -1.0
 	var a := parte.to_local(origen)
 	var dir := parte.global_basis.inverse() * direccion
-	var lado := Vector3.ONE * _paso
-	for celda: Vector3i in _vivos:
-		var caja := AABB(Vector3(celda) * _paso - lado * 0.5, lado)
-		if caja.has_point(a):
-			return 0.0
-		var cruce = caja.intersects_ray(a, dir)
-		if cruce != null:
-			mejor = minf(mejor, (Vector3(cruce) - a).dot(dir) / dir.length_squared())
-	return -1.0 if mejor == INF else mejor
+	var cruce = a if _limites.has_point(a) else _limites.intersects_ray(a, dir)
+	if cruce == null or dir.is_zero_approx():
+		return -1.0
+	var t := maxf(0.0, (Vector3(cruce) - a).dot(dir) / dir.length_squared())
+	# Recorrer las celdas del rayo en orden, saltando directamente a la siguiente cara.
+	var paso := Vector3i(int(signf(dir.x)), int(signf(dir.y)), int(signf(dir.z)))
+	var p := a + dir * (t + 0.00001)
+	var celda := Vector3i((p / _paso + Vector3.ONE * 0.5).floor())
+	var siguiente := Vector3(INF, INF, INF)
+	var intervalo := Vector3(INF, INF, INF)
+	for eje in 3:
+		if paso[eje] == 0:
+			continue
+		var cara := (float(celda[eje]) + 0.5 * paso[eje]) * _paso
+		siguiente[eje] = (cara - a[eje]) / dir[eje]
+		intervalo[eje] = _paso / absf(dir[eje])
+	while _limites.has_point(Vector3(celda) * _paso):
+		if _vivos.has(celda):
+			return t
+		t = minf(siguiente.x, minf(siguiente.y, siguiente.z))
+		for eje in 3:
+			if siguiente[eje] <= t + 0.00001:
+				celda[eje] += paso[eje]
+				siguiente[eje] += intervalo[eje]
+	return -1.0
 
 
 func bloques_restantes() -> int:
@@ -89,34 +120,56 @@ func bloques_restantes() -> int:
 
 
 func _reconstruir() -> void:
+	_reconstruccion_pendiente = false
+	if not is_instance_valid(_visual):
+		return
+	if _visual.mesh == null:
+		var parte := _visual.get_parent()
+		for hijo in parte.get_children():
+			if hijo is MeshInstance3D and hijo != _visual:
+				hijo.hide()
 	if _vivos.is_empty():
 		_visual.hide()
 		return
 	_preparar_material()
-	var superficie := SurfaceTool.new()
-	superficie.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var vertices := PackedVector3Array()
+	var normales := PackedVector3Array()
+	var colores := PackedColorArray()
+	var indices := PackedInt32Array()
 	var mitad := _paso * 0.5
 	var paleta: PackedInt32Array = DATOS.get_meta("tejidos")
-	for celda: Vector3i in _vivos:
-		var centro := Vector3(celda) * _paso
-		var datos: int = _vivos[celda]
-		var exterior := _color(datos)
-		var tinte := float(posmod(celda.x * 3 + celda.y * 7 + celda.z, 11)) / 10.0
-		var tejido := _color(paleta[datos >> 24]).darkened(tinte * 0.2)
-		for cara: Vector3i in CARAS:
+	for cara: Vector3i in CARAS:
+		var normal := Vector3(cara)
+		var x := (Vector3.UP if cara.y == 0 else Vector3.RIGHT).cross(normal) * mitad
+		var y := normal.cross(x)
+		for celda: Vector3i in _vivos:
 			var vecina := celda + cara
 			if _vivos.has(vecina):
 				continue
-			var normal := Vector3(cara)
-			var x := (Vector3.UP if cara.y == 0 else Vector3.RIGHT).cross(normal) * mitad
-			var y := normal.cross(x)
-			var p := centro + normal * mitad
-			var color := tejido if _extraidos.has(vecina) else exterior
-			for v in [p - x - y, p + x + y, p + x - y, p - x - y, p - x + y, p + x + y]:
-				superficie.set_normal(normal)
-				superficie.set_color(color)
-				superficie.add_vertex(v)
-	_visual.mesh = superficie.commit()
+			var datos: int = _vivos[celda]
+			var color := _color(datos)
+			if _extraidos.has(vecina):
+				var tinte := float(posmod(celda.x * 3 + celda.y * 7 + celda.z, 11)) / 10.0
+				color = _color(paleta[datos >> 24]).darkened(tinte * 0.2)
+			var p := Vector3(celda) * _paso + normal * mitad
+			var i := vertices.size()
+			vertices.append(p - x - y)
+			vertices.append(p + x - y)
+			vertices.append(p + x + y)
+			vertices.append(p - x + y)
+			for vertice in 4:
+				normales.append(normal)
+				colores.append(color)
+			indices.append_array(PackedInt32Array([i, i + 2, i + 1, i, i + 3, i + 2]))
+	var datos := []
+	datos.resize(Mesh.ARRAY_MAX)
+	datos[Mesh.ARRAY_VERTEX] = vertices
+	datos[Mesh.ARRAY_NORMAL] = normales
+	datos[Mesh.ARRAY_COLOR] = colores
+	datos[Mesh.ARRAY_INDEX] = indices
+	var malla := ArrayMesh.new()
+	malla.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, datos)
+	_visual.mesh = malla
 	_visual.material_override = _material
 
 

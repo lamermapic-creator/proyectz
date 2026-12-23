@@ -50,6 +50,7 @@ func probar() -> void:
 	var restante := bloqueado.bloques_restantes() if bloqueado != null else 0
 	var hueco := z.distancia_impacto_pieza("UpperTorso", entrada - direccion * 2.0, direccion) < 0.0
 	var intacto := z.distancia_impacto_pieza("UpperTorso", pecho.to_global(Vector3(0.55, 0, -3)), direccion) > 0.0
+	var rayos := bloqueado != null and comparar_rayos(bloqueado, pecho)
 	var lado_opuesto := pecho.to_global(Vector3(0.35, 0, -0.47))
 	z.romper_bloques("UpperTorso", lado_opuesto, direccion, 76.0)
 	var amplia := bloqueado != null and bloqueado.bloques_restantes() < restante
@@ -57,17 +58,36 @@ func probar() -> void:
 	var localizada := z.romper_bloques("RightHand", mano.to_global(Vector3(0, 0, -0.23)), mano.global_basis.z, 120.0)
 	var piezas := get_nodes_in_group(Bloques.GRUPO)
 	var fisica := piezas.size() >= 8 and piezas.size() <= Bloques.MAX_ESCOMBROS and piezas.all(func(n): return n is RigidBody3D)
+	await process_frame
 	var visual := pecho.get_node_or_null("BloquesRestantes") as MeshInstance3D
 	var recorte := visual != null and visual.mesh != null and restante > 0 and restante < base.bloques_restantes()
 	var otros := not (z.rig.P.LeftHand as Node3D).has_node("BloquesRestantes")
 	var disparo := await probar_arma(mundo)
-	var ok := anatomia and disparo and completos == 180 and roza and rompe and recorte and hueco and intacto and amplia and localizada and otros and fisica
-	print("ROTURA_ZOMBIS perfiles=", completos, " anatomía=", anatomia, " roce=", roza, " rompe=", rompe, " hueco=", hueco,
+	var ok := rayos and anatomia and disparo and completos == 180 and roza and rompe and recorte and hueco and intacto and amplia and localizada and otros and fisica
+	print("ROTURA_ZOMBIS perfiles=", completos, " rayos=", rayos, " anatomía=", anatomia, " roce=", roza, " rompe=", rompe, " hueco=", hueco,
 		" disparo=", disparo, " lado_intacto=", intacto, " repetido=", amplia, " mano=", localizada, " piezas=", piezas.size(),
 		" antes=", base.bloques_restantes(), " después=", restante, " fallos=", int(not ok))
 	mundo.queue_free()
 	await process_frame
 	quit(int(not ok))
+
+
+func comparar_rayos(bloques: Bloques, parte: Node3D) -> bool:
+	var lado := Vector3.ONE * bloques._paso
+	for z in [-3.0, 0.0, 3.0]:
+		for x in [-0.54, -0.25, 0.13, 0.53, 0.81]:
+			var origen := Vector3(x, 0.08, z)
+			var dir := Vector3(0.13, 0.05, -1.0 if z > 0.0 else 1.0).normalized()
+			var esperado := INF
+			for celda in bloques._vivos:
+				var caja := AABB(Vector3(celda) * bloques._paso - lado * 0.5, lado)
+				var p = origen if caja.has_point(origen) else caja.intersects_ray(origen, dir)
+				if p != null:
+					esperado = minf(esperado, (Vector3(p) - origen).dot(dir))
+			var actual := bloques.distancia_rayo(parte, parte.to_global(origen), parte.global_basis * dir)
+			if not is_equal_approx(actual, -1.0 if esperado == INF else esperado):
+				return false
+	return true
 
 
 func probar_arma(mundo: Node3D) -> bool:

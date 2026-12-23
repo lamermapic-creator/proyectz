@@ -1,3 +1,9 @@
+## Salpicaduras, manchas y rendimiento del combate
+
+- Las salpicaduras se recortan al nivel local del agua y dejan de dibujarse al sumergir la cámara. Las ondas del impacto y el retorno de las gotas se siguen calculando.
+- La sangre se acumula en manchas más pequeñas y regueros de borde suave. Las heridas del zombi siguen la pose y las manchas planas quedan sobre superficies del entorno.
+- Las roturas actualizan la malla una vez por pieza tras los impactos del mismo paso. Se limita el número de fragmentos y gotas y se reducen las actualizaciones de las articulaciones de los cadáveres.
+
 ## Ciclo día/noche en el Barrio del Canal
 
 - El Barrio del Canal, en Mapa libre y en Sobrevivir, tiene un ciclo de 15 minutos reales de día y 15 de noche. La partida arranca a las 09:45, con un aspecto cercano al del barrio actual. El reloj se detiene en pausa y vuelve a empezar al recargar o reintentar.

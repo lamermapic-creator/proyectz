@@ -110,6 +110,10 @@ func _probar_gotas(agua: Node) -> bool:
 	punto.y = agua.altura_en(punto)
 	gotas.emitir(punto, Vector3(0, -10.5, 0), 0.72, 0.65)
 	var cantidad := gotas._gotas.size()
+	gotas.dibujar(1.0)
+	var ocultas := gotas.multimesh.visible_instance_count == 0 and not gotas.visible
+	gotas.dibujar(0.0)
+	var visibles := gotas.multimesh.visible_instance_count == cantidad and gotas.visible
 	var pico := 0.0
 	for i in 80:
 		gotas.avanzar(1.0 / 60.0, agua)
@@ -117,8 +121,8 @@ func _probar_gotas(agua: Node) -> bool:
 			pico = maxf(pico, gota.posicion.y - punto.y)
 	var retorna := gotas._gotas.is_empty()
 	gotas.queue_free()
-	print("GOTAS_AGUA cantidad=", cantidad, " pico=", snappedf(pico, 0.001), " retorna=", retorna)
-	return cantidad >= 40 and pico >= 0.65 and retorna
+	print("GOTAS_AGUA cantidad=", cantidad, " pico=", snappedf(pico, 0.001), " retorna=", retorna, " vista_sumergida=", ocultas, " vista_exterior=", visibles)
+	return cantidad >= 40 and pico >= 0.65 and retorna and ocultas and visibles
 
 
 func probar() -> void:

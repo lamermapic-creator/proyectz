@@ -529,7 +529,7 @@ func _process(dt: float) -> void:
 		_material.set_shader_parameter("rectangulo_local", Vector4(borde.x, borde.y, 1.0 / SuperficieAgua.ALCANCE, SuperficieAgua.PASO))
 		_revision_publicada = _superficie.revision
 	_material.set_shader_parameter("mezcla_altura_local", _superficie.fraccion(reloj_visual - _t))
-	_gotas.dibujar()
+	_gotas.dibujar(_mezcla_sumergida)
 	if not _actualizar_rastros and reloj_visual < _proxima_limpieza:
 		return
 	var activos := PackedVector4Array()

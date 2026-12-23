@@ -13,6 +13,8 @@ class Gota:
 	var alargamiento := 1.0
 	var ropa := false
 	var origen_rid := RID()
+	var nivel := 0.0
+	var sobre_agua := false
 
 
 func _ready() -> void:
@@ -30,6 +32,7 @@ func _ready() -> void:
 	malla.material = mat
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_custom_data = true
 	multimesh.mesh = malla
 	multimesh.instance_count = LIMITE
 	multimesh.visible_instance_count = 0
@@ -51,6 +54,8 @@ func emitir(punto: Vector3, entrada: Vector3, intensidad: float, ancho: float) -
 			radial = Vector3(cos(angulo + 0.12), 0.0, sin(angulo + 0.12))
 		var gota := Gota.new()
 		gota.posicion = punto + radial * ancho * randf_range(0.18, 0.89) + Vector3.UP * randf_range(0.035, 0.105)
+		gota.nivel = punto.y
+		gota.sobre_agua = true
 		gota.velocidad = lateral * randf_range(0.10, 0.36)
 		gota.velocidad += radial * randf_range(1.7, 5.3) * (0.53 + intensidad * 0.87)
 		gota.velocidad.y = subida * (randf_range(1.12, 1.57) if chorro else randf_range(0.27, 0.88))
@@ -91,13 +96,20 @@ func avanzar(dt: float, agua: Node) -> void:
 			if not get_world_3d().direct_space_state.intersect_ray(rayo).is_empty():
 				_gotas.remove_at(i)
 				continue
-		if dentro and gota.velocidad.y < 0.0 and gota.posicion.y <= agua.altura_en(gota.posicion):
+		gota.sobre_agua = dentro
+		if dentro:
+			gota.nivel = agua.altura_en(gota.posicion)
+		if dentro and gota.velocidad.y < 0.0 and gota.posicion.y <= gota.nivel:
 			if not gota.ropa:
 				agua.retorno_gota(gota.posicion, gota.velocidad.y, gota.radio)
 			_gotas.remove_at(i)
 
 
-func dibujar() -> void:
+func dibujar(inmersion := 0.0) -> void:
+	visible = inmersion < 0.43 and not _gotas.is_empty()
+	if not visible:
+		multimesh.visible_instance_count = 0
+		return
 	if multimesh.visible_instance_count != _gotas.size():
 		multimesh.visible_instance_count = _gotas.size()
 	for i in _gotas.size():
@@ -108,3 +120,4 @@ func dibujar() -> void:
 		estiramiento *= lerpf(gota.alargamiento, 1.0, smoothstep(0.09, 0.42, gota.vida))
 		var escala := Vector3(0.91, 0.89, estiramiento) * gota.radio
 		multimesh.set_instance_transform(i, Transform3D(eje.scaled_local(escala), gota.posicion))
+		multimesh.set_instance_custom_data(i, Color(gota.nivel, float(gota.sobre_agua), 0.0, 0.0))

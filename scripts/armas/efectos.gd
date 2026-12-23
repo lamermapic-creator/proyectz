@@ -138,11 +138,13 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 			var delta := pos - marca.global_position
 			if absf(delta.dot(normal)) < 0.024 and delta.length() < (tam + size) * 0.29:
 				# Sumar área a la mancha en vez de dibujar dos superficies coplanares.
-				var nuevo := sqrt(tam * tam + size * size)
+				var nuevo := minf(1.35, sqrt(tam * tam + size * size))
+				if nuevo <= tam + 0.02:
+					return
 				marca.set_meta("tamano", nuevo)
 				_animar_mancha(marca, Vector3(nuevo, 1.0, nuevo * float(marca.get_meta("oval"))), life)
 				return
-		if _manchas.size() >= 112:
+		if _manchas.size() >= 84:
 			var antigua: MeshInstance3D = _manchas.pop_front()
 			antigua.queue_free()
 	elif _decals - _manchas.size() >= 44:
@@ -179,7 +181,7 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 	var b := Basis(x, n, z).rotated(n, randf() * TAU)
 	var oval := randf_range(0.72, 1.18)
 	var ancho := size if sangre else 1.0
-	mi.global_transform = Transform3D(b * Basis.from_scale(Vector3(ancho, 1.0, ancho * oval)), pos + n * 0.009)
+	mi.global_transform = Transform3D(b * Basis.from_scale(Vector3(ancho, 1.0, ancho * oval)), pos + n * (0.004 if sangre else 0.009))
 	mi.tree_exiting.connect(func():
 		_decals -= 1
 		_manchas.erase(mi))
@@ -474,16 +476,17 @@ static func _malla_seccion(perfil: String) -> ArrayMesh:
 
 
 class RegueroSangre extends MeshInstance3D:
-	const MAXIMOS := 32
+	const MAXIMOS := 12
 	const GRUPO := &"regueros_sangre"
 	const RASTROS := &"rastros_sangre"
-	const MUESTREO := 0.075
+	const MUESTREO := 0.095
 	var velocidad: Vector3
 	var normal: Vector3
 	var suelo: StaticBody3D
 	var agua: Node
 	var diametro: float
 	var tiempo := 0.0
+	var _proximo_dibujo := 0.0
 	var puntos: PackedVector3Array
 	var normales: PackedVector3Array
 	var punta: Vector3
@@ -536,7 +539,9 @@ class RegueroSangre extends MeshInstance3D:
 		if puntos[-1].distance_to(punta) > MUESTREO:
 			puntos.append(punta)
 			normales.append(normal)
-		_dibujar()
+		if tiempo >= _proximo_dibujo:
+			_proximo_dibujo = tiempo + 1.0 / 30.0
+			_dibujar()
 		if tiempo > 1.12 or puntos.size() >= 24 or velocidad.length_squared() < 0.035:
 			_terminar()
 
@@ -554,9 +559,10 @@ class RegueroSangre extends MeshInstance3D:
 			if avance.is_zero_approx():
 				avance = velocidad.slide(n).normalized()
 			var k := float(i) / puntos.size()
-			var ancho := diametro * (0.48 + 0.31 * k + 0.10 * sin(i * 2.7))
+			var ancho := diametro * (0.42 + 0.24 * k + 0.04 * sin(i * 1.5))
+			ancho *= 0.53 + 0.47 * sin(k * PI)
 			var lado := avance.cross(n) * ancho
-			var centro := p - global_position + n * 0.014
+			var centro := p - global_position + n * 0.007
 			for signo in [-1.0, 1.0]:
 				_geometria.surface_set_normal(n)
 				_geometria.surface_set_uv(Vector2(0.5 + 0.5 * signo, k))
@@ -564,16 +570,17 @@ class RegueroSangre extends MeshInstance3D:
 		_geometria.surface_end()
 
 	func _terminar(charco := true) -> void:
+		_dibujar()
 		set_physics_process(false)
 		remove_from_group(GRUPO)
 		if charco:
-			Efectos.splat(self, punta, normal, Color8(59, 6, 9), diametro * 1.65, 44, suelo, true)
+			Efectos.splat(self, punta, normal, Color8(59, 6, 9), diametro * 1.9, 44, suelo, true)
 		Efectos._borrar_en(self, 44.0)
 
 
 class GotaSangre extends MeshInstance3D:
 	static var activas := 0
-	const MAXIMAS := 320
+	const MAXIMAS := 128
 	var velocidad := Vector3.ZERO
 	var tiempo := 0.0
 	var diametro := 0.1
@@ -581,6 +588,7 @@ class GotaSangre extends MeshInstance3D:
 	var agua: Node
 	var corre := true
 	var filamento := false
+	var _rayo := PhysicsRayQueryParameters3D.new()
 
 	func _physics_process(dt: float) -> void:
 		tiempo += dt
@@ -597,8 +605,11 @@ class GotaSangre extends MeshInstance3D:
 		var agua_pos := desde.lerp(hasta, entrada) if entrada >= 0.0 else Vector3.ZERO
 		var espacio := get_world_3d().direct_space_state
 		while true:
-			var rayo := PhysicsRayQueryParameters3D.create(desde, hasta, 1 | Ragdoll.CAPA, excluir)
-			var golpe := espacio.intersect_ray(rayo)
+			_rayo.from = desde
+			_rayo.to = hasta
+			_rayo.collision_mask = 1
+			_rayo.exclude = excluir
+			var golpe := espacio.intersect_ray(_rayo)
 			var agua_primero := entrada >= 0.0 and (golpe.is_empty() or
 				desde.distance_squared_to(agua_pos) <= desde.distance_squared_to(golpe.position))
 			if agua_primero:
@@ -622,9 +633,9 @@ class GotaSangre extends MeshInstance3D:
 				var normal: Vector3 = golpe.normal
 				var presion := maxf(0.0, -normal.dot(velocidad))
 				var expansion := clampf(1.0 + presion * 0.06, 1.0, 2.4)
-				var tamano := maxf(0.16, diametro * expansion * 1.9)
+				var tamano := clampf(diametro * expansion * 1.52, 0.07, 0.53)
 				var arranque := velocidad.slide(normal).limit_length(6.0) * 0.52
-				if corre and suelo is StaticBody3D and normal.y > 0.31 and (arranque.length_squared() > 0.8 or normal.y < 0.975):
+				if corre and diametro > 0.092 and suelo is StaticBody3D and normal.y > 0.31 and (arranque.length_squared() > 1.5 or normal.y < 0.969):
 					Efectos._iniciar_reguero(self, suelo, golpe.position, normal, arranque, diametro, agua)
 				Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), tamano, 49, suelo, true)
 				queue_free()
@@ -638,14 +649,14 @@ static func _iniciar_reguero(ctx: Node, suelo: StaticBody3D, pos: Vector3, norma
 	var activos := arbol.get_nodes_in_group(RegueroSangre.GRUPO)
 	for activo in activos:
 		var r := activo as RegueroSangre
-		if r.suelo == suelo and r.punta.distance_squared_to(pos) < 0.04:
+		if r.suelo == suelo and r.punta.distance_squared_to(pos) < 0.09:
 			r.diametro = minf(0.23, pow(pow(r.diametro, 3) + pow(diametro, 3), 1.0 / 3.0))
 			r.velocidad = r.velocidad.lerp(velocidad, 0.22)
 			return
 	if activos.size() >= RegueroSangre.MAXIMOS:
 		return
 	var rastros := arbol.get_nodes_in_group(RegueroSangre.RASTROS)
-	if rastros.size() >= 104:
+	if rastros.size() >= 40:
 		for anterior in rastros:
 			if not anterior.is_in_group(RegueroSangre.GRUPO) and not anterior.is_queued_for_deletion():
 				anterior.queue_free()
@@ -667,7 +678,7 @@ static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, de
 		agua.call("disolver_sangre", pos, clampf(fuerza * sqrt(maxf(0.0, densidad)) * 0.72, 0.06, 2.0))
 		return
 	var salida := normal.normalized()
-	for i in mini(roundi(20 * fuerza * densidad), GotaSangre.MAXIMAS - GotaSangre.activas):
+	for i in mini(roundi(11 * fuerza * densidad), GotaSangre.MAXIMAS - GotaSangre.activas):
 		var escala := randf_range(0.055, 0.155) if i % 3 == 0 else randf_range(0.038, 0.087)
 		var diametro := escala * clampf(fuerza, 0.70, 1.70)
 		var dispersion := Vector3(randf_range(-apertura, apertura), randf_range(-apertura, apertura), randf_range(-apertura, apertura))
