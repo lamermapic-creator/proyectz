@@ -122,7 +122,7 @@
 
 - Audio de impactos con dos variantes por familia para puños, patadas, pisotones, armas blancas, bloqueos, balas y choques de moto. Créditos y mezclas en [Sonidos](docs/SONIDOS.md).
 
-Proyecto Z está en **V0.8.0 · Pre Pre Pre Alpha**.
+Proyecto Z está en **0.0.1 · Pre Pre Pre Alpha**.
 
 - Golpes rápidos: anticipación corta, retorno del puño junto al rostro y codo que sigue el arco del arma. El tiempo del clip de Blender gobierna la animación; el cooldown regula la siguiente entrada.
 
@@ -708,7 +708,7 @@ Freesound (sonidos), Poly Haven y ambientCG (texturas/HDRI), Quaternius y Kenney
   MenuTrucos, lo crea el Jugador solo en desarrollo): interruptores, acciones y teletransporte (`Jugador.teletransportar`,
   zonas en `MenuTrucos.ZONAS`, en metros). Si se añade una zona o mecánica nueva al nivel, añadirla ahí.
 - **Pantalla de carga:** `PantallaCarga.ir_a(get_tree(), ruta)` (`scripts/ui/pantalla_carga.gd`); la usan Jugar y "Volver al menú".
-- El perfil Windows Desktop exporta un ejecutable con PCK embebido a `../versiones/V0.8.0/V0.8.0.exe`. La versión y la fase se definen en `project.godot`. Actualizar los metadatos y las rutas de ambos perfiles en `export_presets.cfg` al cambiar de versión.
+- El perfil Windows Desktop exporta un ejecutable con PCK embebido a `../versiones/0.0.1/0.0.1.exe`. La versión y la fase se definen en `project.godot`. Actualizar los metadatos y las rutas de ambos perfiles en `export_presets.cfg` al cambiar de versión.
 
 ## Arreglos de jugabilidad (2026-10-24, KangooG)
 - Disparo: la bala sale del `Muzzle` en la dirección del cañón (`Arsenal.salida_bala`); al apuntar/disparar el

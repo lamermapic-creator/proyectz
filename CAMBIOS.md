@@ -1,4 +1,4 @@
-## V0.8.0 · Pre Pre Pre Alpha
+## 0.0.1 · Pre Pre Pre Alpha
 
 - Proyecto Z pasa a Pre Pre Pre Alpha. La versión y la fase se muestran en portada, pausa y carga. El botón de novedades resume los cambios de esta etapa.
 

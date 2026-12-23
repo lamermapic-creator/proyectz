@@ -8,7 +8,7 @@ const ROJO := Color("e27b52")
 const TEXTO := Color("e2ded3")
 const SUAVE := Color("969f9d")
 const NOVEDADES := {
-	"V0.8.0": [
+	"0.0.1": [
 		"Proyecto Z entra en Pre Pre Pre Alpha.",
 		"El Barrio del Canal tiene ciclo de día y noche, con fases lunares.",
 		"Mejoras en puntería, golpes y atropellos en moto.",
