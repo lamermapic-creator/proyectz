@@ -1142,16 +1142,28 @@ func _punto_avance_herida(dir: Vector3, dist: float) -> Vector3:
 	var alcance := dist
 	var hit := _rayo_capa1(ojos, ojos + rumbo * dist)
 	if not hit.is_empty():
-		alcance = maxf(2.0, ojos.distance_to(hit.position) - float(C.ZOMBI.HeridaMargenMuro))
+		# No forzar 2 studs si el muro está más cerca: eso cruzaría la pared.
+		var libre := ojos.distance_to(hit.position) - float(C.ZOMBI.HeridaMargenMuro)
+		alcance = minf(alcance, maxf(0.0, libre))
+	if alcance < 0.4:
+		return _pies()
 	var bruto := _pies() + rumbo * alcance
 	var nav := _punto_navegable(bruto)
-	if Rbx.flat(nav - bruto).length() > float(C.ZOMBI.BusquedaSnapMax) or not ruta_busqueda_ok(nav):
-		for k in 6:
-			var t := alcance * (1.0 - 0.14 * float(k + 1))
-			nav = _punto_navegable(_pies() + rumbo * maxf(t, 1.5))
-			if ruta_busqueda_ok(nav) and Rbx.flat(nav - (_pies() + rumbo * t)).length() <= float(C.ZOMBI.BusquedaSnapMax) + 1.0:
-				break
-	return nav
+	if _avance_herida_valido(nav, bruto):
+		return nav
+	for k in 6:
+		var t := alcance * (1.0 - 0.14 * float(k + 1))
+		if t < 0.4:
+			break
+		var cand := _pies() + rumbo * t
+		nav = _punto_navegable(cand)
+		if _avance_herida_valido(nav, cand):
+			return nav
+	return _pies()
+
+
+func _avance_herida_valido(nav: Vector3, bruto: Vector3) -> bool:
+	return ruta_busqueda_ok(nav) and Rbx.flat(nav - bruto).length() <= float(C.ZOMBI.BusquedaSnapMax) + 1.0
 
 
 func _alertar_herida_cercana(dir: Vector3) -> void:
@@ -1201,7 +1213,8 @@ func ruta_busqueda_ok(p: Vector3) -> bool:
 	var camino := NavigationServer3D.map_get_path(mapa, desde, p, true)
 	var directo := Rbx.flat(p - desde).length()
 	if camino.size() < 2:
-		return directo < 3.5
+		# Sin ruta solo vale un punto cercano y a la vista: detrás de un muro no.
+		return directo < 3.5 and ve_punto_busqueda(p)
 	var largo := 0.0
 	for i in range(1, camino.size()):
 		largo += camino[i].distance_to(camino[i - 1])

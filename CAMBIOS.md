@@ -2,7 +2,7 @@
 
 - Al perder de vista al jugador, el zombi sigue usando solo la última posición y velocidad observadas. Si esa huida queda detrás de una pared, sondea la línea de escape, los flancos y el borde de la oclusión para rodear la esquina o un hueco cercano, con rayos y malla de navegación, sin nombres de edificios.
 - El director descarta puntos de búsqueda detrás de muros cerrados o con una ruta navegable desproporcionada, prioriza lo que aún no está a la vista y mantiene el reparto por reclamaciones sin solape. En cada sitio el zombi barre el cuerpo hacia ángulos abiertos y esquinas.
-- Una herida lejana sigue sin revelar al jugador. El avance hacia el origen aparente se detiene ante un muro cerrado. Al llegar, registra un sector corto en esa dirección; un segundo impacto lejano profundiza el avance. Un compañero muy cercano puede girarse e investigar la amenaza, con radio corto, confianza moderada, paredes, sordos y sin cascada.
+- Una herida lejana sigue sin revelar al jugador. El avance hacia el origen aparente se detiene ante un muro cerrado, también si el muro está a menos de 2 studs. Una ruta vacía no acepta un punto cercano detrás de una pared. Al llegar, registra un sector corto en esa dirección; un segundo impacto lejano profundiza el avance. Un compañero muy cercano puede girarse e investigar la amenaza, con radio corto, confianza moderada, paredes, sordos y sin cascada.
 - Otro zombi vivo de pie interpuesto reduce o tapa la vista. El propio zombi, el jugador y su moto no tapan. El contacto y el ataque siguen mirando solo el escenario.
 - Prueba: `tests/busqueda_y_reaccion.gd`.
 

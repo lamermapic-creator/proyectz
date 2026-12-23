@@ -319,6 +319,25 @@ func _herida_lejana() -> void:
 	comprobar(z2.pista != null and not z2.pista.del_jugador, "tras el muro sigue sin conocer al jugador")
 	comprobar(z2.pista.pos.x < pies().x - 16.0,
 		"no empuja la pista a través del muro cerrado (x=%.1f, jugador x=%.1f)" % [z2.pista.pos.x, pies().x])
+	# Muro a menos de 2 studs: el mínimo antiguo de 2 studs cruzaba la pared.
+	await cargar()
+	Zombi.ciegos = true
+	J.teletransportar(Vector3(-100, 0, 130), 0)
+	await esperar(0.2)
+	pared(pies() + Vector3(-20.4, 6, 0), Vector3(1.2, 12, 20))
+	dz.preparar(nivel.get_node("Geometria"))
+	await esperar(0.35)
+	var z3 := dz.crear_zombi(pies() + Vector3(-22.0, 0, 0), 90.0, false)
+	await esperar(0.2)
+	z3.recibir_danio(10.0, "UpperTorso", Vector3(-1, 0, 0) * 45.0)
+	await esperar(0.15)
+	var cara_muro := pies().x - 21.0
+	comprobar(z3.pista != null and not z3.pista.del_jugador, "con el muro cerca sigue sin conocer al jugador")
+	comprobar(z3.pista.pos.x < cara_muro,
+		"un muro a menos de 2 studs no empuja la pista al otro lado (x=%.1f, cara %.1f)" % [z3.pista.pos.x, cara_muro])
+	var detras := z3._punto_navegable(z3._pies() + Vector3(3.0, 0, 0))
+	comprobar(not z3.ruta_busqueda_ok(detras) or detras.x < cara_muro,
+		"un punto cercano tras el muro no pasa la ruta (x=%.1f)" % detras.x)
 
 
 ## 4. Un compañero muy cercano reacciona hacia la amenaza y respeta Zombi.sordos.
