@@ -1,3 +1,7 @@
+## V0.8.0 · Pre Pre Pre Alpha
+
+- Proyecto Z pasa a Pre Pre Pre Alpha. La versión y la fase se muestran en portada, pausa y carga. El botón de novedades resume los cambios de esta etapa.
+
 ## Salpicaduras, manchas y rendimiento del combate
 
 - Las salpicaduras se recortan al nivel local del agua y dejan de dibujarse al sumergir la cámara. Las ondas del impacto y el retorno de las gotas se siguen calculando.

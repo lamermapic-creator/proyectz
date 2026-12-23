@@ -8,6 +8,12 @@ const ROJO := Color("e27b52")
 const TEXTO := Color("e2ded3")
 const SUAVE := Color("969f9d")
 const NOVEDADES := {
+	"V0.8.0": [
+		"Proyecto Z entra en Pre Pre Pre Alpha.",
+		"El Barrio del Canal tiene ciclo de día y noche, con fases lunares.",
+		"Mejoras en puntería, golpes y atropellos en moto.",
+		"Salpicaduras y heridas más cuidadas. Menos tirones al matar zombis.",
+	],
 	"V0.7.8": [
 		"Marcha y carrera un 6 % más rápidas. El sigilo conserva su ritmo.",
 		"Pasos más suaves al frenar, agacharte y terminar de trepar.",
@@ -27,9 +33,6 @@ const NOVEDADES := {
 		"Golpes y patadas mejor enlazados. El arma acompaña al torso durante la patada.",
 	],
 }
-
-static func version_texto() -> String:
-	return "%s · prototipo" % str(ProjectSettings.get_setting("application/config/version", "?"))
 
 var _botones: VBoxContainer
 var _destinos := VBoxContainer.new()
@@ -53,7 +56,7 @@ var _cerrando := false
 func _ready() -> void:
 	Mando.configurar_interfaz()
 	Opciones.cargar()
-	get_window().title = "Proyecto Z · %s" % str(ProjectSettings.get_setting("application/config/version", "?"))
+	get_window().title = "Proyecto Z · %s" % EstiloUI.version_texto()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = false
 	var fondo := ESCENA_FONDO.new()
@@ -183,7 +186,7 @@ func _crear_ui() -> void:
 		b.focus_neighbor_bottom = b.get_path_to(_botones.get_child((i + 1) % 4))
 	_rect(_referencia, Vector2(76, 657), Vector2(1128, 1), Color(0.6, 0.65, 0.63, 0.20))
 	_texto(_referencia, "↑ ↓  NAVEGAR     ENTER  SELECCIONAR", Vector2(76, 674), 11, SUAVE)
-	var version := _texto(_referencia, version_texto(), Vector2(930, 670), 13, SUAVE)
+	var version := _texto(_referencia, EstiloUI.version_texto(), Vector2(930, 670), 13, SUAVE)
 	version.size.x = 217
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_boton_novedades = Button.new()

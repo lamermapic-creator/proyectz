@@ -9,6 +9,12 @@ const TEXTO_SUAVE := Color8(160, 155, 142)
 static var _tema: Theme = null
 
 
+static func version_texto() -> String:
+	var version := str(ProjectSettings.get_setting("application/config/version", "?"))
+	var fase := str(ProjectSettings.get_setting("application/config/fase", ""))
+	return version if fase.is_empty() else "%s · %s" % [version, fase]
+
+
 static func _caja(bg: Color, borde: Color = Color(0, 0, 0, 0), ancho := 0, radio := 3) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
