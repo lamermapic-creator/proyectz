@@ -30,7 +30,7 @@ signal impacto(velocidad: float)
 signal recuperado
 
 const CAPA := 16
-const MASCARA := 1 | 4 | 16
+const MASCARA := 1 | 4 | 16 | Moto.CAPA_CONTACTO
 const MAX_ACTIVOS := 12          # ragdolls simulándose a la vez (los más viejos y quietos se congelan)
 static var activos: Array = []
 
@@ -172,6 +172,8 @@ static func iniciar(d: Node3D, r: RigPersonaje, vel: Vector3, opciones := {}) ->
 	rd._semilla_muerte = int(opciones.get("semilla_muerte", -1))
 	d.add_child(rd)
 	rd._construir()
+	for guia in d.get_tree().get_nodes_in_group(Moto.GRUPO):
+		rd.excluir_guia_moto(guia)
 	if rd.comportamiento == "morir":
 		rd._preparar_muerte()
 	activos.append(rd)
@@ -440,7 +442,7 @@ func _arrancar() -> void:
 		b.linear_velocity = _vel0 + _giro0.cross((_pose_real[n] as Transform3D).origin - c_torso)
 		b.angular_velocity = _giro0
 	if _balistica:
-		_aplicar_bala(_pieza_golpe, _impulso, _punto_bala)
+		_aplicar_impulso_local(_pieza_golpe, _impulso, _punto_bala)
 	elif _impulso.length() > 0.01:
 		var bp: RigidBody3D = cuerpos.get(_pieza_golpe, cuerpos.UpperTorso)
 		bp.apply_central_impulse(_impulso * bp.mass)
@@ -454,7 +456,7 @@ func _arrancar() -> void:
 		var lp := bt.global_transform.affine_inverse() * bp.global_position
 		lado_herida = 1.0 if lp.x >= 0.0 else -1.0
 	for bala in _balas_pendientes:
-		_aplicar_bala(bala.pieza, bala.impulso, bala.punto)
+		_aplicar_impulso_local(bala.pieza, bala.impulso, bala.punto)
 	_balas_pendientes.clear()
 	_v_prev = _vel_centro()
 	_fase = 1
@@ -531,10 +533,10 @@ func disparo(pieza: String, impulso: Vector3, punto: Vector3) -> void:
 		# Escopeta: todos los perdigones del mismo fotograma llegan antes del primer paso de física.
 		_balas_pendientes.append({"pieza": pieza, "impulso": impulso, "punto": local})
 		return
-	_aplicar_bala(pieza, impulso, local)
+	_aplicar_impulso_local(pieza, impulso, local)
 
 
-func _aplicar_bala(pieza: String, impulso: Vector3, local: Vector3) -> void:
+func _aplicar_impulso_local(pieza: String, impulso: Vector3, local: Vector3) -> void:
 	var b: RigidBody3D = cuerpos.get(pieza, cuerpos.UpperTorso)
 	if _congelado:
 		_descongelar()
@@ -544,6 +546,24 @@ func _aplicar_bala(pieza: String, impulso: Vector3, local: Vector3) -> void:
 	# Se acota el cambio local por estabilidad, especialmente en manos y pies muy ligeros.
 	b.apply_impulse(impulso.limit_length(b.mass * 6.0), brazo)
 	_quieto_t = 0.0
+
+
+## La guía de la moto sigue detectando paredes. El ragdoll contacta con su chasis animable.
+func excluir_guia_moto(guia: PhysicsBody3D) -> void:
+	for b: RigidBody3D in cuerpos.values():
+		b.add_collision_exception_with(guia)
+
+
+func contacto_moto(pieza: String, punto: Vector3, delta: Vector3) -> void:
+	if cuerpos.is_empty() or _mezcla >= 0.0:
+		return
+	pieza = pieza if cuerpos.has(pieza) else "UpperTorso"
+	var b: RigidBody3D = cuerpos[pieza]
+	if _fase == 0:
+		# El impacto llega antes de que el neumático recorra otro paso de física.
+		_arrancar()
+	var local := b.to_local(punto)
+	_aplicar_impulso_local(pieza, delta * b.mass, local)
 
 
 ## no chocar con "obj" durante "seg" segundos (el piloto que sale despedido no se engancha en su moto)

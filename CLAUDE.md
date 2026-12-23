@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Contactos de la moto. Jolt resuelve el contacto de los cuerpos rígidos con la capa animable de ruedas, chasis y piloto. La guía de conducción se excluye para los ragdolls y conserva el choque contra estructuras. Al caer, la moto pasa a su cuerpo rígido habitual. Conservar `tests/contactos_moto.gd` y los casos de atropello, roce y pared.
+
 - Efectos de combate y agua. Las gotas del Canal se ocultan cuando la cámara está sumergida y se recortan a su altura local por instancia. Los regueros tienen un máximo de 12 simulaciones simultáneas y no se colocan manchas planas sobre las piezas del ragdoll. Las celdas de un impacto se quitan inmediatamente y la malla de cada pieza se actualiza en diferido. Conservar las pruebas de vista sumergida, manchas, herida y rotura.
 
 - Ciclo día/noche. Solo en el Barrio del Canal (`scripts/nivel/ciclo_dia_noche.gd`): 15 min reales de día y 15 de noche, arranque a las 09:45. El sol y la luna usan luces direccionales distintas; al cruzar el horizonte la energía y la sombra se funden sin girar de golpe. La luna no ilumina ni proyecta sombra mientras `sol.y > 0`. Conservar la pausa, el reinicio al recargar y `tests/ciclo_dia_noche.gd`, incluido el barrido de ocaso y amanecer. Fases lunares fijas de ocho noches, empezando en luna llena. Las menguantes deben verse igual de nítidas que las crecientes. La luna nueva deja la calle legible. No añadir el ciclo a la Zona de pruebas ni al menú. El cielo compartido se duplica en el barrio para no teñir los demás mapas.

@@ -1,3 +1,9 @@
+## Colisiones en los atropellos
+
+- Las ruedas, el chasis, el manillar y el piloto tienen volúmenes de contacto para el ragdoll. Las piezas se desvían al tocarlos y la moto conserva su avance.
+- El golpe se calcula con la velocidad relativa y se aplica en el punto de contacto. Los roces tienden a desviar al zombi hacia el costado.
+- El piloto despedido vuelve a poder chocar con la moto durante la caída.
+
 ## 0.0.1 · Pre Pre Pre Alpha
 
 - Proyecto Z pasa a Pre Pre Pre Alpha. La versión y la fase se muestran en portada, pausa y carga. El botón de novedades resume los cambios de esta etapa.

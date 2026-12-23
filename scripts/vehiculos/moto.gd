@@ -15,6 +15,7 @@ extends CharacterBody3D
 
 const C = preload("res://scripts/config/zconfig.gd")
 const GRUPO := "motos"
+const CAPA_CONTACTO := 1 << 18
 
 ## Roblox tenía TopSpeed 72, Accel 19, Brake 48, CrashSpeed 40; a pedido de KangooG (2026-10-24) más lenta
 const VMAX := 50.0             # ~56 km/h
@@ -106,6 +107,9 @@ var _pend_tras := 0.0
 var _vel_antes := Vector3.ZERO # velocidad (mundo) al empezar el fotograma (choques: hacia dónde sale el piloto)
 const K2 := 2.2                # (radio de giro)² de la moto para el cabeceo (studs²)
 const SUSP_ACEL := 120.0       # lo más que la suspensión acelera hacia arriba una rueda (studs/s²): un canto no la lanza
+var _contacto_moto: AnimatableBody3D
+var _contacto_piloto: AnimatableBody3D
+var _formas_piloto: Dictionary[String, CollisionShape3D] = {}
 var _formas := []              # [CollisionShape3D, transform original]: se inclinan con el cabeceo
 
 var n := {}                    # nodos del modelo (ModeloMoto.construir)
@@ -165,8 +169,81 @@ func _ready() -> void:
 	_audio_escape = _emisor_motor("MotoEscape", Vector3(0.55, 1.2, 2.0), 14.0)
 	_audio_neumatico = _emisor_motor("MotoRodadura", Vector3.UP * 0.15, 8.0)
 	_audio_arrastre = _emisor_motor("MotoArrastre", Vector3(0, 0.15, ModeloMoto.EJE_TRAS.z), 9.0)
+	_crear_contactos()
 	_poner_en_el_suelo()
 	_visual(0.0)
+	_sincronizar_contacto_moto()
+
+
+## Jolt resuelve el contacto del hueso contra el volumen en movimiento.
+## La conducción sigue consultando las formas del escenario por separado.
+func _nuevo_contacto(nombre: String) -> AnimatableBody3D:
+	var cuerpo := AnimatableBody3D.new()
+	cuerpo.name = nombre
+	cuerpo.top_level = true
+	cuerpo.transform = global_transform.orthonormalized()
+	cuerpo.sync_to_physics = false
+	cuerpo.collision_layer = 0
+	cuerpo.collision_mask = 0
+	add_child(cuerpo)
+	return cuerpo
+
+
+func _crear_contactos() -> void:
+	_contacto_moto = _nuevo_contacto("ContactoMoto")
+	_formar_chasis(_contacto_moto)
+	for rd: Ragdoll in Ragdoll.activos:
+		if is_instance_valid(rd):
+			rd.excluir_guia_moto(self)
+
+
+func _sincronizar_contacto_moto() -> void:
+	if caida:
+		_contacto_moto.collision_layer = 0
+		_contacto_moto.collision_mask = 0
+		return
+	_contacto_moto.global_transform = cuerpo_cf().orthonormalized()
+	_contacto_moto.collision_layer = CAPA_CONTACTO
+	_contacto_moto.collision_mask = Ragdoll.CAPA
+	for lado in ["del", "tras"]:
+		var forma := _contacto_moto.get_node("Rueda_" + lado) as CollisionShape3D
+		var rueda: Node3D = n["rueda_" + lado]
+		var soporte := rueda.get_parent() as Node3D
+		# La rotación de rodadura no cambia un cilindro.
+		var t := Transform3D(soporte.global_basis.orthonormalized() * Basis(Vector3.BACK, PI * 0.5), rueda.global_position)
+		var local := _contacto_moto.global_transform.affine_inverse() * t
+		if not forma.transform.is_equal_approx(local):
+			forma.transform = local
+
+
+func sincronizar_contacto_piloto(j: Jugador, unido: bool) -> void:
+	if piloto != j or caida:
+		_desactivar_contacto_piloto()
+		return
+	if _contacto_piloto == null:
+		_contacto_piloto = _nuevo_contacto("ContactoPiloto")
+		for pieza: String in RigPersonaje.PIEZAS:
+			var size: Vector3 = j.rig.P[pieza].get_meta("size")
+			var forma := _forma_caja(_contacto_piloto, size, Vector3.ZERO)
+			forma.name = pieza
+			_formas_piloto[pieza] = forma
+	var pose := j.global_transform.orthonormalized()
+	_contacto_piloto.global_transform = pose
+	var inversa := pose.affine_inverse()
+	for pieza in _formas_piloto:
+		var parte: Node3D = j.rig.P[pieza]
+		var forma := _formas_piloto[pieza]
+		var siguiente := inversa * parte.global_transform.orthonormalized()
+		if not forma.transform.is_equal_approx(siguiente):
+			forma.transform = siguiente
+	_contacto_piloto.collision_layer = CAPA_CONTACTO if unido else 0
+	_contacto_piloto.collision_mask = Ragdoll.CAPA if unido else 0
+
+
+func _desactivar_contacto_piloto() -> void:
+	if _contacto_piloto != null:
+		_contacto_piloto.collision_layer = 0
+		_contacto_piloto.collision_mask = 0
 
 
 ## ---------------------------------------------------------------- consultas (Jugador, animador, pruebas)
@@ -241,6 +318,7 @@ func subir(j: Node) -> void:
 
 ## el piloto se baja (o sale despedido). Parada o casi: se queda en la pata de cabra
 func bajar() -> void:
+	_desactivar_contacto_piloto()
 	Efectos.sonido(self, "BikeStand", global_position, 0.48)
 	piloto = null
 	motor_on = false
@@ -259,6 +337,8 @@ func caer(lado := 0.0) -> void:
 	if caida:
 		return
 	caida = true
+	_desactivar_contacto_piloto()
+	_sincronizar_contacto_moto()
 	aparcada = false
 	motor_on = false
 	caida_lado = lado if lado != 0.0 else (signf(inclinacion) if absf(inclinacion) > 0.05 else (1.0 if randf() < 0.5 else -1.0))
@@ -545,6 +625,7 @@ func paso(dt: float, mandos: Dictionary) -> void:
 	# --- motor: marchas, revoluciones, sonido y ruido para los zombis
 	_paso_motor(dt, v_now, g_in)
 	_visual(dt)
+	_sincronizar_contacto_moto()
 
 
 ## Dirección progresiva y presupuesto de agarre compartido entre frenada/aceleración y curva.
@@ -1416,12 +1497,12 @@ func _barrer_contacto_objetivo(mov: Vector3, frente: Vector3) -> Dictionary:
 	if _consulta_carenado == null:
 		_consulta_carenado = PhysicsShapeQueryParameters3D.new()
 		var forma := BoxShape3D.new()
-		forma.size = Vector3(0.90, 1.26, 1.28)
+		forma.size = Vector3(0.90, 2.14, 2.0)
 		_consulta_carenado.shape = forma
 		_consulta_carenado.collision_mask = 4 | Ragdoll.CAPA
 		_consulta_carenado.exclude = [get_rid()]
 	var eje := ModeloMoto.EJE_DEL if mov.dot(frente) >= 0.0 else ModeloMoto.EJE_TRAS
-	var inicio := global_transform * (eje + Vector3.UP * 0.69)
+	var inicio := global_transform * (eje + Vector3.UP * 0.23)
 	var transformacion := Transform3D(global_basis, inicio)
 	_consulta_carenado.transform = transformacion
 	_consulta_carenado.motion = Vector3.ZERO
@@ -1445,6 +1526,8 @@ func _barrer_contacto_objetivo(mov: Vector3, frente: Vector3) -> Dictionary:
 	if not is_instance_valid(contacto) or (contacto.collision_layer & (4 | Ragdoll.CAPA)) == 0:
 		return {}
 	var normal := Rbx.flat(info.normal).normalized()
+	if normal.is_zero_approx() and contacto is RigidBody3D:
+		normal = -mov.normalized()
 	if normal.is_zero_approx() or normal.dot(mov) >= -0.0001:
 		return {}
 	# El volumen puede alcanzar un blanco detrás de una pared fina.
@@ -1463,7 +1546,10 @@ func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vec
 		objetivo = cuerpo.get_parent()
 	if not is_instance_valid(objetivo) or not objetivo.is_in_group("objetivos"):
 		return 0.0
-	var velocidad_impacto := maxf(0.0, -_vel_antes.dot(normal))
+	var v_objetivo := Vector3.ZERO
+	if cuerpo is RigidBody3D or cuerpo is CharacterBody3D:
+		v_objetivo = cuerpo.linear_velocity if cuerpo is RigidBody3D else cuerpo.velocity
+	var velocidad_impacto := maxf(0.0, -(_vel_antes - v_objetivo).dot(normal))
 	var id := objetivo.get_instance_id()
 	if velocidad_impacto < 0.4 or _reloj - float(_golpeados.get(id, -9.0)) < 0.7:
 		return 0.0
@@ -1473,17 +1559,25 @@ func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vec
 		direccion = Rbx.flat(_vel_antes).normalized()
 	if not objetivo.en_pie():
 		var pieza_caida: String = cuerpo.get_meta("pieza", Jugador.pieza_cercana(objetivo.rig, punto))
-		objetivo.recibir_danio(velocidad_impacto * 0.45, pieza_caida, direccion * velocidad_impacto)
+		objetivo.recibir_danio(velocidad_impacto * 0.45, pieza_caida, Vector3.ZERO)
+		var caido: Ragdoll = objetivo.get("_ragdoll")
+		if is_instance_valid(caido):
+			caido.contacto_moto(pieza_caida, punto, direccion * velocidad_impacto * 0.19)
 		_golpe_susp(1.2, 0.8)
 		return clampf(velocidad_impacto * 0.002, 0.01, 0.06)
 	if velocidad_impacto < ATROPELLO_MIN:
 		objetivo.empujar(direccion * (2.0 + velocidad_impacto), 0.3)
 		return 0.04
 	var pieza := Jugador.pieza_cercana(objetivo.rig, punto)
-	var impulso := direccion * velocidad_impacto * 0.9 + Vector3.UP * velocidad_impacto * 0.18
+	var lado := clampf((objetivo.centro() - punto).dot(derecha()), -0.8, 0.8)
+	var salida := (direccion + derecha() * lado * 0.54).normalized()
+	var impulso := salida * velocidad_impacto * 0.77 + Vector3.UP * velocidad_impacto * 0.13
 	var murio: bool = objetivo.recibir_danio((velocidad_impacto - 4.5) * 2.45, pieza, impulso)
 	if not murio and objetivo.en_pie():
 		objetivo.derribar(impulso, 2.5)
+	var rd: Ragdoll = objetivo.get("_ragdoll")
+	if is_instance_valid(rd):
+		rd.contacto_moto(pieza, punto, impulso * 0.43)
 	atropellos += 1
 	_golpe_susp(3.0, 2.0)
 	Efectos.blood_at(self, punto, direccion, 0.85)
@@ -1644,22 +1738,7 @@ func _crear_fisica() -> void:
 	b.collision_layer = 1
 	b.set_meta("superficie_audio", "Metal")
 	b.collision_mask = 1 | 4 | 16
-	# forma: chasis, las dos ruedas, el manillar y los estribos (de eso se apoya una moto tumbada)
-	_forma_caja(b, Vector3(0.95, 1.6, 3.2), Vector3(0, 2.1, 0.2))
-	for z in [ModeloMoto.EJE_DEL.z, ModeloMoto.EJE_TRAS.z]:
-		var cs := CollisionShape3D.new()
-		var cil := CylinderShape3D.new()
-		cil.radius = ModeloMoto.R_RUEDA
-		cil.height = 0.42
-		cs.shape = cil
-		cs.set_meta("superficie_audio", "Rubber")
-		cs.transform = Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, ModeloMoto.R_RUEDA, z))
-		b.add_child(cs)
-	# El faro y la horquilla reciben el peso si sigue girando sobre el morro.
-	_forma_caja(b, Vector3(0.53, 1.24, 0.70), Vector3(0, 2.28, -2.19))
-	_forma_caja(b, Vector3(0.67, 0.64, 0.54), Vector3(0, 2.77, -2.28))
-	_forma_caja(b, Vector3(1.95, 0.16, 0.3), Vector3(0, 3.42, -1.5))
-	_forma_caja(b, Vector3(1.6, 0.14, 0.3), Vector3(0, ModeloMoto.ESTRIBO.y, ModeloMoto.ESTRIBO.z))
+	_formar_chasis(b)
 	b.transform = cpo
 	add_child(b)
 	_fisica = b
@@ -1680,13 +1759,35 @@ func _crear_fisica() -> void:
 	vel_v = 0.0
 
 
-func _forma_caja(b: RigidBody3D, tam: Vector3, pos: Vector3) -> void:
+func _formar_chasis(b: PhysicsBody3D) -> void:
+	# forma: chasis, las dos ruedas, el manillar y los estribos (de eso se apoya una moto tumbada)
+	_forma_caja(b, Vector3(0.95, 1.6, 3.2), Vector3(0, 2.1, 0.2))
+	for lado in ["del", "tras"]:
+		var z := ModeloMoto.EJE_DEL.z if lado == "del" else ModeloMoto.EJE_TRAS.z
+		var cs := CollisionShape3D.new()
+		cs.name = "Rueda_" + lado
+		var cil := CylinderShape3D.new()
+		cil.radius = ModeloMoto.R_RUEDA
+		cil.height = 0.42
+		cs.shape = cil
+		cs.set_meta("superficie_audio", "Rubber")
+		cs.transform = Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, ModeloMoto.R_RUEDA, z))
+		b.add_child(cs)
+	# El faro y la horquilla reciben el peso si sigue girando sobre el morro.
+	_forma_caja(b, Vector3(0.53, 1.24, 0.70), Vector3(0, 2.28, -2.19))
+	_forma_caja(b, Vector3(0.67, 0.64, 0.54), Vector3(0, 2.77, -2.28))
+	_forma_caja(b, Vector3(1.95, 0.16, 0.3), Vector3(0, 3.42, -1.5))
+	_forma_caja(b, Vector3(1.6, 0.14, 0.3), Vector3(0, ModeloMoto.ESTRIBO.y, ModeloMoto.ESTRIBO.z))
+
+
+func _forma_caja(b: PhysicsBody3D, tam: Vector3, pos: Vector3) -> CollisionShape3D:
 	var cs := CollisionShape3D.new()
 	var bx := BoxShape3D.new()
 	bx.size = tam
 	cs.shape = bx
 	cs.position = pos
 	b.add_child(cs)
+	return cs
 
 
 func _quitar_fisica() -> void:
@@ -1829,6 +1930,7 @@ func _physics_process(dt: float) -> void:
 	# El piloto y la moto comparten el mismo paso para conservar el acople al asiento.
 	if not is_instance_valid(piloto):
 		piloto = null
+		_desactivar_contacto_piloto()
 		if _ultimo_paso_fisico != Engine.get_physics_frames():
 			paso(dt, {})
 	if _fisica == null or _fisica.freeze:

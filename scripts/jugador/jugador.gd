@@ -2600,6 +2600,7 @@ func _paso_moto(dt: float) -> void:
 	L.yaw = yaw
 	L.lean = 0.0
 	L.moto = _estado_moto(k)
+	m.sincronizar_contacto_piloto(self, k >= 0.86 and _moto_bajar_t < 0.0)
 
 
 ## lo que el animador necesita saber de la moto (ver Animador, rama "EN LA MOTO")
@@ -2713,20 +2714,13 @@ func expulsar_moto(imp: Vector3, danio: float, motivo := "") -> void:
 	moto = null
 	_fin_moto(m)
 	global_transform = pose_asiento
-	global_position += Vector3.UP * 0.42
+	global_position += Vector3.UP * 0.56
 	_soltado_t = reloj # sale despedido: no se agarra a ningún borde
 	shake = 1.0
 	# sale despedido con el ragdoll activo: vuela, se protege con los brazos y rueda por el suelo
 	var plano := Rbx.flat(imp)
 	var giro := Vector3.UP.cross(plano.normalized()) * clampf(plano.length() * 0.15, 1.0, 6.0) if plano.length() > 0.5 else Vector3.ZERO
 	ragdoll_iniciar(imp, {"comportamiento": "caida_libre", "giro": giro, "duracion": 1.8})
-	# (2026-10-28) sale volando por encima de su moto: no se engancha en ella (antes chocaba con el manillar y caía a
-	# un metro, fuera cual fuera la velocidad)
-	if ragdoll != null:
-		var fis = m.get("_fisica")
-		if fis != null:
-			ragdoll.ignorar(fis, 0.48)
-		ragdoll.ignorar(m, 0.48)
 	if motivo != "muerte":
 		notify("¡Te has caído de la moto!")
 	if danio > 0.0:

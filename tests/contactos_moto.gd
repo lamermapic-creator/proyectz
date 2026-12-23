@@ -1,0 +1,112 @@
+extends SceneTree
+## Contacto real de Jolt con las ruedas, el piloto y el chasis en movimiento.
+
+func _initialize() -> void:
+	probar.call_deferred()
+
+func cuadros(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+func probar() -> void:
+	var mundo := Node3D.new()
+	root.add_child(mundo)
+	current_scene = mundo
+	var piso := StaticBody3D.new()
+	var forma := CollisionShape3D.new()
+	var caja := BoxShape3D.new()
+	caja.size = Vector3(100.0, 1.0, 100.0)
+	forma.shape = caja
+	piso.position.y = -0.5
+	piso.add_child(forma)
+	mundo.add_child(piso)
+	var moto := Moto.new()
+	mundo.add_child(moto)
+	var j := preload("res://escenas/jugador.tscn").instantiate() as Jugador
+	j.position = Vector3(2, 3.2, 0)
+	mundo.add_child(j)
+	await cuadros(8)
+	j.subir_moto(moto, true)
+	await cuadros(49)
+	if not is_instance_valid(moto._contacto_piloto):
+		print("MAL montaje")
+		quit(1)
+		return
+	var pecho := moto._formas_piloto.UpperTorso as CollisionShape3D
+	var rueda := moto._contacto_moto.get_node("Rueda_del") as CollisionShape3D
+	var tren := await lanzar(mundo, rueda.global_position, moto._contacto_moto, moto.derecha())
+	var piloto := await lanzar(mundo, pecho.global_position, moto._contacto_piloto, moto.derecha())
+	var marcha := await probar_en_marcha(mundo, moto)
+	var suelo := await probar_cadaver(mundo, moto)
+	var fallos := int(not tren) + int(not piloto) + int(not marcha) + int(not suelo)
+	print("CONTACTOS_MOTO rueda=", tren, " piloto=", piloto, " marcha=", marcha, " cadaver=", suelo, " fallos=", fallos)
+	quit(int(fallos > 0))
+
+func lanzar(mundo: Node3D, centro: Vector3, cuerpo: PhysicsBody3D, lateral: Vector3) -> bool:
+	var s := pieza_rigida(mundo, centro + lateral * 2.4)
+	s.linear_velocity = -lateral * 20.0
+	var contacto := [false]
+	s.body_entered.connect(func(tocado): contacto[0] = contacto[0] or tocado == cuerpo)
+	await cuadros(18)
+	var valido := bool(contacto[0]) and (s.global_position - centro).dot(lateral) > 0.13
+	s.queue_free()
+	return valido
+
+
+func pieza_rigida(mundo: Node3D, posicion: Vector3) -> RigidBody3D:
+	var s := RigidBody3D.new()
+	s.collision_layer = Ragdoll.CAPA
+	s.collision_mask = Moto.CAPA_CONTACTO
+	s.gravity_scale = 0.0
+	s.continuous_cd = true
+	s.contact_monitor = true
+	s.max_contacts_reported = 8
+	var forma := CollisionShape3D.new()
+	var caja := BoxShape3D.new()
+	caja.size = Vector3.ONE * 0.28
+	forma.shape = caja
+	s.add_child(forma)
+	s.position = posicion
+	mundo.add_child(s)
+	return s
+
+
+func probar_en_marcha(mundo: Node3D, moto: Moto) -> bool:
+	var f := moto.adelante()
+	var rueda := moto._contacto_moto.get_node("Rueda_del") as CollisionShape3D
+	var inicio := rueda.global_position + f * 2.3
+	var s := pieza_rigida(mundo, inicio)
+	var contacto := [false]
+	s.body_entered.connect(func(tocado): contacto[0] = contacto[0] or tocado == moto._contacto_moto)
+	moto.vel_h = f * 24.0
+	var raiz := moto.global_position
+	await cuadros(16)
+	var avance := (moto.global_position - raiz).dot(f)
+	var cedio := (s.global_position - inicio).dot(f)
+	return bool(contacto[0]) and avance > 3.2 and cedio > 0.50
+
+
+func probar_cadaver(mundo: Node3D, moto: Moto) -> bool:
+	moto.vel_h = Vector3.ZERO
+	var f := moto.adelante()
+	var z := Zombi.new()
+	z.variante_visual = "civil"
+	z.deambula = false
+	z.position = moto.global_position + f * 5.0 + Vector3.UP * 3.0
+	mundo.add_child(z)
+	z.set_physics_process(false)
+	z.recibir_danio(100.0, "UpperTorso", Vector3.ZERO)
+	await cuadros(3)
+	var rd := z._ragdoll
+	rd._congelar()
+	# Colocar un cadáver inmóvil transversalmente en la trayectoria de la rueda.
+	var piso := moto.global_position + f * 5.0 + Vector3.UP * 0.37
+	var origen := rd.torso().global_position
+	var rotar := Basis(f, PI * 0.5)
+	for cuerpo: RigidBody3D in rd.cuerpos.values():
+		var pose := cuerpo.global_transform
+		cuerpo.global_transform = Transform3D(rotar * pose.basis, piso + rotar * (pose.origin - origen))
+	await cuadros(2)
+	moto.vel_h = f * 26.0
+	await cuadros(20)
+	return not rd._congelado and (rd.torso().global_position - piso).dot(f) > 0.35
