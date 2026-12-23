@@ -2,7 +2,8 @@
 
 > **Para quién:** cualquier persona o Claude que vaya a tocar el sigilo, los zombis o añadir algo que
 > haga ruido. **Estado:** v0 (oído) el 2026-10-23; **v1 (vista e ingenio) el 2026-10-24**; **arreglos de la
-> auditoría el 2026-11-10** (paredes, heridas de lejos, fondo del mundo); **luz, sombra y jauría el 2026-12-22**.
+> auditoría el 2026-11-10** (paredes, heridas de lejos, fondo del mundo); **luz, sombra y jauría el 2026-12-22**;
+> **búsqueda táctica, heridas lejanas y oclusión por cuerpos el 2026-12-23**.
 > Si cambias algo de esto, actualiza este documento en el mismo commit.
 > (El archivo conserva su nombre, `RUIDO_Y_ZOMBIS.md`, porque otros documentos lo enlazan.)
 
@@ -235,11 +236,13 @@ herido de lejos sin haberte oído ni visto ──► INVESTIGAR hacia donde vino
   |---|---|---|
   | Te tiene a ≤ `HeridaCerca` (12 studs, ~3,7 m) o te está viendo | quién ha sido y dónde está | te persigue |
   | Te oyó o te vio hace menos de `PerseguirMemoria` (el estampido llega antes que la bala) | lo que ya sabía | sigue esa pista, furioso |
-  | Nada de lo anterior (disparo lejano que no oye, tras una pared…) | solo la dirección | investiga `HeridaRastro` (30 studs, ~9 m) hacia donde vino; cada golpe más lo acerca otro tramo |
+  | Nada de lo anterior (disparo lejano que no oye, tras una pared…) | solo la dirección | investiga `HeridaRastro` (30 studs, ~9 m) hacia donde vino, sin atravesar un muro cerrado; al llegar registra 2–3 puntos del sector; un segundo impacto lejano profundiza el avance |
   | El golpe no tiene dirección | nada | mira a su alrededor |
 
   *Antes iba derecho a tu posición exacta desde cualquier distancia (comprobado a 87 m sin oír nada).* Al
-  levantarse tras un derribo aplica la misma regla con el último golpe. Con el bate puede caer y levantarse;
+  levantarse tras un derribo aplica la misma regla con el último golpe. Si el herido sigue en pie, puede
+  alertar en `HeridaAlertaRadio` a compañeros muy cercanos, con `HeridaAlertaConfianza`, oclusión de pared
+  y `Zombi.sordos`; el aviso lleva la dirección de la amenaza, no la posición del jugador, y no se releva. Con el bate puede caer y levantarse;
   con vida 0 muere, deja de oír y el cuerpo desaparece a los `Cadaver` segundos.
 - **Fondo del mundo:** si él (o su cuerpo en ragdoll) cae por debajo de `ZConfig.WORLD.FondoMundo` (−200
   studs), desaparece y emite `murio` (el director lo repone si `reaparecer` está activo).
@@ -264,7 +267,9 @@ Cada `VistaIntervalo` (0,1 s) el zombi comprueba si ve al jugador (`Zombi._paso_
    agachado ~5,6, tumbado ~3,2).
 3. **¿Hay algo en medio?** Tres rayos (capa 1, el escenario) desde los ojos del zombi a la **cabeza, el pecho y
    la cadera** del jugador (sus piezas reales: agachado o tumbado están más bajas). La parte visible (0, ⅓, ⅔
-   o todo) multiplica lo que ve. Los cuerpos del zombi y del jugador no tapan.
+   o todo) multiplica lo que ve. Los cuerpos del propio zombi, del jugador y la moto que conduce no tapan.
+   Otro **zombi vivo de pie** interpuesto sí reduce la fracción (o anula la vista si cubre los tres rayos).
+   El contacto y el ataque siguen comprobando solo el escenario.
 4. **Sospecha.** Lo que ve llena la `sospecha` (0..1), más deprisa cuanto más cerca, más en el centro de la
    vista, más se mueva el jugador (quieto ×0,7, corriendo ×1,8) y más alerta esté el zombi. Si no le ve, baja
    (`VistaOlvido`). Con `VistaSospecha` (0,45) "le parece ver algo": va a mirar despacio **sin saber que es el
@@ -300,8 +305,12 @@ Consulta: `ExposicionLuz.factor_jugador(nodo)`, `ExposicionLuz.factor_en(...)`,
 ### Ingenio (v1)
 - **Anticipa:** si te pierde de vista (te escondes tras una esquina), no va a donde te vio sino a donde
   **estarías** si seguiste igual: tu última posición + tu velocidad × `Anticipar` (1,2 s, máx. 12 studs).
+  No lee tu posición real. Si ese destino queda detrás de una pared, sondea la línea de huida y los flancos
+  (rayos + malla) para rodear la esquina o un hueco cercano, sin nombres de edificios.
 - **Registra la zona:** al buscarte (`BUSCAR`) recorre `BuscarPuntos` (3) sitios alrededor de donde te perdió,
-  el primero hacia donde ibas y los demás a los lados, y en cada uno mira alrededor (`BuscarMirar`). Se rinde a
+  el primero hacia donde ibas y los demás a los lados. El director descarta o penaliza puntos detrás de muros
+  cerrados o con una ruta navegable desproporcionada, y prioriza lo que aún no está a la vista. En cada sitio
+  barre el cuerpo hacia ángulos abiertos y bordes, no se queda mirando un solo rumbo (`BuscarMirar`). Se rinde a
   los `BuscarTiempo` (20 s) como mucho. Si solo era un ruido cualquiera, mira alrededor y se va (como en v0).
   El director reparte esos puntos entre el grupo para que no revisen todos el mismo sitio (ver jauría).
 - **Reacciona con un instante de retraso:** estando tranquilo, al oír o ver algo primero se gira hacia allí
@@ -348,7 +357,7 @@ Cuando un zombi **confirma** al jugador o **lo pierde de vista**, avisa a compa�
   cuatro o más y el jugador huye, un **corte** por la línea de escape. `_interceptar` sigue respetando
   paredes y navegación. Al crear el zombi se mantiene el turno 0 / −1 / +1 de siempre.
 - En `BUSCAR`, `DirectorZombis.asignar_busqueda` reclama puntos distintos alrededor de la última
-  posición y de la huida.
+  posición y de la huida, ya filtrados por ruta navegable y por oclusión.
 
 El gruñido de siempre sigue existiendo: avisa de que *algo* pasa, sin decir dónde está el jugador.
 La memoria de jauría es el canal que sí comparte la última observación, y solo de cerca.
@@ -442,7 +451,8 @@ sordos", "Zombis ciegos"); ahí también está la acción "Zombi delante" (que a
 
 Por primera vez, las pruebas **están en el repositorio**:
 - `tests/pruebas_ruido.gd`: 29 pruebas (16 de oído y regresión, v0; 10 de vista e ingenio, v1; 3 de los
-  arreglos del 2026-11-10). Cada una carga
+  arreglos del 2026-11-10). `tests/busqueda_y_reaccion.gd` cubre la búsqueda táctica, las heridas lejanas
+  y la oclusión por cuerpos. Cada una carga
   el nivel real, simula teclas y comprueba el resultado. **Las de oído dejan a los zombis ciegos y las de vista,
   sordos**, para medir cada sentido por separado.
 - `tests/ejecutar_pruebas.sh`: lo ejecuta todo (importar, compilar cada script, estas 29 pruebas, las de
@@ -488,6 +498,7 @@ tests/ejecutar_pruebas.sh /ruta/a/Godot_v4.7.2 sigilo    # solo una
 | `fondo_mundo` | un zombi fuera del suelo (y uno derribado por el borde) desaparece y avisa con `murio`; el jugador muere al cruzar el fondo y el nivel se reinicia; invencible, vuelve al inicio |
 | `vista_luz` (`tests/vista_luz.gd`) | sin ciclo el factor es 1.0; día > luna llena > luna nueva; calle > interior; la noche no anula periférica ni contacto |
 | `jauria_memoria` (`tests/jauria_memoria.gd`) | aviso con posición y rumbo, radio y pared, sin posición en vivo, sin cascada infinita, sordos/ciegos, flancos distintos y búsqueda repartida |
+| `busqueda_y_reaccion` (`tests/busqueda_y_reaccion.gd`) | esquina sin telepatía, reparto de búsqueda, herida lejana dirigida, alerta corta al compañero y oclusión por otros zombis vivos |
 
 **Cuidado al escribir pruebas nuevas:** la oclusión funciona de verdad. Si el jugador corre hacia la fila de
 bloques naranjas del nivel, los bloques amortiguan sus pisadas y el zombi no le oye. Las pruebas usan la zona
@@ -533,14 +544,13 @@ fotogramas, como hace la prueba `rendimiento`.
 Limitaciones:
 - **La linterna aún no entra en la vista:** el ciclo y la sombra geométrica sí; una linterna futura puede
   sumarse en `ExposicionLuz`.
-- **La vista no distingue cuerpos:** otro zombi o un maniquí no tapan (solo el escenario, capa 1).
+- **Los maniquíes no tapan la vista:** solo el escenario y otros zombis vivos de pie. Un caído o un cadáver no entra en esa oclusión.
 - **El gruñido no dice dónde está el jugador.** La memoria de jauría sí comparte la última observación,
   pero solo dentro de `JauriaRadio` y con relevos limitados.
 - **Animación sencilla:** los pies pueden resbalar algo; sin IK ni reacciones elaboradas.
 - **El fondo del mundo del jugador vive en el director** (red de seguridad): un nivel sin `DirectorZombis`
   no la tiene. Una moto sin piloto que se salga del mapa no está cubierta (es de KangooG).
-- **Herido de lejos, adivina la distancia:** avanza siempre `HeridaRastro` studs por golpe, esté el tirador a
-  50 o a 500.
+- **Herido de lejos, adivina la distancia:** avanza `HeridaRastro` studs por golpe (un poco más si el impacto se repite), esté el tirador a 50 o a 500. No atraviesa un muro cerrado.
 - Las pisadas cambian de sonido según la superficie. El radio de detección aún depende de la fuerza del paso y la oclusión.
 - Las voces son síntesis original. El gruñido de alerta avisa de que algo pasa; la jauría comparte la última observación solo de cerca.
 - **Avisos al cerrar:** si al cerrar el juego está sonando un sonido, Godot avisa de recursos "leaked". Pasa
@@ -620,4 +630,4 @@ El Canal tiene doce puntos de aparición. Los zombis vuelven al reiniciar la esc
 
 Los intervalos de visión tienen fases distintas. A partir de 32 y 80 studs la pose se actualiza a unos 30 y 15 Hz, respectivamente. La física y los ataques siguen a su frecuencia habitual. La expresión facial se omite a más de 48 studs. F6 permite inspeccionar las poses a frecuencia completa.
 
-Ejecuta `godot --headless --fixed-fps 60 -s tests/coste_horda.gd` para medir 480 cuadros de simulación tras 120 de calentamiento con 45 zombis. Compara los percentiles en el mismo equipo y con carga equivalente. Esta prueba excluye el renderizado. `tests/barrio_interiores.gd` comprueba aparición, flancos, rutas, entradas, equipo, obstáculos, salto y apoyo. La luz y la jauría se cubren con `tests/vista_luz.gd` y `tests/jauria_memoria.gd`.
+Ejecuta `godot --headless --fixed-fps 60 -s tests/coste_horda.gd` para medir 480 cuadros de simulación tras 120 de calentamiento con 45 zombis. Compara los percentiles en el mismo equipo y con carga equivalente. Esta prueba excluye el renderizado. `tests/barrio_interiores.gd` comprueba aparición, flancos, rutas, entradas, equipo, obstáculos, salto y apoyo. La luz, la jauría y la búsqueda táctica se cubren con `tests/vista_luz.gd`, `tests/jauria_memoria.gd` y `tests/busqueda_y_reaccion.gd`.

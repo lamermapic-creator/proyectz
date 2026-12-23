@@ -70,6 +70,8 @@ func preparar(geometria: Node3D, limites := AABB()) -> void:
 	var mapa := get_world_3d().navigation_map
 	NavigationServer3D.map_set_cell_size(mapa, CELDA)
 	NavigationServer3D.map_set_cell_height(mapa, ALTO_CELDA)
+	if region != null and is_instance_valid(region):
+		region.free()
 	region = NavigationRegion3D.new()
 	region.name = "Navegacion"
 	region.navigation_mesh = nm
@@ -385,6 +387,7 @@ func asignar_roles_jauria() -> void:
 
 
 ## Reparte puntos de registro distintos alrededor de la última posición y la huida.
+## Filtra muros cerrados y rutas desproporcionadas; prioriza lo que aún no está a la vista.
 func asignar_busqueda(z: Zombi, base: Vector3, dir: Vector3, cuantos: int) -> Array[Vector3]:
 	_limpiar_claims()
 	liberar_busqueda(z)
@@ -399,6 +402,8 @@ func asignar_busqueda(z: Zombi, base: Vector3, dir: Vector3, cuantos: int) -> Ar
 	rumbo = rumbo.normalized()
 	var radio := float(C.ZOMBI.BuscarRadio)
 	var candidatos: Array[Vector3] = []
+	for p in z.candidatos_busqueda_tactica(base, rumbo):
+		candidatos.append(p)
 	candidatos.append(base + rumbo * radio * 0.55)
 	candidatos.append(base + rumbo.rotated(Vector3.UP, 0.9) * radio * 0.85)
 	candidatos.append(base + rumbo.rotated(Vector3.UP, -0.9) * radio * 0.85)
@@ -408,10 +413,28 @@ func asignar_busqueda(z: Zombi, base: Vector3, dir: Vector3, cuantos: int) -> Ar
 	candidatos.append(base + rumbo.rotated(Vector3.UP, 2.5) * radio * 0.7)
 	candidatos.append(base + rumbo.rotated(Vector3.UP, -2.5) * radio * 0.7)
 	var sep := float(C.ZOMBI.JauriaBusquedaSep)
+	var puntuados: Array[Dictionary] = []
 	for c in candidatos:
+		var p := z._punto_navegable(c)
+		if Rbx.flat(p - c).length() > float(C.ZOMBI.BusquedaSnapMax) and not z.ve_punto_busqueda(c):
+			continue
+		if not z.ruta_busqueda_ok(p):
+			continue
+		var score := 0.0
+		if not z.ve_punto_busqueda(p):
+			score += 4.0
+		var hacia := Rbx.flat(p - base)
+		if hacia.length() > 0.2:
+			score += hacia.normalized().dot(rumbo)
+		score -= Rbx.flat(p - z.global_position).length() * 0.01
+		puntuados.append({"pos": p, "score": score})
+	puntuados.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a.score) > float(b.score)
+	)
+	for item in puntuados:
 		if salida.size() >= cuantos:
 			break
-		var p := z._punto_navegable(c)
+		var p: Vector3 = item.pos
 		if _punto_reclamado(p, sep):
 			continue
 		if _demasiado_cerca(p, salida, sep):
@@ -424,11 +447,42 @@ func asignar_busqueda(z: Zombi, base: Vector3, dir: Vector3, cuantos: int) -> Ar
 		intento += 1
 		var ang := 0.7 * float(intento) * (1.0 if intento % 2 == 1 else -1.0)
 		var p := z._punto_navegable(base + rumbo.rotated(Vector3.UP, ang) * radio * (0.5 + 0.06 * intento))
+		if not z.ruta_busqueda_ok(p):
+			continue
 		if _punto_reclamado(p, sep * 0.6) or _demasiado_cerca(p, salida, sep * 0.6):
 			continue
 		salida.append(p)
 		_busqueda_claims.append({"zombi": z, "pos": p, "t": _ahora()})
 	return salida
+
+
+## Alerta corta por compañero herido: radio corto, confianza moderada, sin posición del jugador.
+## Sin relevos: quien la recibe no reabre la cadena.
+func avisar_herida(origen: Zombi, dir: Vector3) -> void:
+	if origen == null or not origen.en_pie() or Zombi.sordos:
+		return
+	var rumbo := Rbx.flat(dir)
+	if rumbo.length() < 0.05:
+		return
+	rumbo = rumbo.normalized()
+	var mundo := get_world_3d()
+	var radio_base := float(C.ZOMBI.HeridaAlertaRadio)
+	var oclusion := float(C.RUIDO.Oclusion)
+	var conf := float(C.ZOMBI.HeridaAlertaConfianza)
+	var oreja_o := origen.global_position + Vector3(0, 1.9, 0)
+	var amenaza := origen._punto_avance_herida(rumbo, minf(float(C.ZOMBI.HeridaRastro) * 0.45, 12.0))
+	for z in _vivos():
+		if z == null or z == origen or not z.en_pie() or z._visto:
+			continue
+		var oreja := z.global_position + Vector3(0, 1.9, 0)
+		var d := oreja_o.distance_to(oreja)
+		var radio_lleno := radio_base * z.oido
+		var radio_pared := radio_lleno * oclusion
+		if d > radio_lleno:
+			continue
+		if d > radio_pared and _pared_entre(oreja_o, oreja, mundo):
+			continue
+		z.recibir_alerta_herida(amenaza, rumbo, conf)
 
 
 func marcar_busqueda_hecha(z: Zombi, punto: Vector3) -> void:

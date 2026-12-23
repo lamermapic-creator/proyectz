@@ -152,4 +152,21 @@ const ZOMBI := {
 	"JauriaFlancoCada": 0.40,    # s entre reasignaciones de roles del grupo que persigue
 	"JauriaCorte": 9.0,          # studs por delante de la huida para el rol de corte
 	"JauriaBusquedaSep": 4.5,    # studs mínimos entre puntos de búsqueda reclamados
+	# BÚSQUEDA TÁCTICA (2026-12-23). Sin leer al jugador: última vista, rayos y malla.
+	"BusquedaSondeoPaso": 1.8,    # studs entre muestras al sondear la huida y los flancos
+	"BusquedaSondeoAlcance": 14.0, # studs que se recorre la línea de huida al perder de vista
+	"BusquedaFlanco": 5.5,       # studs a cada lado de la huida para buscar pasos y esquinas
+	"BusquedaRutaFactor": 2.35,  # ruta / distancia directa: por encima se penaliza o descarta
+	"BusquedaRutaHolgura": 7.0,  # studs extra admitidos además del factor (rodear una esquina)
+	"BusquedaSnapMax": 3.4,      # si el punto navegable se aleja más, el candidato caía en un muro
+	"BuscarMirarAlcance": 10.0,  # studs del rayo al barrer ángulos abiertos en cada sitio
+	"BuscarBarrido": 12,         # direcciones que se prueban al registrar un punto
+	# HERIDA LEJANA. El golpe sigue sin revelar al jugador; sí orienta el avance y la búsqueda.
+	"HeridaBuscarPuntos": 3,     # sitios cortos en el sector del impacto al llegar a investigar
+	"HeridaBuscarTiempo": 11.0,  # s máximos de esa búsqueda dirigida (menos que BuscarTiempo)
+	"HeridaRepetida": 1.40,      # un segundo impacto lejano alarga el avance y el sector
+	"HeridaMargenMuro": 1.8,     # studs antes de un muro cerrado al avanzar hacia el disparo
+	"HeridaAlertaRadio": 14.0,   # studs: compañeros muy cercanos oyen la herida
+	"HeridaAlertaConfianza": 0.40, # confianza moderada; no equivale a ver al jugador
+	"HeridaAlertaCada": 1.8,     # s mínimos entre alertas de herida del mismo zombi
 }
