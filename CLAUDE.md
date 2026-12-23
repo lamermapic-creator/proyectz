@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Audio del Canal e impactos. `herramientas/editar_grabaciones_impactos.py` recorta las tomas CC0 de `docs/SONIDOS.md`. Mantener las variantes por material y probar la carga del ambiente estéreo. Para atropellos, conservar el barrido del chasis y de la rueda y probar el contacto lateral y a baja velocidad.
+
 - Contactos de la moto. Jolt resuelve el contacto de los cuerpos rígidos con la capa animable de ruedas, chasis y piloto. La guía de conducción se excluye para los ragdolls y conserva el choque contra estructuras. Al caer, la moto pasa a su cuerpo rígido habitual. Conservar `tests/contactos_moto.gd` y los casos de atropello, roce y pared.
 
 - Efectos de combate y agua. Las gotas del Canal se ocultan cuando la cámara está sumergida y se recortan a su altura local por instancia. Los regueros tienen un máximo de 12 simulaciones simultáneas y no se colocan manchas planas sobre las piezas del ragdoll. Las celdas de un impacto se quitan inmediatamente y la malla de cada pieza se actualiza en diferido. Conservar las pruebas de vista sumergida, manchas, herida y rotura.

@@ -1,3 +1,9 @@
+## Contacto de la moto y audio del Canal
+
+- El barrido de atropello comprueba el chasis además de la rueda que va delante. El desplazamiento se recorta en el primer contacto, los roces lentos comprimen la suspensión y el impulso conserva la dirección del choque.
+- Las armas y los choques usan recortes de grabaciones CC0. Las balas conservan sonidos distintos según el material.
+- El fondo del Barrio del Canal usa una grabación estéreo de una calle tranquila, con entrada gradual y volumen más bajo.
+
 ## Colisiones en los atropellos
 
 - Las ruedas, el chasis, el manillar y el piloto tienen volúmenes de contacto para el ragdoll. Las piezas se desvían al tocarlos y la moto conserva su avance.

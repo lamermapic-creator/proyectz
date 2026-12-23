@@ -26,37 +26,23 @@ variantes basta con poner `Tipo_<n+1>.ogg` en la carpeta. Si un tipo no tiene ar
 | Shell_2.ogg, Shell_3.ogg, Shell_4.ogg, Shell_5.ogg | [Brass bullet shell casing drop onto concrete](https://freesound.org/s/210102/) | GrayJoy |
 | Swing_1.ogg | [Whoosh](https://freesound.org/s/60013/) | qubodup |
 | Swing_2.ogg | [SWOSH-01](https://freesound.org/s/59988/) | qubodup |
-| Flesh_1.ogg | [Knife Stab](https://freesound.org/s/179222/) | Mixedupmoviestuff |
-| Flesh_2.ogg | [body_hit](https://freesound.org/s/276600/) | insanity54 |
-| Blunt_1.ogg | [Foley_Punch_Edu_01](https://freesound.org/s/344394/) | soleilmadrid |
-| Blunt_2.ogg | [Hit by metal baseball bat](https://freesound.org/s/684607/) | trader_one |
-| Ricochet_1.ogg, Ricochet_2.ogg, Ricochet_3.ogg, Ricochet_4.ogg | [ricochet](https://freesound.org/s/148840/) | cedarstudios |
-| Ricochet_5.ogg | [Ricochet 2](https://freesound.org/s/392975/) | morganpurkis |
-| Impact_1.ogg | [HeavyBulletPing](https://freesound.org/s/351371/) | wilhellboy |
 | Step_1.ogg, Step_2.ogg, Step_3.ogg, Step_4.ogg, Step_5.ogg, Step_6.ogg | [Hiking Boot Footsteps on Stone](https://freesound.org/s/521590/) | Fission9 |
 | Step_7.ogg, Step_8.ogg, Step_9.ogg, Step_10.ogg, Step_11.ogg, Step_12.ogg | [Footsteps on concrete](https://freesound.org/s/459964/) | florianreichelt |
-| Land_1.ogg | [Human Impact on Ground](https://freesound.org/s/364690/) | alegemaate |
-| Land_2.ogg | [Jump Landing](https://freesound.org/s/172960/) | qubodup |
-| BodyFall_1.ogg | [Body fall](https://freesound.org/s/417994/) | DylanTheFish |
-| BodyFall_2.ogg | [BODY FALL - V HVY - DIRT](https://freesound.org/s/504626/) | leonelmail |
+## Grabaciones de impactos y ambiente urbano
 
+Los impactos se recortan de grabaciones CC0. Las variantes se hacen con distintos ataques de una toma y, cuando hace falta, con pequeños cambios de tono. Las superficies leves y fuertes usan niveles, recortes y filtros distintos. El vidrio fuerte incorpora rotura. El asfalto, ladrillo y tierra usan tomas cercanas de piedra, grava y pasos duros como foley.
 
-## Impactos de 0.6V
-
-Cada familia tiene dos variantes OGG mono. Las mezclas recortan y combinan las grabaciones CC0 de la tabla. El audio se reproduce en el punto del contacto y, en los ataques físicos, el volumen sigue la fuerza del impacto.
-
-| Familia | Grabaciones base |
+| Uso | Grabaciones de Freesound |
 |---|---|
-| Punch | Blunt_1 y Flesh_2 |
-| Kick | Flesh_2 y Land_1 |
-| Stomp | Land_1 y BodyFall_2 |
-| Block | Blunt_1 y Step_8 |
-| Blade | Recortes secos de Flesh_1 y Flesh_2 |
-| BatHit | Recortes secos de Flesh_2 y Land_1 |
-| BulletBody | Flesh_2 y Flesh_1 |
-| BulletSurface | Step_8 e Impact_1 |
-| Crash | BodyFall_1 e Impact_1 |
+| Puños, golpes sordos y caídas | [Punch2, sound_and_fury](https://freesound.org/s/652658/), [Punch Foley, Clahva](https://freesound.org/s/178581/), [Body Fall Drop, Breezy2000uk](https://freesound.org/s/608368/) |
+| Cortes y tejido | [Chopping Lettuce, Colonnades](https://freesound.org/s/760374/), [Crispy Spring Onion 3, PureAudioNinja](https://freesound.org/s/339052/) |
+| Chasis, golpes metálicos y rebote | [CartImpact2, FFeller](https://freesound.org/s/532873/), [MetalShedDoor, EpicWizard](https://freesound.org/s/267284/), [Rubber Metal Wood Impact, qubodup](https://freesound.org/s/54850/), [Ricochet 2, morganpurkis](https://freesound.org/s/392975/), [Light Metal Impacts](https://freesound.org/s/492020/), [MetalImpactAgainstRock07, falcospizaetus](https://freesound.org/s/489924/), [Metal Impact, BennettFilmTeacher](https://freesound.org/s/523788/) |
+| Pavimento y tierra | [Stone Glass Tiles, Profispiesser](https://freesound.org/s/583068/), [Heavy Impact Stone Glass Tiles, Profispiesser](https://freesound.org/s/583064/), [Pebble impacts, kevinklang](https://freesound.org/s/843547/), [Shells and Stones, Sonicquinn](https://freesound.org/s/435841/) |
+| Madera, plástico y goma | [Knocked on my wood, Jacobocho](https://freesound.org/s/319709/), [Branch Impact 2, shatterstars](https://freesound.org/s/651320/), [PlasticImpactA9, jomse](https://freesound.org/s/525099/), [Hit ball rubber, cupido-1](https://freesound.org/s/456318/), [Rubber mallet, This_Is_A_Hoax](https://freesound.org/s/354111/) |
+| Vidrio | [Tapping glass window, WilliamJMeyer](https://freesound.org/s/439594/), [Nails on glass bottle, ValentinPetiteau](https://freesound.org/s/610392/), [Hard Glass Break 3, ElevatorFan2020](https://freesound.org/s/861044/) |
+| BarrioExterior | [Urban road at dawn during lockdown, richwise](https://freesound.org/s/516533/). Calle exterior al amanecer grabada sin tráfico en ese tramo. El tramo editado empieza en el segundo 4. Se conserva el estéreo y una transición de 2 s une el final con el inicio. |
 
+Para regenerarlos, descargar las preescuchas de alta calidad de las grabaciones de la tabla como `<id>.mp3` y ejecutar `python3 herramientas/editar_grabaciones_impactos.py CARPETA`. Las salidas de impactos son OGG mono y el ambiente usa OGG estéreo.
 
 ## Propagación en el nivel
 
@@ -65,14 +51,14 @@ Godot atenúa los emisores 3D según su distancia a la cámara, incluida la dife
 
 ## Acciones y superficies
 
-El script `herramientas/generar_audio_acciones.py` exporta dos variantes de cada acción a partir de las grabaciones CC0 ya incluidas. Los pasos cambian en madera, tierra o metal según el suelo. Las acciones de movimiento, parkour, equipo, moto, interfaz y cortes tienen eventos independientes. Los ambientes sintéticos generados por esta herramienta se conservan como material de referencia. Los dos mapas usan las grabaciones de viento de la sección siguiente.
+El script `herramientas/generar_audio_acciones.py` exporta dos variantes de cada acción a partir de las grabaciones CC0 ya incluidas. Los pasos cambian en madera, tierra o metal según el suelo. Las acciones de movimiento, parkour, equipo, moto, interfaz y cortes tienen eventos independientes. El Barrio del Canal usa la grabación estéreo de la sección de impactos y ambiente urbano. La Zona de pruebas usa VientoCampo.
 
 
 ## Selección por material y fuerza
 
-`herramientas/generar_audio_superficies.py` mezcla grabaciones CC0 ya incluidas con resonancias y ruido granular. Exporta 100 pisadas y 80 impactos de bala para hormigón, asfalto, ladrillo, baldosa, madera, tierra, metal, plástico, vidrio y goma.
+`herramientas/generar_audio_superficies.py` mezcla grabaciones CC0 ya incluidas con resonancias y ruido granular. Exporta 100 pisadas para hormigón, asfalto, ladrillo, baldosa, madera, tierra, metal, plástico, vidrio y goma.
 
-La propiedad `metadata/superficie_audio` se puede añadir a un cuerpo o a una forma de colisión. La forma tiene prioridad. Los materiales del escenario también se reconocen por su acabado de shader, transparencia o brillo metálico. El tono y el volumen acompañan la fuerza e incidencia, y cada familia agota sus clips en orden aleatorio antes de iniciar otra ronda. La escopeta reproduce hasta tres impactos audibles por disparo.
+La propiedad `metadata/superficie_audio` se puede añadir a un cuerpo o a una forma de colisión. La forma tiene prioridad. Los materiales del escenario también se reconocen por su acabado de shader, transparencia o brillo metálico. Los impactos por material se producen con la herramienta de grabaciones. El tono y el volumen acompañan la fuerza e incidencia, y cada familia agota sus clips en orden aleatorio antes de iniciar otra ronda. La escopeta reproduce hasta tres impactos audibles por disparo.
 
 ## Voces y acciones del Canal
 
@@ -99,7 +85,7 @@ Las siguientes fuentes se publicaron bajo [CC0 1.0](https://creativecommons.org/
 | MotoEscape | [VtwinMotorcyclePullUp-Away](https://freesound.org/people/TheNashvilleJason/sounds/420464/) · TheNashvilleJason | 10–13,5 |
 | MotoRodadura | [Tires on Gravel Road 2](https://freesound.org/people/OBXJohn/sounds/251662/) · OBXJohn | 5–13 |
 | MotoArrastre | [Distant car tire screeching](https://freesound.org/people/LukaCafuka/sounds/752837/) · LukaCafuka y [Tires on Gravel Road 2](https://freesound.org/people/OBXJohn/sounds/251662/) · OBXJohn | 3,8–9,8 y 10–16 |
-| VientoCanal y VientoCampo | [Wind in city 2](https://freesound.org/people/lartti/sounds/518460/) · lartti | 9–49 y 104–151 |
+| VientoCampo | [Wind in city 2](https://freesound.org/people/lartti/sounds/518460/) · lartti | 104–151 |
 
 Todos los cortes están en mono a 32 kHz. Se filtraron y nivelaron por separado, con compresión suave y un fundido circular de potencia constante de 260 ms en la moto y 2 s en los exteriores. La rodadura descarta el grave que competiría con el motor. En el arrastre, la capa aguda de neumático entra 8 dB por debajo de la textura de grava.
 

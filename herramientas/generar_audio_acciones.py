@@ -19,11 +19,9 @@ ACCIONES = {
     "BikeMount": ("BodyFall_1", "Draw_1", .33, 1.20, 105, 1900),
     "BikeStand": ("Bolt_1", "Shell_1", .23, .77, 130, 4900),
     "BikeSwitch": ("Empty_1", "Shell_3", .11, 1.18, 260, 3700),
-    "BikeClunk": ("Blunt_2", "Crash_2", .26, .91, 65, 2600),
     "UiTick": ("Empty_1", "Shell_2", .079, 1.53, 420, 3800),
     "UiOpen": ("Draw_1", "ReloadPistol_1", .15, 1.26, 240, 2500),
     "UiClose": ("Draw_1", "Bolt_1", .16, .83, 190, 2400),
-    "Sever": ("Flesh_1", "Blade_2", .27, .75, 75, 2550),
 }
 
 for evento, (a, b, duracion, velocidad, hp, lp) in ACCIONES.items():
@@ -42,7 +40,7 @@ for evento, (a, b, duracion, velocidad, hp, lp) in ACCIONES.items():
         )
 
 # Ambiente discreto para zonas exteriores. Síntesis y filtrado, sin descargas.
-for nombre, banda, semilla in (("BarrioAmbiente", 370, 9801), ("PruebasAmbiente", 530, 4361)):
+for nombre, banda, semilla in (("PruebasAmbiente", 530, 4361),):
     subprocess.run(
         ["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
          f"anoisesrc=color=pink:amplitude=0.24:sample_rate=44100:seed={semilla}",

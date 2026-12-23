@@ -1191,7 +1191,7 @@ static func paso(ctx: Node, pos: Vector3, contacto: Object, volumen: float, tono
 static func ambiente_exterior(ctx: Node, barrio: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var nombre := "VientoCanal" if barrio else "VientoCampo"
+	var nombre := "BarrioExterior" if barrio else "VientoCampo"
 	var archivo := CARPETA_SONIDOS + nombre + ".ogg"
 	if not ResourceLoader.exists(archivo):
 		return
@@ -1199,10 +1199,14 @@ static func ambiente_exterior(ctx: Node, barrio: bool) -> void:
 	flujo.loop = true
 	var audio := AudioStreamPlayer.new()
 	audio.name = "AmbienteExterior"
+	audio.add_to_group("efectos_audio")
+	audio.tree_exiting.connect(audio.stop)
 	audio.stream = flujo
-	audio.volume_db = -22.0 if barrio else -25.0
+	audio.volume_db = -60.0 if barrio else -25.0
 	ctx.add_child(audio)
 	audio.play()
+	if barrio:
+		audio.create_tween().tween_property(audio, "volume_db", -26.0, 1.1)
 
 
 static func sonido(ctx: Node, tipo: String, pos, vol := 1.0, tono := 1.0) -> void:

@@ -38,8 +38,11 @@ func probar() -> void:
 	var piloto := await lanzar(mundo, pecho.global_position, moto._contacto_piloto, moto.derecha())
 	var marcha := await probar_en_marcha(mundo, moto)
 	var suelo := await probar_cadaver(mundo, moto)
-	var fallos := int(not tren) + int(not piloto) + int(not marcha) + int(not suelo)
-	print("CONTACTOS_MOTO rueda=", tren, " piloto=", piloto, " marcha=", marcha, " cadaver=", suelo, " fallos=", fallos)
+	var lento := await probar_contacto_lento(mundo, moto)
+	var lado := await probar_lado(mundo, moto)
+	var fallos := int(not tren) + int(not piloto) + int(not marcha) + int(not suelo) + int(not lento) + int(not lado)
+	print("CONTACTOS_MOTO rueda=", tren, " piloto=", piloto, " marcha=", marcha,
+		" cadaver=", suelo, " contacto_lento=", lento, " lateral=", lado, " fallos=", fallos)
 	quit(int(fallos > 0))
 
 func lanzar(mundo: Node3D, centro: Vector3, cuerpo: PhysicsBody3D, lateral: Vector3) -> bool:
@@ -110,3 +113,40 @@ func probar_cadaver(mundo: Node3D, moto: Moto) -> bool:
 	moto.vel_h = f * 26.0
 	await cuadros(20)
 	return not rd._congelado and (rd.torso().global_position - piso).dot(f) > 0.35
+
+
+func probar_contacto_lento(mundo: Node3D, moto: Moto) -> bool:
+	# Un bípedo inmóvil representa a un zombi sin sitio para apartarse.
+	var f := moto.adelante()
+	moto.vel_h = Vector3.ZERO
+	var z := Zombi.new()
+	z.variante_visual = "civil"
+	z.deambula = false
+	z.position = moto.global_position + f * 3.9 + Vector3.UP * 3.1
+	mundo.add_child(z)
+	z.set_physics_process(false)
+	await cuadros(2)
+	var distancia := INF
+	for i in 28:
+		moto.vel_h = f * 4.5
+		await cuadros(1)
+		distancia = minf(distancia, (z.global_position - moto.global_position).dot(f))
+	var detiene := z.en_pie() and distancia > 2.80 and distancia < 3.7
+	z.queue_free()
+	return detiene
+
+
+func probar_lado(mundo: Node3D, referencia: Moto) -> bool:
+	var moto := Moto.new()
+	moto.position = referencia.global_position + Vector3.RIGHT * 12.0
+	mundo.add_child(moto)
+	var derecha := moto.derecha()
+	var z := Zombi.new()
+	z.variante_visual = "civil"
+	z.deambula = false
+	z.position = moto.global_position + derecha * 1.62 + Vector3.UP * 3.1
+	mundo.add_child(z)
+	z.set_physics_process(false)
+	await cuadros(2)
+	var golpe := moto._barrer_contacto_objetivo(derecha * 0.70, moto.adelante(), Basis.IDENTITY)
+	return golpe.get("cuerpo") == z and float(golpe.get("recorrido", 1.0)) < 0.7

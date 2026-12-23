@@ -34,6 +34,12 @@ func comprobar_familia(tipo: String, cantidad: int) -> void:
 
 
 func probar() -> void:
+	var ambiente := load("res://sonidos/BarrioExterior.ogg") as AudioStreamOggVorbis
+	comprobar(ambiente != null and ambiente.get_length() >= 30.0, "carga el ambiente exterior")
+	for tipo in ["Punch", "Kick", "Stomp", "Block", "Blade", "BatHit", "BulletBody", "BulletSurface",
+			"Crash", "BikeClunk", "Blunt", "BodyFall", "Flesh", "Sever", "Land"]:
+		comprobar_familia(tipo, 2)
+	comprobar_familia("Ricochet", 5)
 	for tipo in Efectos.VOCES:
 		comprobar_familia(tipo, 8)
 	for tipo in Efectos.MOVIMIENTO:
