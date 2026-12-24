@@ -19,6 +19,29 @@
 - Las salpicaduras se recortan al nivel local del agua y dejan de dibujarse al sumergir la cámara. Las ondas del impacto y el retorno de las gotas se siguen calculando.
 - La sangre se acumula en manchas más pequeñas y regueros de borde suave. Las heridas del zombi siguen la pose y las manchas planas quedan sobre superficies del entorno.
 - Las roturas actualizan la malla una vez por pieza tras los impactos del mismo paso. Se limita el número de fragmentos y gotas y se reducen las actualizaciones de las articulaciones de los cadáveres.
+## Distracciones, señuelo y presión coordinada
+
+- Añadido `Ruido.DISTRACCION` con peso, radio y color de F6. El señuelo `scripts/ruido/senuelo_arrojable.gd` vuela con gravedad, choca con el escenario y suena al impactar con `fuente = null`, sin revelar al jugador. No cambia el HUD ni la rueda de armas.
+- Un zombi que ve al jugador no abandona esa vista por una distracción o un impacto. Sin línea de visión sí puede acudir y registrar el punto. El spam en la misma zona pierde peso y se recupera tras la calma. Siguen valiendo `Zombi.sordos` y la oclusión por muro.
+- Si varios oyen el mismo foco sin ver al jugador, el director manda un cupo al punto exacto y el resto al perímetro. Al perder de vista a un grupo, 1–2 vigías cubren la salida observada y los demás buscan con reclamaciones separadas. Mover al jugador oculto no desvía a nadie. Sin evidencia nueva vuelven a deambular.
+- Prueba: `tests/distraccion_y_director.gd`.
+
+## Búsqueda táctica, heridas lejanas y oclusión por cuerpos
+
+- Al perder de vista al jugador, el zombi sigue usando solo la última posición y velocidad observadas. Si esa huida queda detrás de una pared, sondea la línea de escape, los flancos y el borde de la oclusión para rodear la esquina o un hueco cercano, con rayos y malla de navegación, sin nombres de edificios.
+- El director descarta puntos de búsqueda detrás de muros cerrados o con una ruta navegable desproporcionada, prioriza lo que aún no está a la vista y mantiene el reparto por reclamaciones sin solape. En cada sitio el zombi barre el cuerpo hacia ángulos abiertos y esquinas.
+- Una herida lejana sigue sin revelar al jugador. El avance hacia el origen aparente se detiene ante un muro cerrado, también si el muro está a menos de 2 studs. Una ruta vacía no acepta un punto cercano detrás de una pared. Al llegar, registra un sector corto en esa dirección; un segundo impacto lejano profundiza el avance. Un compañero muy cercano puede girarse e investigar la amenaza, con radio corto, confianza moderada, paredes, sordos y sin cascada.
+- Otro zombi vivo de pie interpuesto reduce o tapa la vista. El propio zombi, el jugador y su moto no tapan. El contacto y el ataque siguen mirando solo el escenario.
+- Prueba: `tests/busqueda_y_reaccion.gd`.
+
+## Luz, sombra y jauría de zombis
+
+- En el Barrio del Canal la vista de los zombis usa la luz del ciclo y la sombra real del sol o de la luna. De día se ve más lejos y la sospecha sube antes; de noche y bajo techo cuesta más, con un mínimo jugable. La Zona de pruebas no tiene ciclo y el factor sigue en 1.
+- En ocaso y amanecer la curva de cielo no baja de la noche de luna llena. Sin astro con fuerza, el techo sigue restando exposición, también en luna nueva.
+- La luz frena solo la vista del cono. La periférica y el contacto a quemarropa conservan su rapidez de día y de noche.
+- La exposición se calcula una vez por tick y la consultan el director y, más adelante, temperatura y sombras.
+- Si un zombi ve al jugador o lo pierde, avisa a los cercanos con la última posición y el rumbo, no con un seguimiento en vivo. El aviso respeta radio, paredes, sordos y un tope de relevos. Quien llegó por un aviso no reabre la cadena al ver, avanzar o gruñir. El grupo se reparte flancos y puntos de búsqueda.
+- Pruebas: `tests/vista_luz.gd` y `tests/jauria_memoria.gd`.
 
 ## Ciclo día/noche en el Barrio del Canal
 

@@ -78,6 +78,7 @@ const RUIDO := {
 	"Encaramarse": 10.0,
 	"Colgarse": 8.0,
 	"Impacto": 25.0,         # bala contra una superficie (sirve para distraer)
+	"Distraccion": 34.0,     # señuelo arrojable al chocar (fuente = null, no delata al jugador)
 	"GolpeAire": 5.0,        # blandir un arma blanca
 	"GolpeCarne": 16.0,      # cuchillo o machete que acierta
 	"GolpeContundente": 28.0, # bate que acierta
@@ -126,4 +127,61 @@ const ZOMBI := {
 	# HERIDAS (2026-11-10). Un golpe o una bala le dicen DE QUÉ LADO vino, no dónde está quien lo hizo.
 	"HeridaCerca": 12.0,     # studs (~3,7 m): a esta distancia sí sabe quién le ha dado (cuerpo a cuerpo, a quemarropa)
 	"HeridaRastro": 30.0,    # studs (~9 m) que avanza hacia donde vino el golpe para ver qué ha sido
+	# LUZ Y SOMBRA (vista). Sin CicloDiaNoche el factor es 1. El piso evita que la noche deje ciegos.
+	# El factor crudo (0..1) lo calcula ExposicionLuz; la vista lo aplica al alcance y a la sospecha.
+	"LuzDiaPlena": 1.0,          # mediodía soleado, jugador al descubierto
+	"LuzCrepusculo": 0.70,       # amanecer / atardecer a cielo abierto
+	"LuzLunaLlena": 0.56,        # noche de luna llena a cielo abierto
+	"LuzLunaNueva": 0.32,        # noche de luna nueva: ambiente mínimo, sin disco
+	"LuzSombra": 0.54,           # multiplicador si el astro dominante no llega (sombra o techo)
+	"LuzSombraEnergia": 0.08,    # energía mínima del astro para comprobar sombra geométrica
+	"LuzSombraHorizonte": 0.04,  # altura mínima del astro sobre el horizonte (componente Y)
+	"LuzSombraAlcance": 96.0,    # studs del rayo hacia el sol o la luna
+	"LuzTechoAlcance": 28.0,     # studs del rayo hacia arriba si no hay astro con fuerza
+	"LuzSombraMuestras": 3,      # fotogramas de física iguales para aceptar un cambio de sombra
+	"LuzSombraSuavizado": 7.0,   # rapidez del fundido de sombra (sin parpadeos)
+	"VistaLuzPisoAlcance": 0.42, # fracción mínima de VistaAlcance aunque la noche sea oscura
+	"VistaLuzPisoRapidez": 0.48, # fracción mínima de VistaRapidez en la oscuridad
+	# JAURÍA. Memoria compartida local: última observación, nunca la posición en vivo si nadie ve.
+	"JauriaRadio": 38.0,         # studs a los que llega el aviso (la pared lo reduce como el ruido)
+	"JauriaConfianza": 0.62,     # confianza del aviso; menor que ver al jugador (1.0)
+	"JauriaDecae": 0.10,         # pérdida de confianza por segundo
+	"JauriaMemoria": 8.0,        # s que dura el rastro compartido
+	"JauriaEnfriamiento": 2.2,   # s mínimos entre avisos del mismo zombi
+	"JauriaSaltos": 1,           # relevos máximos; 0 = solo quien vio, 1 = un vecino puede repetir
+	"JauriaRelevo": 0.70,        # la confianza se multiplica por esto en cada relevo
+	"JauriaFlancoCada": 0.40,    # s entre reasignaciones de roles del grupo que persigue
+	"JauriaCorte": 9.0,          # studs por delante de la huida para el rol de corte
+	"JauriaBusquedaSep": 4.5,    # studs mínimos entre puntos de búsqueda reclamados
+	# BÚSQUEDA TÁCTICA (2026-12-23). Sin leer al jugador: última vista, rayos y malla.
+	"BusquedaSondeoPaso": 1.8,    # studs entre muestras al sondear la huida y los flancos
+	"BusquedaSondeoAlcance": 14.0, # studs que se recorre la línea de huida al perder de vista
+	"BusquedaFlanco": 5.5,       # studs a cada lado de la huida para buscar pasos y esquinas
+	"BusquedaRutaFactor": 2.35,  # ruta / distancia directa: por encima se penaliza o descarta
+	"BusquedaRutaHolgura": 7.0,  # studs extra admitidos además del factor (rodear una esquina)
+	"BusquedaSnapMax": 3.4,      # si el punto navegable se aleja más, el candidato caía en un muro
+	"BuscarMirarAlcance": 10.0,  # studs del rayo al barrer ángulos abiertos en cada sitio
+	"BuscarBarrido": 12,         # direcciones que se prueban al registrar un punto
+	# HERIDA LEJANA. El golpe sigue sin revelar al jugador; sí orienta el avance y la búsqueda.
+	"HeridaBuscarPuntos": 3,     # sitios cortos en el sector del impacto al llegar a investigar
+	"HeridaBuscarTiempo": 11.0,  # s máximos de esa búsqueda dirigida (menos que BuscarTiempo)
+	"HeridaRepetida": 1.40,      # un segundo impacto lejano alarga el avance y el sector
+	"HeridaMargenMuro": 1.8,     # studs antes de un muro cerrado al avanzar hacia el disparo
+	"HeridaAlertaRadio": 14.0,   # studs: compañeros muy cercanos oyen la herida
+	"HeridaAlertaConfianza": 0.40, # confianza moderada; no equivale a ver al jugador
+	"HeridaAlertaCada": 1.8,     # s mínimos entre alertas de herida del mismo zombi
+	# DISTRACCIONES Y PRESIÓN COORDINADA (2026-12-23). Sin leer al jugador.
+	"DistraccionFuerzaMin": 0.20, # por debajo, como mucho una mirada breve
+	"DistraccionIgnorar": 0.08,  # habituado del todo: ni se gira
+	"DistraccionZona": 7.5,      # studs: misma zona de habituación
+	"DistraccionVentana": 2.8,   # s: impactos seguidos en esa zona
+	"DistraccionDecae": 0.50,    # el peso se multiplica por esto en cada repetición
+	"DistraccionCalma": 5.5,     # s sin nuevas distracciones para reiniciar
+	"DistraccionCupo": 2,        # cuántos van al punto exacto; el resto, al perímetro
+	"DistraccionPerimetro": 8.5, # studs alrededor del foco para flancos navegables
+	"SenueloVida": 4.0,          # s que permanece el señuelo tras aparecer
+	"ContencionGrupoMin": 3,     # a partir de aquí hay vigías al perder de vista
+	"ContencionVigias": 2,       # máximo de vigías de perímetro / salida
+	"ContencionSalida": 11.0,    # studs por el eje de huida para el puesto de vigía
+	"ContencionTiempo": 8.0,     # s máximos de vigilancia antes de rendirse
 }
