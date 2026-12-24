@@ -11,6 +11,12 @@ func esperar(cuadros: int) -> void:
 
 
 func probar() -> void:
+	var simulacion := Node3D.new()
+	root.add_child(simulacion)
+	current_scene = simulacion
+	var carga := probar_rafaga(simulacion)
+	simulacion.queue_free()
+	await process_frame
 	seed(15)
 	var mundo := Node3D.new()
 	root.add_child(mundo)
@@ -44,7 +50,7 @@ func probar() -> void:
 	var cuello := await probar_cuello(mundo)
 	var suelo := await probar_flujo(mundo)
 	var sin_placas := await probar_sin_placas(mundo)
-	var ok := perfiles and emite and rama and anclada and fragmentos and cuello and suelo and sin_placas
+	var ok := carga and perfiles and emite and rama and anclada and fragmentos and cuello and suelo and sin_placas
 	print("HERIDAS_ZOMBI perfiles=", perfiles, " emite=", emite, " rama=", rama,
 		" anclada=", anclada, " fragmentos=", fragmentos, " cuello=", cuello,
 		" reguero=", suelo, " sin_placas=", sin_placas, " fallos=", int(not ok))
@@ -159,3 +165,23 @@ func probar_sin_placas(mundo: Node3D) -> bool:
 	gota.global_position = parte.global_position + Vector3.UP
 	await esperar(28)
 	return parte.get_child_count() == 1 and piso.get_child_count() == 2
+
+
+func probar_rafaga(mundo: Node3D) -> bool:
+	var origen := Vector3(0, 20, 0)
+	var inicio := Efectos.GotaSangre.activas
+	Efectos.blood_at(mundo, origen, Vector3.UP)
+	var primer_lote := Efectos.GotaSangre.activas - inicio
+	for i in 12:
+		Efectos.blood_at(mundo, origen, Vector3.UP)
+	var antes := Efectos.GotaSangre.activas
+	Efectos.blood_at(mundo, origen, Vector3.UP)
+	var ultimo_lote := Efectos.GotaSangre.activas - antes
+	var compartida := Efectos._mat_cache["salpicadura"] as ArrayMesh
+	var grupos := 0
+	for hijo in mundo.get_children():
+		if hijo is Efectos.GotaSangre and hijo.mesh == compartida:
+			grupos += 1
+	print("RAFAGA primer_lote=", primer_lote, " ultimo_lote=", ultimo_lote, " grupos=", grupos)
+	return primer_lote > ultimo_lote and ultimo_lote > 0 and grupos > 1 and compartida.get_surface_count() == 1 \
+		and Efectos.GotaSangre.activas <= Efectos.GotaSangre.MAXIMAS

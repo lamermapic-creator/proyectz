@@ -621,6 +621,17 @@ func paso(dt: float, mandos: Dictionary) -> void:
 
 	# --- inclinación: la que equilibra la curva; sin nadie y casi parada, se cae
 	var v_now := velocidad()
+	inclinacion = _inclinacion_siguiente(dt, v_now)
+	if not caida and not aparcada and not en_aire and piloto == null and absf(v_now) < 6.0:
+		caer()
+
+	# --- motor: marchas, revoluciones, sonido y ruido para los zombis
+	_paso_motor(dt, v_now, g_in)
+	_visual(dt)
+	_sincronizar_contacto_moto()
+
+
+func _inclinacion_siguiente(dt: float, v_now: float) -> float:
 	var incl_obj := 0.0
 	var rate_i := 7.0 if not caida else 5.0
 	if caida:
@@ -633,16 +644,9 @@ func paso(dt: float, mandos: Dictionary) -> void:
 		incl_obj = clampf(atan(v_now * yaw_rate / GRAV), -INCL_MAX, INCL_MAX)
 		if derrapando > 0.0:
 			incl_obj = clampf(incl_obj * (1.0 + 0.25 * derrapando), -INCL_MAX, INCL_MAX)
-		if piloto == null and absf(v_now) < 6.0:
-			caer()
 	else:
 		incl_obj = inclinacion * 0.98
-	inclinacion = Rbx.damp(inclinacion, incl_obj, rate_i, dt)
-
-	# --- motor: marchas, revoluciones, sonido y ruido para los zombis
-	_paso_motor(dt, v_now, g_in)
-	_visual(dt)
-	_sincronizar_contacto_moto()
+	return Rbx.damp(inclinacion, incl_obj, rate_i, dt)
 
 
 ## Dirección progresiva y presupuesto de agarre compartido entre frenada/aceleración y curva.
@@ -704,6 +708,7 @@ func _paso_direccion(dt: float, giro_in: float, mano: bool, v_f: float, v_l: flo
 ##       despegar, baja al caer) y el piloto lo mueve con Shift/Ctrl. Una cresta lanza la moto si va deprisa.
 ## Al tocar el suelo, lo que va contra el suelo es el golpe y lo que va a lo largo, la velocidad que sigue.
 func _mover(dt: float) -> void:
+	var inicial := global_basis * Basis(Vector3.RIGHT, cabeceo) * Basis(Vector3.BACK, inclinacion)
 	rotation = Vector3(0, rumbo, 0)
 	var p0 := global_position
 	var f := adelante()
@@ -986,7 +991,8 @@ func _mover(dt: float) -> void:
 	var b_cab := Basis(Vector3.RIGHT, cabeceo if caida_k < 0.5 else 0.0)
 	for fm in _formas:
 		(fm[0] as CollisionShape3D).transform = Transform3D(b_cab, Vector3.ZERO) * (fm[1] as Transform3D)
-	var contacto_carenado := _barrer_contacto_objetivo(mov, f, b_cab)
+	var final := global_basis * b_cab * Basis(Vector3.BACK, _inclinacion_siguiente(dt, velocidad()))
+	var contacto_carenado := _barrer_contacto_objetivo(mov, inicial, final, dt)
 	velocity = mov / maxf(dt, 1e-4)
 	move_and_slide()
 	var impacto := impacto_rueda
@@ -1025,15 +1031,20 @@ func _mover(dt: float) -> void:
 		var avance := Rbx.flat(global_position - origen).dot(dir)
 		if recorrido <= avance + 0.025:
 			var normal: Vector3 = contacto_carenado.normal
-			var contra := maxf(0.0, -vel_h.dot(normal))
+			var v_contacto: Vector3 = contacto_carenado.velocidad
+			var contra := maxf(0.0, -v_contacto.dot(normal))
 			var cuerpo: CollisionObject3D = contacto_carenado.cuerpo
-			var perdida := _atropellar_contacto(cuerpo, contacto_carenado.punto, normal)
+			var perdida := _atropellar_contacto(cuerpo, contacto_carenado.punto, normal, v_contacto)
 			# Solo una cápsula que sigue de pie puede bloquear el paso. Jolt ya
 			# separa las piezas flexibles de las ruedas, chasis y piloto.
 			var bloquea: bool = cuerpo is CharacterBody3D and cuerpo.has_method("en_pie") and cuerpo.en_pie()
 			var sobrante := maxf(0.0, avance - recorrido)
-			if bloquea and sobrante > 0.015:
-				global_position -= dir * (sobrante - 0.015)
+			if bloquea:
+				# Separar solo en la normal. El costado puede seguir deslizándose
+				# junto al peatón y la corrección respeta las paredes.
+				var separar: float = contra * dt * (1.0 - contacto_carenado.fraccion)
+				if separar > 0.0:
+					move_and_collide(normal * separar)
 			elif not pared:
 				global_position -= dir * sobrante * perdida * maxf(0.0, -dir.dot(normal))
 			vel_h += normal * contra * perdida
@@ -1520,46 +1531,77 @@ func _paso_motor(dt: float, v_f: float, g_in: float) -> void:
 ## ---------------------------------------------------------------- atropellos
 var _consulta_carenado: PhysicsShapeQueryParameters3D
 var _suena_roce_t := -9.0
+var _entorno_contacto := SphereShape3D.new()
 var _barrido_rueda := BoxShape3D.new()
 var _barrido_chasis := BoxShape3D.new()
+var _barrido_manillar := BoxShape3D.new()
+var _barrido_piloto := BoxShape3D.new()
 
 
-## Se cubren ambos costados y el extremo que dirige el desplazamiento. El motor conserva
-## las ruedas de apoyo y el ragdoll recibe después el contacto del volumen de Jolt.
-func _barrer_contacto_objetivo(mov: Vector3, frente: Vector3, cabeceo_real: Basis) -> Dictionary:
-	if mov.length_squared() < 0.000001:
+## La inclinación y el giro desplazan cada volumen de forma diferente.
+## Comparar fracciones del paso, no distancias de trayectorias distintas.
+func _barrer_contacto_objetivo(mov: Vector3, inicio: Basis, fin: Basis, dt: float) -> Dictionary:
+	if mov.length_squared() < 0.000001 and inicio.is_equal_approx(fin):
 		return {}
 	if _consulta_carenado == null:
 		_consulta_carenado = PhysicsShapeQueryParameters3D.new()
-		_consulta_carenado.collision_mask = 4 | Ragdoll.CAPA
-		_consulta_carenado.exclude = [get_rid()]
+		_entorno_contacto.radius = 6.5
 		_barrido_rueda.size = Vector3(0.90, 2.14, 2.0)
 		_barrido_chasis.size = Vector3(1.26, 1.90, 3.70)
-	var pose := global_transform * Transform3D(cabeceo_real, Vector3.ZERO)
-	var eje := ModeloMoto.EJE_DEL if mov.dot(frente) >= 0.0 else ModeloMoto.EJE_TRAS
-	var tren := pose * Transform3D(Basis.IDENTITY, eje + Vector3.UP * 0.23)
+		_barrido_manillar.size = Vector3(1.95, 0.30, 0.34)
+		_barrido_piloto.size = Vector3(1.50, 2.15, 0.95)
 	_consulta_carenado.collision_mask = 4 | Ragdoll.CAPA
-	var contacto := _barrer_formas(tren, pose, mov)
+	# La pieza más alejada mide menos de 5.1 desde la raíz. Si el tramo
+	# cabe en la esfera, descartar en una sola consulta la calle vacía.
+	if mov.length_squared() <= 2.5 * 2.5:
+		_consulta_carenado.shape = _entorno_contacto
+		_consulta_carenado.exclude = []
+		_consulta_carenado.motion = Vector3.ZERO
+		_consulta_carenado.transform = Transform3D(Basis.IDENTITY, global_position + mov * 0.5)
+		if get_world_3d().direct_space_state.intersect_shape(_consulta_carenado, 1).is_empty():
+			return {}
+	var medio := inicio.slerp(fin, 0.5)
+	var contacto := _barrer_formas(inicio, medio, fin, mov)
 	if contacto.get("cuerpo") is RigidBody3D:
-		# Un miembro bajo la rueda no debe tapar a otro peatón en el mismo tramo.
 		_consulta_carenado.collision_mask = 4
-		var de_pie := _barrer_formas(tren, pose, mov)
+		var de_pie := _barrer_formas(inicio, medio, fin, mov)
 		if not de_pie.is_empty():
-			return de_pie
+			contacto = de_pie
+	if not contacto.is_empty():
+		contacto.recorrido = mov.length() * float(contacto.fraccion)
+		contacto.velocidad = contacto.desplazamiento / maxf(dt, 0.0001)
 	return contacto
 
 
-func _barrer_formas(tren: Transform3D, pose: Transform3D, mov: Vector3) -> Dictionary:
-	var rueda := _primer_contacto(_barrido_rueda, tren, mov)
-	var chasis := _primer_contacto(_barrido_chasis, pose * Transform3D(Basis.IDENTITY, Vector3(0, 1.77, 0.14)), mov)
-	if rueda.is_empty():
-		return chasis
-	if not chasis.is_empty() and float(chasis.recorrido) < float(rueda.recorrido):
-		return chasis
-	return rueda
+func _barrer_formas(inicio: Basis, medio: Basis, fin: Basis, mov: Vector3) -> Dictionary:
+	var primero := {}
+	for i in (5 if piloto != null else 4):
+		var forma: BoxShape3D
+		var centro: Vector3
+		match i:
+			0, 1:
+				forma = _barrido_rueda
+				centro = (ModeloMoto.EJE_DEL if i == 0 else ModeloMoto.EJE_TRAS) + Vector3.UP * 0.23
+			2:
+				forma = _barrido_chasis
+				centro = Vector3(0, 1.77, 0.14)
+			3:
+				forma = _barrido_manillar
+				centro = Vector3(0, 3.42, -1.5)
+			4:
+				forma = _barrido_piloto
+				centro = Vector3(0, 3.85, 0.10)
+		var pose := Transform3D(medio, global_position + inicio * centro)
+		var tramo := mov + fin * centro - inicio * centro
+		if tramo.length_squared() < 0.000001:
+			continue
+		var golpe := _primer_contacto(forma, pose, tramo, inicio, fin, mov)
+		if not golpe.is_empty() and (primero.is_empty() or golpe.fraccion < primero.fraccion):
+			primero = golpe
+	return primero
 
 
-func _primer_contacto(forma: Shape3D, pose: Transform3D, mov: Vector3) -> Dictionary:
+func _primer_contacto(forma: Shape3D, pose: Transform3D, mov: Vector3, inicio: Basis, fin: Basis, avance: Vector3) -> Dictionary:
 	var espacio := get_world_3d().direct_space_state
 	var excluir: Array[RID] = [get_rid()]
 	_consulta_carenado.shape = forma
@@ -1574,7 +1616,10 @@ func _primer_contacto(forma: Shape3D, pose: Transform3D, mov: Vector3) -> Dictio
 		var normal := Rbx.flat(hit.normal).normalized()
 		if normal.is_zero_approx() and contacto is RigidBody3D:
 			normal = -mov.normalized()
-		if normal.is_zero_approx() or normal.dot(mov) >= -0.0001:
+		var fraccion := clampf(float(hit.recorrido) / mov.length(), 0.0, 1.0)
+		var radio: Vector3 = pose.basis.transposed() * (hit.point - global_position - avance * fraccion)
+		var desplazamiento := avance + fin * radio - inicio * radio
+		if normal.is_zero_approx() or normal.dot(desplazamiento) >= -0.0001:
 			# Una pieza que ya queda atrás no debe ocultar al siguiente zombi.
 			excluir.append(contacto.get_rid())
 			continue
@@ -1583,7 +1628,7 @@ func _primer_contacto(forma: Shape3D, pose: Transform3D, mov: Vector3) -> Dictio
 		linea.hit_from_inside = true
 		if not espacio.intersect_ray(linea).is_empty():
 			return {}
-		return {"cuerpo": contacto, "punto": hit.point, "normal": normal, "recorrido": hit.recorrido}
+		return {"cuerpo": contacto, "punto": hit.point, "normal": normal, "fraccion": fraccion, "desplazamiento": desplazamiento}
 	return {}
 
 
@@ -1609,7 +1654,7 @@ func _contacto_en_tramo(espacio: PhysicsDirectSpaceState3D, pose: Transform3D, m
 	return info
 
 
-func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vector3) -> float:
+func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vector3, v_contacto: Vector3) -> float:
 	var objetivo: Node = cuerpo.get_meta("objetivo", cuerpo)
 	if not objetivo.has_method("recibir_danio"):
 		objetivo = cuerpo.get_parent()
@@ -1618,7 +1663,7 @@ func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vec
 	var v_objetivo := Vector3.ZERO
 	if cuerpo is RigidBody3D or cuerpo is CharacterBody3D:
 		v_objetivo = cuerpo.linear_velocity if cuerpo is RigidBody3D else cuerpo.velocity
-	var velocidad_impacto := maxf(0.0, -(_vel_antes - v_objetivo).dot(normal))
+	var velocidad_impacto := maxf(0.0, -(v_contacto - v_objetivo).dot(normal))
 	var id := objetivo.get_instance_id()
 	var intervalo := 0.13 if objetivo.en_pie() and velocidad_impacto < ATROPELLO_MIN else 0.42
 	if velocidad_impacto < 0.12 or _reloj - float(_golpeados.get(id, -9.0)) < intervalo:
@@ -1665,7 +1710,8 @@ func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vec
 		rd.contacto_moto(pieza, punto, impulso * 0.35, traslado)
 	atropellos += 1
 	_golpe_susp(3.0, 2.0)
-	Efectos.blood_at(self, punto, direccion, 0.85)
+	var intensidad := smoothstep(ATROPELLO_MIN, 42.0, velocidad_impacto)
+	Efectos.blood_at(self, punto, direccion + Vector3.UP * 0.26, lerpf(0.48, 1.85, intensidad), 1.0, 0.84)
 	Efectos.sonido(self, "Blunt", punto, 1.4, 0.75)
 	Ruido.emitir(self, punto, C.RUIDO.GolpeContundente, Ruido.GOLPE, piloto if piloto != null else self)
 	return clampf(0.07 + velocidad_impacto * 0.002, 0.08, 0.19)

@@ -44,7 +44,11 @@ func probar() -> void:
 	var suelo := await probar_cadaver(mundo, moto)
 	var lento := await probar_contacto_lento(mundo, moto)
 	var lado := await probar_lado(mundo, moto)
-	var fallos := int(not rapido) + int(not encuentro) + int(not continuo) + int(not tren) + int(not piloto) + int(not marcha) + int(not suelo) + int(not lento) + int(not lado)
+	var giros := 0
+	for signo in [-1.0, 1.0]:
+		giros += int(await probar_cola(mundo, signo))
+		giros += int(await probar_curva(mundo, signo))
+	var fallos := 4 - giros + int(not rapido) + int(not encuentro) + int(not continuo) + int(not tren) + int(not piloto) + int(not marcha) + int(not suelo) + int(not lento) + int(not lado)
 	print("CONTACTOS_MOTO rueda=", tren, " piloto=", piloto, " marcha=", marcha,
 		" cadaver=", suelo, " contacto_lento=", lento, " lateral=", lado, " fallos=", fallos)
 	quit(int(fallos > 0))
@@ -126,7 +130,7 @@ func probar_contacto_lento(mundo: Node3D, moto: Moto) -> bool:
 	var z := Zombi.new()
 	z.variante_visual = "civil"
 	z.deambula = false
-	z.position = moto.global_position + f * 3.9 + Vector3.UP * 3.1
+	z.position = moto.global_position + f * 4.7 + Vector3.UP * 3.1
 	mundo.add_child(z)
 	z.set_physics_process(false)
 	await cuadros(2)
@@ -135,7 +139,7 @@ func probar_contacto_lento(mundo: Node3D, moto: Moto) -> bool:
 		moto.vel_h = f * 4.5
 		await cuadros(1)
 		distancia = minf(distancia, (z.global_position - moto.global_position).dot(f))
-	var detiene := z.en_pie() and distancia > 2.80 and distancia < 3.7
+	var detiene := z.en_pie() and distancia > 3.7 and distancia < 4.2 and z._empuje.dot(f) > 0.0
 	z.queue_free()
 	return detiene
 
@@ -152,7 +156,7 @@ func probar_lado(mundo: Node3D, referencia: Moto) -> bool:
 	mundo.add_child(z)
 	z.set_physics_process(false)
 	await cuadros(2)
-	var golpe := moto._barrer_contacto_objetivo(derecha * 0.70, moto.adelante(), Basis.IDENTITY)
+	var golpe := moto._barrer_contacto_objetivo(derecha * 0.70, Basis.IDENTITY, Basis.IDENTITY, 1.0 / 60.0)
 	return golpe.get("cuerpo") == z and float(golpe.get("recorrido", 1.0)) < 0.7
 
 
@@ -202,4 +206,55 @@ func probar_avance(mundo: Node3D, moto: Moto, rapidez: float, contramarcha := 0.
 	z.queue_free()
 	moto.vel_h = Vector3.ZERO
 	await cuadros(3)
+	return ok
+
+
+func probar_cola(mundo: Node3D, signo: float) -> bool:
+	var m := Moto.new()
+	m.position.x = 20.0 * signo
+	mundo.add_child(m)
+	var z := Zombi.new()
+	z.position = m.position + Vector3(signo * 1.34, 3.1, 2.85)
+	mundo.add_child(z)
+	z.set_physics_process(false)
+	await cuadros(2)
+	var recto := m._barrer_contacto_objetivo(Vector3.FORWARD * 0.18, Basis.IDENTITY, Basis.IDENTITY, 1.0 / 60.0)
+	var giro := m._barrer_contacto_objetivo(Vector3.FORWARD * 0.18, Basis.IDENTITY, Basis(Vector3.UP, signo * 0.03), 1.0 / 60.0)
+	var ok: bool = recto.is_empty() and giro.get("cuerpo") == z and giro.velocidad.x * signo > 2.0
+	print("COLA signo=", signo, " contacto=", ok)
+	m.queue_free()
+	z.queue_free()
+	return ok
+
+
+func probar_curva(mundo: Node3D, signo: float) -> bool:
+	var m := Moto.new()
+	m.position = Vector3(signo * 24.0, 0, 40)
+	mundo.add_child(m)
+	var j := preload("res://escenas/jugador.tscn").instantiate() as Jugador
+	j.position = m.position + Vector3(2, 3.2, 0)
+	mundo.add_child(j)
+	await cuadros(8)
+	j.subir_moto(m, true)
+	await cuadros(49)
+	var z := Zombi.new()
+	z.position = m.global_position + Vector3(signo * 2.7, 3.1, -7)
+	z.deambula = false
+	mundo.add_child(z)
+	z.set_physics_process(false)
+	await cuadros(2)
+	var tecla := InputEventKey.new()
+	tecla.physical_keycode = KEY_D if signo > 0 else KEY_A
+	tecla.pressed = true
+	Input.parse_input_event(tecla)
+	m.vel_h = m.adelante() * 23.0
+	await cuadros(30)
+	tecla.pressed = false
+	Input.parse_input_event(tecla)
+	var ok := m.atropellos == 1 and not z.en_pie() and m.velocidad() > 12.0 and m.piloto == j
+	print("CURVA signo=", signo, " giro=", m.rumbo, " contacto=", m.atropellos, " avance=", m.velocidad())
+	j.queue_free()
+	m.queue_free()
+	z.queue_free()
+	await cuadros(2)
 	return ok

@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Giros y salpicaduras. Conservar los casos de giro con A y D y barrido de la rueda trasera en ambos sentidos de `tests/contactos_moto.gd`. La velocidad local depende del cambio de orientación. En `tests/heridas_zombi.gd` probar la ráfaga con el presupuesto vacío antes de las demás heridas. Las gotas satélite comparten trayectoria y no añaden rayos de física.
+
 - Atropellos y agua. Conservar la medición de avance real en `tests/contactos_moto.gd` durante varios pasos tras el golpe. Comprobar también que el núcleo de las piezas del ragdoll no penetre en la moto ni el piloto. El carenado convexo solo interviene en la capa de contacto. El barrido solo limita el avance ante un objetivo que permanece de pie. Jolt resuelve las piezas caídas. En el Canal y la piscina, mantener el balance de presión al borde del muro y el muestreo bilineal de la altura local para la física.
 
 - Audio del Canal e impactos. `herramientas/editar_grabaciones_impactos.py` recorta las tomas CC0 de `docs/SONIDOS.md`. Mantener las variantes por material y probar la carga del ambiente estéreo. Para atropellos, conservar el barrido del chasis y de la rueda y probar el contacto lateral y a baja velocidad.

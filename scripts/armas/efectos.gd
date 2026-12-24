@@ -132,13 +132,13 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 	if sangre:
 		for i in range(_manchas.size() - 1, -1, -1):
 			var marca := _manchas[i]
-			if marca.get_parent() != padre or marca.global_basis.y.normalized().dot(normal) < 0.94:
+			if marca.get_parent() != padre or marca.global_position.distance_squared_to(pos) > 1.45:
 				continue
 			var tam: float = marca.get_meta("tamano")
 			var delta := pos - marca.global_position
-			if absf(delta.dot(normal)) < 0.024 and delta.length() < (tam + size) * 0.29:
+			if absf(delta.dot(normal)) < 0.024 and delta.length_squared() < (tam + size) * (tam + size) * 0.0841 and marca.global_basis.y.normalized().dot(normal) >= 0.94:
 				# Sumar área a la mancha en vez de dibujar dos superficies coplanares.
-				var nuevo := minf(1.35, sqrt(tam * tam + size * size))
+				var nuevo := minf(2.05, sqrt(tam * tam + size * size))
 				if nuevo <= tam + 0.02:
 					return
 				marca.set_meta("tamano", nuevo)
@@ -232,7 +232,7 @@ static func perforar(parte: Node3D, punto: Vector3, direccion: Vector3, fuerza: 
 	marca.transform = Transform3D(Basis.looking_at(-normal,
 		Vector3.RIGHT if absf(normal.y) > 0.9 else Vector3.UP), local)
 	marca.rotate_object_local(Vector3.FORWARD, randf_range(-0.55, 0.55))
-	var ancho := lerpf(0.22, 0.44, clampf(fuerza / 1.7, 0.0, 1.0))
+	var ancho := lerpf(0.26, 0.59, clampf(fuerza / 1.7, 0.0, 1.0))
 	marca.scale = Vector3(ancho, ancho * randf_range(0.81, 1.19), 1.0)
 	marca.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_vigilar()
@@ -322,7 +322,10 @@ class ChorroSangre extends Node3D:
 		fase += dt
 		if siguiente > 0.0:
 			return
-		siguiente += 0.035
+		# Menos consultas por segundo al acumularse heridas simultáneas.
+		siguiente += lerpf(0.035, 0.082, smoothstep(48.0, 108.0, GotaSangre.activas))
+		if GotaSangre.activas >= GotaSangre.MAXIMAS:
+			return
 		var pulso := 0.84 + 0.16 * sin(fase * TAU / intervalo)
 		var caudal := fuerza * pulso * lerpf(0.30, 1.0, smoothstep(0.0, 0.26, vida))
 		var dir := (global_basis * direccion).normalized()
@@ -332,8 +335,8 @@ class ChorroSangre extends Node3D:
 			agua.call("disolver_sangre", pos, caudal * 0.065)
 			return
 		var lateral := Vector3(randf_range(-0.1, 0.1), randf_range(-0.1, 0.1), randf_range(-0.1, 0.1))
-		var chorro_vel := (dir + lateral).normalized() * (1.7 + caudal * 6.2)
-		Efectos._crear_gota(self, pos, chorro_vel, clampf(caudal * 0.10, 0.042, 0.145), agua, true, true)
+		var chorro_vel := (dir + lateral).normalized() * (1.7 + caudal * 7.4)
+		Efectos._crear_gota(self, pos, chorro_vel, clampf(caudal * 0.14, 0.054, 0.20), agua, true, true)
 
 
 ## Un emisor por pieza sigue la pose del modelo y del ragdoll.
@@ -346,7 +349,7 @@ static func chorro(parte: Node3D, punto: Vector3, normal: Vector3, fuerza: float
 	nodo.position = punto
 	nodo.direccion = normal
 	nodo.fuerza = fuerza
-	nodo.vida = vida
+	nodo.vida = vida * 1.28
 	nodo.intervalo = intervalo
 
 
@@ -559,7 +562,7 @@ class RegueroSangre extends MeshInstance3D:
 			if avance.is_zero_approx():
 				avance = velocidad.slide(n).normalized()
 			var k := float(i) / puntos.size()
-			var ancho := diametro * (0.42 + 0.24 * k + 0.04 * sin(i * 1.5))
+			var ancho := diametro * (0.54 + 0.33 * k + 0.04 * sin(i * 1.5))
 			ancho *= 0.53 + 0.47 * sin(k * PI)
 			var lado := avance.cross(n) * ancho
 			var centro := p - global_position + n * 0.007
@@ -574,7 +577,7 @@ class RegueroSangre extends MeshInstance3D:
 		set_physics_process(false)
 		remove_from_group(GRUPO)
 		if charco:
-			Efectos.splat(self, punta, normal, Color8(59, 6, 9), diametro * 1.9, 44, suelo, true)
+			Efectos.splat(self, punta, normal, Color8(59, 6, 9), diametro * 2.8, 44, suelo, true)
 		Efectos._borrar_en(self, 44.0)
 
 
@@ -633,9 +636,9 @@ class GotaSangre extends MeshInstance3D:
 				var normal: Vector3 = golpe.normal
 				var presion := maxf(0.0, -normal.dot(velocidad))
 				var expansion := clampf(1.0 + presion * 0.06, 1.0, 2.4)
-				var tamano := clampf(diametro * expansion * 1.52, 0.07, 0.53)
+				var tamano := clampf(diametro * expansion * 2.05, 0.09, 0.82)
 				var arranque := velocidad.slide(normal).limit_length(6.0) * 0.52
-				if corre and diametro > 0.092 and suelo is StaticBody3D and normal.y > 0.31 and (arranque.length_squared() > 1.5 or normal.y < 0.969):
+				if corre and diametro > 0.12 and suelo is StaticBody3D and normal.y > 0.31 and (arranque.length_squared() > 1.5 or normal.y < 0.969):
 					Efectos._iniciar_reguero(self, suelo, golpe.position, normal, arranque, diametro, agua)
 				Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), tamano, 49, suelo, true)
 				queue_free()
@@ -678,9 +681,12 @@ static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, de
 		agua.call("disolver_sangre", pos, clampf(fuerza * sqrt(maxf(0.0, densidad)) * 0.72, 0.06, 2.0))
 		return
 	var salida := normal.normalized()
-	for i in mini(roundi(11 * fuerza * densidad), GotaSangre.MAXIMAS - GotaSangre.activas):
+	# Las gotas finas se dibujan junto a la principal, sin rayos adicionales.
+	var carga := smoothstep(42.0, 104.0, GotaSangre.activas)
+	var cantidad := roundi(lerpf(10.0, 4.0, carga) * fuerza * densidad)
+	for i in mini(cantidad, GotaSangre.MAXIMAS - GotaSangre.activas):
 		var escala := randf_range(0.055, 0.155) if i % 3 == 0 else randf_range(0.038, 0.087)
-		var diametro := escala * clampf(fuerza, 0.70, 1.70)
+		var diametro := escala * clampf(fuerza, 0.70, 1.70) * 1.34
 		var dispersion := Vector3(randf_range(-apertura, apertura), randf_range(-apertura, apertura), randf_range(-apertura, apertura))
 		var velocidad := (salida + dispersion).normalized() * randf_range(3.0, 12.0) * minf(fuerza, 2.2)
 		_crear_gota(ctx, pos + salida * 0.025, velocidad, diametro, agua)
@@ -694,17 +700,27 @@ static func _crear_gota(ctx: Node, pos: Vector3, velocidad: Vector3, diametro: f
 		var esfera := SphereMesh.new()
 		esfera.radius = 0.5
 		esfera.height = 1.0
-		esfera.radial_segments = 8
-		esfera.rings = 4
+		esfera.radial_segments = 6
+		esfera.rings = 2
 		var material := StandardMaterial3D.new()
-		material.albedo_color = Color("66121d")
+		material.albedo_color = Color("930b16")
 		material.roughness = 0.33
 		material.metallic_specular = 0.32
 		esfera.material = material
 		_mat_cache["gota_malla"] = esfera
+		# Una malla compartida por las salpicaduras. +Z queda a la cola del
+		# movimiento porque la gota orienta -Z hacia su velocidad.
+		var racimo := SurfaceTool.new()
+		racimo.begin(Mesh.PRIMITIVE_TRIANGLES)
+		racimo.append_from(esfera, 0, Transform3D.IDENTITY)
+		for offset in [Vector3(0.64, 0.38, 0.55), Vector3(-0.52, 0.24, 0.83), Vector3(0.13, -0.82, 0.34)]:
+			var escala := Basis.from_scale(Vector3(0.30, 0.30, 0.43))
+			racimo.append_from(esfera, 0, Transform3D(escala, offset))
+		racimo.set_material(material)
+		_mat_cache["salpicadura"] = racimo.commit()
 	var gota := GotaSangre.new()
 	gota.diametro = diametro
-	gota.mesh = _mat_cache["gota_malla"]
+	gota.mesh = _mat_cache["salpicadura" if not filamento and diametro >= 0.075 else "gota_malla"]
 	gota.agua = agua
 	gota.corre = corre
 	gota.filamento = filamento

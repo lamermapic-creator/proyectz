@@ -1,3 +1,9 @@
+## Atropellos en curva y sangre en combate
+
+- La moto barre las dos ruedas, el chasis, el manillar y el volumen del piloto entre la orientación anterior y la siguiente. Para el empuje cuenta la velocidad en el punto de contacto, incluido el giro. Los roces conservan el desplazamiento tangencial.
+- Las heridas producen chorros más gruesos y prolongados. Las salpicaduras dejan manchas irregulares, regueros más anchos y charcos mayores. La sangre de los atropellos aumenta con la velocidad relativa.
+- Los grupos de gotas pequeñas comparten malla y trayectoria. Cuando coinciden muchas heridas baja la cantidad de trayectorias nuevas. Se mantienen los límites de 128 gotas físicas, 84 manchas y 12 regueros activos.
+
 ## Choques frontales y salpicaduras
 
 - Se cerró el hueco entre el guardabarros, la horquilla y el depósito para el contacto físico con los cuerpos. Al atropellar, las piernas reciben primero el empuje de la rueda y el cuerpo se desvía según su posición. Se eliminó el impulso duplicado del torso.
