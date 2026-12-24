@@ -323,7 +323,7 @@ class ChorroSangre extends Node3D:
 		if siguiente > 0.0:
 			return
 		# Menos consultas por segundo al acumularse heridas simultáneas.
-		siguiente += lerpf(0.035, 0.082, smoothstep(48.0, 108.0, GotaSangre.activas))
+		siguiente += lerpf(0.035, 0.095, smoothstep(36.0, 88.0, GotaSangre.activas))
 		if GotaSangre.activas >= GotaSangre.MAXIMAS:
 			return
 		var pulso := 0.84 + 0.16 * sin(fase * TAU / intervalo)
@@ -675,15 +675,87 @@ static func _iniciar_reguero(ctx: Node, suelo: StaticBody3D, pos: Vector3, norma
 	reguero.iniciar(pos)
 
 
+## Una sola llamada de dibujo por abanico. Las partículas finas no ocupan
+## ninguna de las trayectorias físicas que dejan manchas en el escenario.
+class Abanico extends MultiMeshInstance3D:
+	const GRUPO := &"abanicos_impacto"
+	const MAXIMOS := 10
+	static var contador := 0
+	var orden := 0
+	var edad := 0.0
+
+	func _process(dt: float) -> void:
+		edad += dt
+		if edad >= 0.26:
+			remove_from_group(GRUPO)
+			queue_free()
+			return
+		set_instance_shader_parameter("edad", edad)
+
+
+static func _abanico(ctx: Node, pos: Vector3, salida: Vector3, fuerza: float) -> void:
+	var arbol := ctx.get_tree()
+	var cam := ctx.get_viewport().get_camera_3d()
+	if cam != null and cam.global_position.distance_squared_to(pos) > 65.0 * 65.0:
+		return
+	_vigilar()
+	if not _mat_cache.has("abanico"):
+		var malla := BoxMesh.new()
+		malla.size = Vector3.ONE
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://scripts/armas/abanico_sangre.gdshader")
+		malla.material = mat
+		var grupo := MultiMesh.new()
+		grupo.transform_format = MultiMesh.TRANSFORM_3D
+		grupo.use_custom_data = true
+		grupo.mesh = malla
+		grupo.instance_count = 64
+		grupo.custom_aabb = AABB(Vector3(-4, -5, -4), Vector3(8, 10, 8))
+		var azar := RandomNumberGenerator.new()
+		azar.seed = 974
+		for i in grupo.instance_count:
+			var angulo := i * 2.39996
+			var radio := sqrt(azar.randf()) * 2.25
+			var rumbo := Vector3(cos(angulo) * radio, sin(angulo) * radio, -1.0).normalized()
+			grupo.set_instance_transform(i, Transform3D(Basis.looking_at(rumbo), Vector3.ZERO))
+			grupo.set_instance_custom_data(i, Color(azar.randf(), azar.randf(), azar.randf(), azar.randf()))
+		_mat_cache["abanico"] = grupo
+	# En ráfagas reutilizar el más antiguo para que no desaparezca el
+	# impacto nuevo cuando ya están ocupadas las trayectorias físicas.
+	var nube: Abanico
+	if arbol.get_node_count_in_group(Abanico.GRUPO) >= Abanico.MAXIMOS:
+		for activo: Abanico in arbol.get_nodes_in_group(Abanico.GRUPO):
+			if nube == null or activo.orden < nube.orden:
+				nube = activo
+		nube.edad = 0.0
+		nube.set_instance_shader_parameter("edad", 0.0)
+	else:
+		nube = Abanico.new()
+		nube.multimesh = _mat_cache["abanico"]
+		nube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		nube.add_to_group(Abanico.GRUPO)
+		var escena := arbol.current_scene
+		(escena if escena != null else _raiz(ctx)).add_child(nube)
+	Abanico.contador += 1
+	nube.orden = Abanico.contador
+	var eje := salida if not salida.is_zero_approx() else Vector3.UP
+	var base := Basis.looking_at(eje, Vector3.RIGHT if absf(eje.y) > 0.97 else Vector3.UP)
+	nube.global_transform = Transform3D(base.rotated(eje, fposmod(nube.orden * 2.39996, TAU)), pos)
+	nube.set_instance_shader_parameter("potencia", clampf(fuerza, 0.65, 1.75))
+	nube.reset_physics_interpolation()
+
+
 static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, densidad := 1.0, apertura := 0.58) -> void:
 	var agua := ctx.get_tree().get_first_node_in_group("volumen_agua")
 	if agua != null and bool(agua.call("contiene", pos)):
 		agua.call("disolver_sangre", pos, clampf(fuerza * sqrt(maxf(0.0, densidad)) * 0.72, 0.06, 2.0))
 		return
 	var salida := normal.normalized()
+	if fuerza >= 0.35 and densidad > 0.0:
+		_abanico(ctx, pos, salida, fuerza)
 	# Las gotas finas se dibujan junto a la principal, sin rayos adicionales.
-	var carga := smoothstep(42.0, 104.0, GotaSangre.activas)
-	var cantidad := roundi(lerpf(10.0, 4.0, carga) * fuerza * densidad)
+	var carga := smoothstep(32.0, 84.0, GotaSangre.activas)
+	var cantidad := roundi(lerpf(10.0, 3.0, carga) * fuerza * densidad)
 	for i in mini(cantidad, GotaSangre.MAXIMAS - GotaSangre.activas):
 		var escala := randf_range(0.055, 0.155) if i % 3 == 0 else randf_range(0.038, 0.087)
 		var diametro := escala * clampf(fuerza, 0.70, 1.70) * 1.34

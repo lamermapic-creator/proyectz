@@ -62,7 +62,14 @@ func probar() -> void:
 	var visual := pecho.get_node_or_null("BloquesRestantes") as MeshInstance3D
 	var recorte := visual != null and visual.mesh != null and restante > 0 and restante < base.bloques_restantes()
 	var otros := not (z.rig.P.LeftHand as Node3D).has_node("BloquesRestantes")
-	var disparo := await probar_arma(mundo)
+	var disparo := await probar_arma(mundo, "Francotirador", 12.0)
+	var rifle := await probar_arma(mundo, "Rifle", 24.0)
+	var machete := await probar_arma(mundo, "Machete", 36.0)
+	var bate := await probar_arma(mundo, "Bate", 48.0)
+	var puno := await probar_arma(mundo, "puno", 60.0)
+	var patada := await probar_arma(mundo, "patada", 72.0)
+	var pisoton := await probar_arma(mundo, "pisoton", 84.0)
+	disparo = disparo and rifle and machete and bate and puno and patada and pisoton
 	var ok := rayos and anatomia and disparo and completos == 180 and roza and rompe and recorte and hueco and intacto and amplia and localizada and otros and fisica
 	print("ROTURA_ZOMBIS perfiles=", completos, " rayos=", rayos, " anatomía=", anatomia, " roce=", roza, " rompe=", rompe, " hueco=", hueco,
 		" disparo=", disparo, " lado_intacto=", intacto, " repetido=", amplia, " mano=", localizada, " piezas=", piezas.size(),
@@ -90,23 +97,35 @@ func comparar_rayos(bloques: Bloques, parte: Node3D) -> bool:
 	return true
 
 
-func probar_arma(mundo: Node3D) -> bool:
+func probar_arma(mundo: Node3D, arma: String, x: float) -> bool:
 	var z := Zombi.new()
 	z.variante_visual = "obrero"
 	z.deambula = false
-	z.position = Vector3(12, 5, 0)
+	z.position = Vector3(x, 5, 0)
 	mundo.add_child(z)
 	z.set_process(false)
 	z.set_physics_process(false)
 	var j := preload("res://escenas/jugador.tscn").instantiate() as Jugador
-	j.position = Vector3(12, 5, 9)
+	j.position = Vector3(x, 5, 9)
 	mundo.add_child(j)
 	j.set_process(false)
 	j.set_physics_process(false)
 	j.get_node("Animador").set_process(false)
 	j.arsenal.set_process(false)
-	j.arsenal.dar_arma("Francotirador", true)
-	j.arsenal._equipar("Francotirador")
+	if arma in ["puno", "patada", "pisoton"]:
+		j.global_position = z.global_position + Vector3.BACK * 2.8
+		j.camara.global_position = j.global_position
+		j.camara.make_current()
+		var blanco := z.centro() + Vector3.BACK * 0.42
+		var miembro: Node3D = j.rig.P.RightHand if arma == "puno" else j.rig.P.RightFoot
+		miembro.global_position = blanco
+		var danio: float = {"puno": 10.0, "patada": 15.0, "pisoton": 30.0}[arma]
+		var contacto := j.arsenal._cc_impacto(arma, {"danio": danio, "alcance": 4.0})
+		var visible := get_nodes_in_group(Efectos.Abanico.GRUPO).any(func(n): return n.global_position.distance_to(blanco) < 1.0)
+		print("IMPACTO ", arma, " contacto=", contacto, " sangre=", visible, " salud=", z.health)
+		return contacto and visible and is_equal_approx(z.health, 100.0 - danio)
+	j.arsenal.dar_arma(arma, true)
+	j.arsenal._equipar(arma)
 	j.arsenal.switching = null
 	j.arsenal.modelo_mano.visible = true
 	j.arsenal.draw_until = -100.0
@@ -114,14 +133,27 @@ func probar_arma(mundo: Node3D) -> bool:
 	j.aiming = true
 	j.en_suelo = true
 	var modelo := j.arsenal.modelo_mano as Node3D
-	var boca := modelo.get_node("Muzzle") as Node3D
 	var pecho: Node3D = z.rig.P.UpperTorso
 	var blanco := pecho.global_position
 	j.camara.global_position = blanco + Vector3.BACK * 9.0
 	j.camara.look_at(blanco)
 	modelo.global_transform = j.camara.global_transform
-	boca.global_transform = j.camara.global_transform
+	var datos: Dictionary = Armas.WEAPONS[arma]
+	var perfil := Bloques.new()
+	perfil.preparar(z.rig.modelo, "UpperTorso")
 	for cuadro in 3:
 		await physics_frame
-	j.arsenal.shoot()
-	return j.arsenal.last_shot > -100.0 and pecho.has_node("BloquesRestantes") and not z.vivo()
+	if datos.Kind == "Gun":
+		var boca := modelo.get_node("Muzzle") as Node3D
+		boca.global_transform = j.camara.global_transform
+		j.arsenal.shoot()
+	else:
+		var entrada := pecho.to_global(Vector3(0, 0, 0.44))
+		j.arsenal._aplicar_contacto_arma(z, "UpperTorso", entrada, datos)
+	var rotura := z._piezas_rotas.get("UpperTorso") as Bloques
+	var perdidos := perfil.bloques_restantes() - rotura.bloques_restantes() if rotura else 0
+	var proporcion := float(perdidos) / perfil.bloques_restantes()
+	var salpica := get_nodes_in_group(Efectos.Abanico.GRUPO).any(func(n): return n.global_position.distance_to(blanco) < 1.6)
+	var vida := is_equal_approx(z.health, maxf(0.0, 100.0 - float(datos.Damage)))
+	print("IMPACTO ", arma, " rotura=", proporcion, " sangre=", salpica, " salud=", z.health)
+	return vida and salpica and pecho.has_node("ChorroSangre") and proporcion > (0.20 if arma in ["Francotirador", "Machete"] else 0.01)

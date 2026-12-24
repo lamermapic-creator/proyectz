@@ -1397,8 +1397,11 @@ func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary) ->
 	var imp_v: Vector3 = look * float(w.Knockback) if man.en_pie() else (look * 0.4 + Vector3.DOWN).normalized() * float(w.Knockback) * 2.5
 	var contundente: bool = str(w.get("Sound", "Flesh")) == "Blunt"
 	var fuerza := clampf(dmg / 45.0, 0.5, 1.5)
+	var rotura := false
 	if man is Zombi:
-		var rotura: bool = man.romper_bloques(pieza, ppos, look, dmg * (0.78 if contundente else 1.0))
+		var entrada := look if man.en_pie() else imp_v.normalized()
+		var factor := 1.52 if equipado in ["Machete", "Hacha"] else 1.20
+		rotura = man.romper_bloques(pieza, ppos, entrada, dmg * factor)
 		if not rotura and (not contundente or crit):
 			Efectos.herida(man.rig.P[pieza], ppos, -look, 0.35 * fuerza, not contundente)
 	var killed: bool = man.recibir_danio(dmg, pieza, imp_v)
@@ -1413,7 +1416,9 @@ func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary) ->
 			man.derribar(look * 38 + Vector3(0, 12, 0), 2.2)
 		else:
 			man.empujar(look * float(w.Knockback) * 0.8, float(w.get("Stagger", 0.45)))
-	Efectos.blood_at(J, ppos, -look, fuerza * (0.55 if contundente else 1.25), 1.0 if contundente else 1.55)
+	# La propia rotura ya emite el chorro y el abanico principal.
+	if not rotura:
+		Efectos.blood_at(J, ppos, -look, fuerza * (1.05 if contundente else 1.45), 1.25)
 	Efectos.sonido(J, "BatHit" if contundente else "Blade", ppos, 0.85)
 	impacto.golpe("golpe", man, pieza, ppos, clampf(dmg / 3.0, 5.0, 18.0), look)
 
@@ -1909,6 +1914,15 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 	if tipo == "pisoton" and pieza == "Head":
 		danio *= float(CC_PISOTON.cabeza)
 	if danio > 0.0:
+		if man is Zombi and tipo in ["puno", "patada", "pisoton"]:
+			var parte: Node3D = man.rig.P[pieza]
+			var mitad: Vector3 = parte.get_meta("size") * 0.5
+			var piel := parte.to_global(parte.to_local(punto).clamp(-mitad, mitad))
+			var energia := danio * (1.85 if tipo == "pisoton" else (1.48 if tipo == "patada" else 1.0))
+			if not man.romper_bloques(pieza, piel, dir_imp, energia):
+				Efectos.blood_at(J, piel, -dir_imp, clampf(energia / 18.0, 0.55, 1.35), 0.8, 0.96)
+				if not parte.has_node("BloquesRestantes"):
+					Efectos.herida(parte, piel, -dir_imp, 0.30, false)
 		# (al que está en el suelo, el golpe sacude su cuerpo desde la pieza: hacia abajo si es un pisotón)
 		var killed: bool = man.recibir_danio(danio, pieza, dir_imp * dv * (4.0 if not man.en_pie() else 1.0))
 		_confirmar(killed, false)

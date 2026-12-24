@@ -232,7 +232,7 @@ func romper_bloques(pieza: String, punto: Vector3, direccion: Vector3, energia: 
 	if not anterior.is_empty() and ahora - int(anterior.cuadro) <= Engine.physics_ticks_per_second * 0.42:
 		if local.distance_squared_to(anterior.local) < 0.29:
 			total += float(anterior.energia)
-	var umbral := 54.0 if "Torso" in pieza else (48.0 if pieza == "Head" else 44.0)
+	var umbral := 30.0 if "Torso" in pieza else (28.0 if pieza == "Head" else 26.0)
 	if total < umbral:
 		_energia_local[pieza] = {"energia": total, "cuadro": ahora, "local": local}
 		return false
@@ -250,9 +250,10 @@ func romper_bloques(pieza: String, punto: Vector3, direccion: Vector3, energia: 
 	if not rotura.impacto(parte, punto, salida, total):
 		return false
 	_piezas_rotas[pieza] = rotura
-	Efectos.blood_at(self, punto, -salida, clampf(total / 64.0, 0.85, 1.65), 0.9)
-	Efectos.chorro(parte, local, parte.global_basis.inverse() * -salida, 1.28, 0.68, 0.11)
-	Efectos.sonido(self, "Sever", punto, clampf(total / 180.0, 0.35, 0.70))
+	Efectos.blood_at(self, punto, -salida, clampf(total / 40.0, 1.15, 2.1), 0.90, 0.94)
+	Efectos.chorro(parte, local, parte.global_basis.inverse() * -salida, clampf(total / 31.0, 1.22, 1.9), 0.92, 0.11)
+	if total >= 48.0:
+		Efectos.sonido(self, "Sever", punto, clampf(total / 180.0, 0.35, 0.70))
 	return true
 
 

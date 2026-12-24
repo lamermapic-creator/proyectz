@@ -175,7 +175,10 @@ func probar_rafaga(mundo: Node3D) -> bool:
 	for i in 12:
 		Efectos.blood_at(mundo, origen, Vector3.UP)
 	var antes := Efectos.GotaSangre.activas
-	Efectos.blood_at(mundo, origen, Vector3.UP)
+	var nuevo := origen + Vector3.RIGHT * 5.0
+	Efectos.blood_at(mundo, nuevo, Vector3.UP)
+	var abanicos := get_nodes_in_group(Efectos.Abanico.GRUPO)
+	var visible := abanicos.size() == Efectos.Abanico.MAXIMOS and abanicos.any(func(n): return n.global_position == nuevo)
 	var ultimo_lote := Efectos.GotaSangre.activas - antes
 	var compartida := Efectos._mat_cache["salpicadura"] as ArrayMesh
 	var grupos := 0
@@ -183,5 +186,5 @@ func probar_rafaga(mundo: Node3D) -> bool:
 		if hijo is Efectos.GotaSangre and hijo.mesh == compartida:
 			grupos += 1
 	print("RAFAGA primer_lote=", primer_lote, " ultimo_lote=", ultimo_lote, " grupos=", grupos)
-	return primer_lote > ultimo_lote and ultimo_lote > 0 and grupos > 1 and compartida.get_surface_count() == 1 \
+	return visible and primer_lote > ultimo_lote and ultimo_lote > 0 and grupos > 1 and compartida.get_surface_count() == 1 \
 		and Efectos.GotaSangre.activas <= Efectos.GotaSangre.MAXIMAS

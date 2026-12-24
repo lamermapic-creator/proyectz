@@ -1,3 +1,10 @@
+## Sangre y destrucción durante el combate
+
+- El rifle, la pistola y el bate ya pueden romper bloques del torso en el primer impacto cercano. Machete, hacha y francotirador abren huecos mayores con bordes irregulares y ensangrentados. Se mantienen el daño a la salud y las condiciones de separación del cuello.
+- Los puñetazos y las patadas con daño dejan sangre en el punto de contacto. Los pisotones y los impactos repetidos pueden romper bloques. Los golpes sobre cuerpos caídos siguen la dirección descendente del arma.
+- Cada salpicadura cercana añade 64 gotas finas en una malla compartida. Al alcanzar diez salpicaduras simultáneas se reutiliza la más antigua. Las gotas físicas siguen dejando manchas y regueros o se disuelven al entrar al agua.
+- Se eliminó la ordenación de los bloques arrancados. El cálculo del borde de la herida comparte la comprobación de caras visibles. Las pruebas cubren impactos con armas de fuego, armas blancas, bate, puño, patada y pisotón.
+
 ## Atropellos en curva y sangre en combate
 
 - La moto barre las dos ruedas, el chasis, el manillar y el volumen del piloto entre la orientación anterior y la siguiente. Para el empuje cuenta la velocidad en el punto de contacto, incluido el giro. Los roces conservan el desplazamiento tangencial.

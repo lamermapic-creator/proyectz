@@ -36,12 +36,12 @@ func impacto(parte: Node3D, punto: Vector3, direccion: Vector3, energia: float) 
 	var local := parte.to_local(punto)
 	var adelante := (parte.global_basis.inverse() * direccion).normalized()
 	var seleccion: Array[Vector3i] = []
-	var profundidad := lerpf(0.135, 0.46, smoothstep(52.0, 180.0, energia)) * maxf(0.95, sqrt(_paso / 0.20))
-	var radio := lerpf(0.25, 0.55, smoothstep(48.0, 165.0, energia)) * maxf(0.95, sqrt(_paso / 0.20))
+	var profundidad := lerpf(0.12, 0.43, smoothstep(26.0, 105.0, energia)) * maxf(0.95, sqrt(_paso / 0.20))
+	var radio := lerpf(0.265, 0.72, smoothstep(20.0, 128.0, energia)) * maxf(0.95, sqrt(_paso / 0.20))
 	var centro := local + adelante * profundidad
-	var margen := Vector3.ONE * radio * 1.10
-	var minimo := Vector3i(((centro - margen) / _paso).floor())
-	var maximo := Vector3i(((centro + margen) / _paso).ceil())
+	var margen := Vector3.ONE * radio * 1.20
+	var minimo := Vector3i(((centro - margen).max(_limites.position) / _paso).ceil())
+	var maximo := Vector3i(((centro + margen).min(_limites.end) / _paso).floor())
 	for x in range(minimo.x, maximo.x + 1):
 		for y in range(minimo.y, maximo.y + 1):
 			for z in range(minimo.z, maximo.z + 1):
@@ -50,15 +50,17 @@ func impacto(parte: Node3D, punto: Vector3, direccion: Vector3, energia: float) 
 					continue
 				var delta := Vector3(celda) * _paso - centro
 				var eje := delta.dot(adelante)
-				if delta.length_squared() - eje * eje * 0.17 < radio * radio:
+				# Mantener el contorno irregular en las mismas celdas al repetir el impacto.
+				var fibra := float(posmod(x * 37 + y * 61 + z * 23 + x * z * 7, 17)) / 16.0
+				if delta.length_squared() - eje * eje * 0.17 < radio * radio * (0.84 + 0.34 * fibra):
 					seleccion.append(celda)
 	if seleccion.is_empty():
 		return false
-	seleccion.sort_custom(func(a: Vector3i, b: Vector3i):
-		return (Vector3(a) * _paso).distance_squared_to(local) < (Vector3(b) * _paso).distance_squared_to(local))
+	# Muestrear el volumen ya recorrido en vez de ordenar cada celda por
+	# distancia para soltar solo unos pocos fragmentos.
 	var arbol := parte.get_tree()
 	var presupuesto := maxi(0, MAX_ESCOMBROS - arbol.get_node_count_in_group(GRUPO))
-	var limite := mini(presupuesto, 7)
+	var limite := mini(presupuesto, 3 if energia < 45.0 else 7)
 	var intervalo := maxi(1, ceili(float(seleccion.size()) / maxi(1, limite)))
 	for i in seleccion.size():
 		var celda := seleccion[i]
@@ -138,19 +140,36 @@ func _reconstruir() -> void:
 	var indices := PackedInt32Array()
 	var mitad := _paso * 0.5
 	var paleta: PackedInt32Array = DATOS.get_meta("tejidos")
+	var ejes := PackedVector3Array()
 	for cara: Vector3i in CARAS:
-		var normal := Vector3(cara)
-		var x := (Vector3.UP if cara.y == 0 else Vector3.RIGHT).cross(normal) * mitad
-		var y := normal.cross(x)
-		for celda: Vector3i in _vivos:
-			var vecina := celda + cara
-			if _vivos.has(vecina):
+		ejes.append((Vector3.UP if cara.y == 0 else Vector3.RIGHT).cross(Vector3(cara)) * mitad)
+	# La misma consulta que descarta las caras internas marca el borde
+	# ensangrentado. Se hace una sola vez por reconstrucción de la pieza.
+	for celda: Vector3i in _vivos:
+		var expuestas := 0
+		var heridas := 0
+		for lado in 6:
+			var vecina: Vector3i = celda + CARAS[lado]
+			if not _vivos.has(vecina):
+				expuestas |= 1 << lado
+				if _extraidos.has(vecina):
+					heridas |= 1 << lado
+		if expuestas == 0:
+			continue
+		var datos: int = _vivos[celda]
+		var piel := _color(datos)
+		var interior := piel
+		if heridas != 0:
+			var tinte := float(posmod(celda.x * 3 + celda.y * 7 + celda.z, 11)) / 10.0
+			interior = _color(paleta[datos >> 24]).darkened(tinte * 0.2)
+			piel = piel.lerp(Color("970b15"), 0.80)
+		for lado in 6:
+			if not (expuestas & (1 << lado)):
 				continue
-			var datos: int = _vivos[celda]
-			var color := _color(datos)
-			if _extraidos.has(vecina):
-				var tinte := float(posmod(celda.x * 3 + celda.y * 7 + celda.z, 11)) / 10.0
-				color = _color(paleta[datos >> 24]).darkened(tinte * 0.2)
+			var normal := Vector3(CARAS[lado])
+			var x := ejes[lado]
+			var y := normal.cross(x)
+			var color := interior if heridas & (1 << lado) else piel
 			var p := Vector3(celda) * _paso + normal * mitad
 			var i := vertices.size()
 			vertices.append(p - x - y)
@@ -160,7 +179,12 @@ func _reconstruir() -> void:
 			for vertice in 4:
 				normales.append(normal)
 				colores.append(color)
-			indices.append_array(PackedInt32Array([i, i + 2, i + 1, i, i + 3, i + 2]))
+			indices.append(i)
+			indices.append(i + 2)
+			indices.append(i + 1)
+			indices.append(i)
+			indices.append(i + 3)
+			indices.append(i + 2)
 	var datos := []
 	datos.resize(Mesh.ARRAY_MAX)
 	datos[Mesh.ARRAY_VERTEX] = vertices

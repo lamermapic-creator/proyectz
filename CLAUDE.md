@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Sangre del combate. Mantener separadas la energía de rotura, la salud y la lesión del cuello. `Abanico` usa un MultiMesh compartido para la pulverización y reutiliza el efecto más antiguo cuando se llena el grupo. Las manchas dependen de las gotas físicas. Comprobar la sangre del golpe más reciente en `tests/heridas_zombi.gd` y la pérdida de bloques por arma en `tests/rotura_zombis.gd`.
+
 - Giros y salpicaduras. Conservar los casos de giro con A y D y barrido de la rueda trasera en ambos sentidos de `tests/contactos_moto.gd`. La velocidad local depende del cambio de orientación. En `tests/heridas_zombi.gd` probar la ráfaga con el presupuesto vacío antes de las demás heridas. Las gotas satélite comparten trayectoria y no añaden rayos de física.
 
 - Atropellos y agua. Conservar la medición de avance real en `tests/contactos_moto.gd` durante varios pasos tras el golpe. Comprobar también que el núcleo de las piezas del ragdoll no penetre en la moto ni el piloto. El carenado convexo solo interviene en la capa de contacto. El barrido solo limita el avance ante un objetivo que permanece de pie. Jolt resuelve las piezas caídas. En el Canal y la piscina, mantener el balance de presión al borde del muro y el muestreo bilineal de la altura local para la física.
