@@ -171,7 +171,7 @@ static func direccion_astro(ciclo: CicloDiaNoche) -> Vector3:
 	if sol.y > horizonte and ciclo.fraccion_dia() > 0.04:
 		return sol
 	var luna := ciclo.direccion_luna()
-	if luna.y > horizonte and ciclo.energia_luz() >= energia_min and ciclo.fraccion_noche() > 0.35:
+	if luna.y > horizonte and ciclo.energia_lunar() >= energia_min and ciclo.fraccion_noche() > 0.35:
 		return luna
 	return Vector3.ZERO
 

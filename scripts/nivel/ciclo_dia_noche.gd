@@ -190,6 +190,10 @@ func poner_indice_fase(indice: int) -> void:
 	_aplicar()
 
 
+func energia_lunar() -> float:
+	return _luna_luz.light_energy if is_instance_valid(_luna_luz) else 0.0
+
+
 func energia_luz() -> float:
 	return _energia_luz
 

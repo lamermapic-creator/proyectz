@@ -48,6 +48,7 @@ class Pista extends RefCounted:
 	var t: float
 	var fuerza: float
 	var del_jugador: bool
+	var visual := false # observación propia o aviso recibido, nunca solo ruido
 
 	func _init(p: Vector3, tt: float, f: float, j: bool) -> void:
 		pos = p
@@ -431,7 +432,10 @@ func _oir_distraccion(pos: Vector3, fuerza: float) -> void:
 		_mirada_pos = pos
 		_reaccion_hasta = reloj + 0.38
 		return
+	var anterior := pista
 	_percibir(pos, efectiva, false)
+	if pista == anterior:
+		return
 	var dz := _director()
 	if dz != null:
 		dz.notar_distraccion(self, pos, efectiva)
@@ -516,7 +520,10 @@ func _notar_golpe(impulso: Vector3) -> void:
 	var j := _jugador()
 	if j == null or estado == Estado.MUERTO:
 		return
-	if _visto or (_dist_h(j.global_position) <= float(C.ZOMBI.HeridaCerca) and absf(j.global_position.y - global_position.y) < 8.0):
+	# _visto persiste brevemente tras una oclusión. Solo una percepción actual
+	# permite leer la posición en vivo, incluso a corta distancia.
+	var cerca := _dist_h(j.global_position) <= float(C.ZOMBI.HeridaCerca) and absf(j.global_position.y - global_position.y) < 8.0
+	if (_visto and not ciegos and _cuanto_ve() > 0.0) or (cerca and _alcanzable(j)):
 		_percibir(j.global_position, 1.0, true)
 		if en_pie():
 			var de_cerca := -Rbx.flat(impulso)
@@ -751,6 +758,7 @@ func _perder_vista() -> void:
 	destino = _punto_tras_occlusion(destino, _busqueda_dir)
 	destino = _punto_navegable(destino)
 	pista = Pista.new(destino, reloj, 1.0, true)
+	pista.visual = true
 	if estado == Estado.PERSEGUIR or estado == Estado.INVESTIGAR:
 		_ir_a(destino)
 	var dz_perdida := _director()
@@ -961,9 +969,6 @@ func _preparar_busqueda() -> void:
 		_buscar_limite = float(C.ZOMBI.ContencionTiempo)
 		return
 	_buscar_limite = float(C.ZOMBI.BuscarTiempo)
-	var dz_cont := _director()
-	if dz_cont != null:
-		dz_cont.notar_perdida_vista(self)
 	var base := pista.pos
 	var dir := _busqueda_dir
 	if dir.length() < 0.1:
@@ -972,9 +977,9 @@ func _preparar_busqueda() -> void:
 		dir = dir.normalized() if dir.length() > 0.1 else Vector3(sin(_var), 0, cos(_var))
 	var dz := _director()
 	if dz:
+		# Una asignación vacía significa que el grupo ya cubre el sector.
 		_busqueda = dz.asignar_busqueda(self, base, dir, int(C.ZOMBI.BuscarPuntos))
-		if not _busqueda.is_empty():
-			return
+		return
 	var radio := float(C.ZOMBI.BuscarRadio)
 	for p in candidatos_busqueda_tactica(base, dir):
 		if _busqueda.size() >= int(C.ZOMBI.BuscarPuntos):
@@ -1006,8 +1011,7 @@ func _preparar_busqueda_herida() -> void:
 	var dz := _director()
 	if dz:
 		_busqueda = dz.asignar_busqueda(self, base, dir, n)
-		if not _busqueda.is_empty():
-			return
+		return
 	var radio := float(C.ZOMBI.BuscarRadio) * (1.15 if _herida_golpes > 1 else 0.85)
 	for i in n:
 		var ang := 0.0 if i == 0 else (0.55 + 0.25 * float(i)) * (1.0 if i % 2 == 1 else -1.0)
@@ -1931,7 +1935,10 @@ func recibir_alerta_jauria(pos: Vector3, vel: Vector3, confianza: float, saltos:
 	_ultima_vista_vel = vel
 	if Rbx.flat(vel).length() > 1.0:
 		_busqueda_dir = Rbx.flat(vel).normalized()
+	var anterior := pista
 	_percibir(pos, confianza, true)
+	if pista != anterior:
+		pista.visual = true
 	# Un relevo como máximo: el director lo entrega en el mismo vaciado, sin cascada.
 	# El enfriamiento arranca al oír el aviso, para que ver después no reabra la cadena.
 	if saltos < int(C.ZOMBI.JauriaSaltos) and reloj - _jauria_emit_t >= float(C.ZOMBI.JauriaEnfriamiento):

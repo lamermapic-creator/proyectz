@@ -46,13 +46,13 @@ var _cola_alertas: Array[Dictionary] = []
 var _entregando := false
 var _roles_activos := false
 ## Coordinación de distracciones: se agrupa al oír, no en cada fotograma.
-var _dist_oyentes: Array[Zombi] = []
+var _dist_oyentes := {} # oyente -> pista aceptada al oír ese impacto
 var _dist_foco := Vector3.ZERO
 var _dist_pendiente := false
 ## Contención al perder de vista: vigías y buscadores, con tiempo acotado.
 var _contencion_activa := false
 var _contencion_t := -99.0
-var _contencion_pendiente := false
+var _perdidas := {} # testigo -> pista al perder la visión
 
 
 ## Hornea la navegación con la geometría (StaticBody3D, capa 1) que cuelga de "geometria".
@@ -537,8 +537,7 @@ func notar_distraccion(z: Zombi, pos: Vector3, _fuerza: float) -> void:
 	if _dist_pendiente and _dist_foco.distance_to(pos) > 2.5:
 		_coordinar_distraccion()
 	_dist_foco = pos
-	if z not in _dist_oyentes:
-		_dist_oyentes.append(z)
+	_dist_oyentes[z] = z.pista
 	if not _dist_pendiente:
 		_dist_pendiente = true
 		call_deferred("_coordinar_distraccion")
@@ -549,7 +548,7 @@ func _coordinar_distraccion() -> void:
 	var foco := _dist_foco
 	var oyentes: Array[Zombi] = []
 	for z in _dist_oyentes:
-		if z != null and is_instance_valid(z) and z.en_pie() and not z._visto:
+		if is_instance_valid(z) and z.en_pie() and not z._visto and z.pista == _dist_oyentes[z]:
 			oyentes.append(z)
 	_dist_oyentes.clear()
 	if oyentes.size() <= 1:
@@ -585,39 +584,48 @@ func _asignar_destino_ruido(z: Zombi, punto: Vector3, foco: Vector3) -> void:
 
 ## Un perseguidor dejó de ver: reparte buscadores y 1–2 vigías, sin leer al jugador.
 func notar_perdida_vista(z: Zombi) -> void:
-	if z == null or not z.en_pie():
+	if not is_instance_valid(z) or not z.en_pie() or z.pista == null or not z.pista.visual:
 		return
-	_contencion_t = _ahora()
-	if not _contencion_pendiente:
-		_contencion_pendiente = true
-		call_deferred("_asignar_contencion")
+	if _perdidas.is_empty():
+		call_deferred("_repartir_contencion")
+	_perdidas[z] = z.pista
 
 
-func _asignar_contencion() -> void:
-	_contencion_pendiente = false
+func _repartir_contencion() -> void:
+	# Un aviso más reciente puede haber sustituido la pista del primer testigo.
+	# Solo se usan observaciones aún vigentes, una por grupo en este paso.
+	var asignados := {}
+	var pendientes := _perdidas
+	_perdidas = {}
+	for z in pendientes:
+		if not is_instance_valid(z) or asignados.has(z) or not z.en_pie() or z._visto:
+			continue
+		if z.pista == pendientes[z]:
+			_asignar_contencion(z, asignados)
+
+
+func _asignar_contencion(origen: Zombi, asignados: Dictionary) -> void:
+	# La salida se calcula con la observación que motivó esta pérdida.
+	# Otra jauría puede haber actualizado la memoria global en el mismo tick.
+	var presa := origen._ultima_vista_pos
+	var vel := Rbx.flat(origen._ultima_vista_vel)
 	var grupo: Array[Zombi] = []
 	for z in _vivos():
-		if z == null or not z.en_pie() or z._visto:
+		if z == null or asignados.has(z) or not z.en_pie() or z._visto or z.pista == null or not z.pista.visual:
 			continue
-		if z.pista != null and z.pista.del_jugador \
-				and (z.estado == Zombi.Estado.INVESTIGAR or z.estado == Zombi.Estado.PERSEGUIR \
-				or z.estado == Zombi.Estado.BUSCAR):
+		if z.reloj - z.pista.t > float(C.ZOMBI.JauriaMemoria):
+			continue
+		var mismo_aviso := origen._jauria_gen > 0 and z._jauria_gen == origen._jauria_gen
+		# Dos testigos directos pueden haber visto la misma huida sin oírse.
+		var testigo_local := z.reloj - z._ultima_vista_t <= float(C.ZOMBI.JauriaMemoria) \
+				and z._ultima_vista_pos.distance_to(presa) <= float(C.ZOMBI.ContencionSalida) \
+				and z.global_position.distance_to(origen.global_position) <= float(C.ZOMBI.JauriaRadio)
+		if z != origen and not mismo_aviso and not testigo_local:
+			continue
+		if z.estado in [Zombi.Estado.INVESTIGAR, Zombi.Estado.PERSEGUIR, Zombi.Estado.BUSCAR]:
 			grupo.append(z)
-		elif z.rol_vigia:
-			z.rol_vigia = false
 	if grupo.size() < int(C.ZOMBI.ContencionGrupoMin):
-		for z in grupo:
-			z.rol_vigia = false
-		_contencion_activa = false
 		return
-	var presa := jauria_pos
-	var vel := Rbx.flat(jauria_vel)
-	if confianza_jauria() <= 0.05:
-		for z in grupo:
-			if z._ultima_vista_pos != Vector3.ZERO:
-				presa = z._ultima_vista_pos
-				vel = Rbx.flat(z._ultima_vista_vel)
-				break
 	var eje := vel
 	if eje.length() < 0.35:
 		var centro := Vector3.ZERO
@@ -641,12 +649,14 @@ func _asignar_contencion() -> void:
 	_roles_activos = true
 	for i in orden.size():
 		var z := orden[i]
+		asignados[z] = true
 		if i < n_vigias:
 			var signo := -1.0 if i == 0 else 1.0
 			if n_vigias == 1:
 				signo = 0.0
 			var cand := salida + lado * (4.2 * signo)
 			var punto := z._punto_navegable(cand)
+			liberar_busqueda(z)
 			z.asignar_vigia(punto, eje)
 			_busqueda_claims.append({"zombi": z, "pos": punto, "t": _ahora()})
 		else:
