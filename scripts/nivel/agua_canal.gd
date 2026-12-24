@@ -125,7 +125,7 @@ func altura_en(posicion_mundo: Vector3) -> float:
 	var altura := global_position.y
 	for onda in _ondas:
 		altura += onda.z * sin(p.dot(Vector2(onda.x, onda.y)) - _t * onda.w)
-	return altura
+	return altura + clampf(_superficie.muestra(p), -0.18, 0.18)
 
 
 func contiene_xz(punto: Vector3) -> bool:
@@ -376,7 +376,7 @@ func _physics_process(dt: float) -> void:
 				_ropa_mojada[id] = RopaMojada.new(cuerpo)
 		if cuerpo is Moto:
 			var ancho := 0.40 + absf(cuerpo.global_basis.x.dot(Rbx.flat(velocidad).normalized())) * 0.45
-			_registrar_estela(cuerpo, pies, velocidad, profundidad, ancho)
+			_registrar_estela(cuerpo, pies, velocidad, profundidad, ancho, dt)
 
 	_actualizar_ropa_mojada(dt)
 	_superficie.avanzar(dt)
@@ -480,7 +480,7 @@ func _paso_rigido(cuerpo: RigidBody3D, dt: float) -> void:
 		_sumergidos[id] = true
 		if velocidad.y < -1.1:
 			var intensidad := clampf(-velocidad.y * sqrt(cuerpo.mass) * 0.065, 0.06, 1.0)
-			impacto_agua(punto, velocidad, intensidad, maxf(0.12, radio))
+			impacto_agua(punto, velocidad, intensidad, maxf(0.12, radio), true)
 			var freno := minf(0.52, intensidad * 0.58) * minf(1.0, inmersion * 2.0)
 			cuerpo.apply_central_impulse(relativa * (cuerpo.mass * freno))
 	# Integración exponencial para que el arrastre no invierta la velocidad al cruzar deprisa.
@@ -490,7 +490,7 @@ func _paso_rigido(cuerpo: RigidBody3D, dt: float) -> void:
 	cuerpo.apply_torque(-cuerpo.angular_velocity * (cuerpo.mass * radio * radio * 3.5 * inmersion))
 	var contacto_superficie := 1.0 - smoothstep(radio * 0.5, radio + 0.26, profundidad)
 	var ancho := _ancho_superficie(id, velocidad, radio)
-	_registrar_estela(cuerpo, punto, velocidad, (profundidad + radio) * contacto_superficie, ancho)
+	_registrar_estela(cuerpo, punto, velocidad, (profundidad + radio) * contacto_superficie, ancho, dt)
 
 
 func _ancho_superficie(id: int, velocidad: Vector3, radio: float) -> float:
@@ -545,7 +545,7 @@ func _process(dt: float) -> void:
 	_actualizar_rastros = false
 
 
-func _registrar_estela(cuerpo: Node3D, punto: Vector3, velocidad: Vector3, inmersion: float, radio: float) -> void:
+func _registrar_estela(cuerpo: Node3D, punto: Vector3, velocidad: Vector3, inmersion: float, radio: float, dt: float) -> void:
 	var id := cuerpo.get_instance_id()
 	var rumbo := Vector2(velocidad.x, velocidad.z)
 	var rapidez := rumbo.length()
@@ -557,6 +557,11 @@ func _registrar_estela(cuerpo: Node3D, punto: Vector3, velocidad: Vector3, inmer
 	var posicion := Vector2(punto.x, punto.z)
 	var fuerza := smoothstep(0.035, 0.61, inmersion) * smoothstep(0.50, 6.5, relativa.length())
 	fuerza *= lerpf(0.12, 1.0, smoothstep(0.06, 0.48, radio))
+	# El frente de presión viaja con el objeto y sigue propagándose al parar.
+	# Integrar por tiempo evita que el empuje cambie con los FPS.
+	if fuerza > 0.04 and _superficie.abarca(posicion):
+		var proa := posicion + eje * radio * 0.65
+		_superficie.empujar(proa, relativa, clampf(radio, 0.51, 1.15), fuerza * dt * 31.0)
 	var largo := clampf(rapidez * 0.24, 0.56, 2.50)
 	var frente := Vector4(posicion.x, posicion.y, _t, fuerza)
 	var perfil := Vector4(eje.x, eje.y, radio, largo)

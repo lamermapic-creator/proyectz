@@ -36,11 +36,12 @@ func probar() -> void:
 	var rueda := moto._contacto_moto.get_node("Rueda_del") as CollisionShape3D
 	var tren := await lanzar(mundo, rueda.global_position, moto._contacto_moto, moto.derecha())
 	var piloto := await lanzar(mundo, pecho.global_position, moto._contacto_piloto, moto.derecha())
+	var continuo := await probar_avance(mundo, moto)
 	var marcha := await probar_en_marcha(mundo, moto)
 	var suelo := await probar_cadaver(mundo, moto)
 	var lento := await probar_contacto_lento(mundo, moto)
 	var lado := await probar_lado(mundo, moto)
-	var fallos := int(not tren) + int(not piloto) + int(not marcha) + int(not suelo) + int(not lento) + int(not lado)
+	var fallos := int(not continuo) + int(not tren) + int(not piloto) + int(not marcha) + int(not suelo) + int(not lento) + int(not lado)
 	print("CONTACTOS_MOTO rueda=", tren, " piloto=", piloto, " marcha=", marcha,
 		" cadaver=", suelo, " contacto_lento=", lento, " lateral=", lado, " fallos=", fallos)
 	quit(int(fallos > 0))
@@ -150,3 +151,31 @@ func probar_lado(mundo: Node3D, referencia: Moto) -> bool:
 	await cuadros(2)
 	var golpe := moto._barrer_contacto_objetivo(derecha * 0.70, moto.adelante(), Basis.IDENTITY)
 	return golpe.get("cuerpo") == z and float(golpe.get("recorrido", 1.0)) < 0.7
+
+
+func probar_avance(mundo: Node3D, moto: Moto) -> bool:
+	var f := moto.adelante()
+	var z := Zombi.new()
+	z.variante_visual = "civil"
+	z.deambula = false
+	z.position = moto.global_position + f * 5.0 + Vector3.UP * 3.1
+	mundo.add_child(z)
+	await cuadros(2)
+	var inicio := z.global_position
+	moto.vel_h = f * 42.0
+	var p := moto.global_position
+	var minimo := INF
+	var previo := moto.atropellos
+	for i in 18:
+		await physics_frame
+		if moto.atropellos > previo:
+			var real := (moto.global_position - p).dot(f)
+			minimo = minf(minimo, real * Engine.physics_ticks_per_second)
+		p = moto.global_position
+	var traslado := (z._ragdoll.torso().global_position - inicio).dot(f) if is_instance_valid(z._ragdoll) else 0.0
+	print("AVANCE_REAL mínimo=", minimo, " traslado_zombi=", traslado)
+	var ok := moto.atropellos == previo + 1 and minimo > 24.0 and traslado > 1.0 and moto.piloto != null
+	z.queue_free()
+	moto.vel_h = Vector3.ZERO
+	await cuadros(3)
+	return ok

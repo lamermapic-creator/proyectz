@@ -18,6 +18,7 @@ var _siguiente := PackedFloat32Array()
 var _velocidad := PackedFloat32Array()
 var _atenuacion := PackedFloat32Array()
 var _vecinas := PackedInt32Array()
+var _pesos := PackedVector2Array()
 var _agua := PackedByteArray()
 var _minimo := Vector2.ZERO
 var _maximo := Vector2.ZERO
@@ -39,6 +40,7 @@ func preparar(centro: Vector2, tamano: Vector2, corriente: Vector2) -> void:
 	_atenuacion.resize(cantidad)
 	_vecinas.resize(cantidad * 4)
 	_agua.resize(cantidad)
+	_pesos.resize(cantidad)
 	origen = _centrar(centro)
 	_calcular_bordes()
 
@@ -121,7 +123,8 @@ func empujar(punto: Vector2, direccion: Vector2, radio: float, fuerza: float) ->
 		return
 	var eje := direccion.normalized()
 	var frente := eje * 0.72
-	var cambio := false
+	var hundida := 0.0
+	var elevada := 0.0
 	for y in range(desde_y, hasta_y):
 		for x in range(desde_x, hasta_x):
 			var i := y * CELDAS + x
@@ -132,10 +135,21 @@ func empujar(punto: Vector2, direccion: Vector2, radio: float, fuerza: float) ->
 			var avance := d.dot(eje)
 			var presion := exp(-delta.length_squared() * 2.7)
 			var desplazada := exp(-d.length_squared() * 0.78 - avance * avance * 0.52) * 0.35
-			_velocidad[i] += (desplazada - presion) * fuerza
-			cambio = true
-	if cambio:
-		_restante = 3.0
+			_pesos[i] = Vector2(presion, desplazada)
+			hundida += presion
+			elevada += desplazada
+	# Incluso junto al muro debe subir el mismo volumen que baja. Limitar
+	# ambas partes si apenas queda espacio para formar la cresta.
+	if minf(hundida, elevada) < 0.0001:
+		return
+	var volumen := minf(hundida, elevada * 1.6) * fuerza
+	var escala := Vector2(-volumen / hundida, volumen / elevada)
+	for y in range(desde_y, hasta_y):
+		for x in range(desde_x, hasta_x):
+			var i := y * CELDAS + x
+			if _agua[i]:
+				_velocidad[i] += _pesos[i].dot(escala)
+	_restante = 3.0
 
 
 func avanzar(dt: float) -> void:
@@ -188,10 +202,20 @@ func abarca(punto: Vector2) -> bool:
 
 
 func muestra(punto: Vector2) -> float:
-	var celda := Vector2i(((punto - origen) / PASO).round())
-	if celda.x < 0 or celda.x >= CELDAS or celda.y < 0 or celda.y >= CELDAS:
+	if _restante <= 0.0 or punto.x < _minimo.x or punto.x > _maximo.x or punto.y < _minimo.y or punto.y > _maximo.y:
 		return 0.0
-	return _altura[celda.y * CELDAS + celda.x]
+	# Igual que el filtro lineal del material, con origen en el centro del texel.
+	var xy := (punto - origen) / PASO
+	var borde := minf(minf(xy.x, xy.y), CELDAS - 1.0 - maxf(xy.x, xy.y))
+	if borde <= -0.5:
+		return 0.0
+	var x := clampi(floori(xy.x), 0, CELDAS - 2)
+	var y := clampi(floori(xy.y), 0, CELDAS - 2)
+	var i := x + y * CELDAS
+	var u := clampf(xy.x - x, 0.0, 1.0)
+	var a := lerpf(_altura[i], _altura[i + 1], u)
+	var b := lerpf(_altura[i + CELDAS], _altura[i + CELDAS + 1], u)
+	return lerpf(a, b, clampf(xy.y - y, 0.0, 1.0)) * smoothstep(0.0, 0.036, (borde + 0.5) / CELDAS)
 
 
 func fraccion(subcuadro: float) -> float:

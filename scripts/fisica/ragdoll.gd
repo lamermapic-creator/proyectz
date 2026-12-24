@@ -554,7 +554,7 @@ func excluir_guia_moto(guia: PhysicsBody3D) -> void:
 		b.add_collision_exception_with(guia)
 
 
-func contacto_moto(pieza: String, punto: Vector3, delta: Vector3) -> void:
+func contacto_moto(pieza: String, punto: Vector3, delta: Vector3, traslado := Vector3.ZERO) -> void:
 	if cuerpos.is_empty() or _mezcla >= 0.0:
 		return
 	pieza = pieza if cuerpos.has(pieza) else "UpperTorso"
@@ -562,6 +562,11 @@ func contacto_moto(pieza: String, punto: Vector3, delta: Vector3) -> void:
 	if _fase == 0:
 		# El impacto llega antes de que el neumático recorra otro paso de física.
 		_arrancar()
+	# Al perder el apoyo el tronco también adquiere velocidad. El impulso
+	# local añade el giro, sin arrastrar todo el peso por una articulación.
+	if not traslado.is_zero_approx():
+		for parte: RigidBody3D in cuerpos.values():
+			parte.apply_central_impulse(traslado * parte.mass)
 	var local := b.to_local(punto)
 	_aplicar_impulso_local(pieza, delta * b.mass, local)
 

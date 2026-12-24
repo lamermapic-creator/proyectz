@@ -46,6 +46,19 @@ func _probar_disparo() -> bool:
 	return blanco.health < vida and blanco.vivo()
 
 
+func _probar_nivel_local(agua: Node) -> bool:
+	# Comparar dentro del mismo tick para excluir el oleaje ambiental.
+	var centro: Vector3 = agua.global_position
+	agua._superficie.enfocar(Vector2(centro.x, centro.z))
+	var inicial: float = agua.altura_en(centro)
+	agua.impacto_agua(centro, Vector3.DOWN * 10.0, 0.8, 0.7, true)
+	agua._superficie.avanzar(1.0 / 30.0)
+	var cambio: float = agua.altura_en(centro) - inicial
+	var onda: float = agua._superficie.muestra(Vector2(centro.x, centro.z))
+	print("NIVEL_LOCAL cambio=", cambio, " onda=", onda)
+	return cambio < -0.02 and absf(cambio - clampf(onda, -0.18, 0.18)) < 0.00001
+
+
 func _probar_estela(agua: Node) -> bool:
 	var caja := RigidBody3D.new()
 	caja.gravity_scale = 0.0
@@ -59,6 +72,10 @@ func _probar_estela(agua: Node) -> bool:
 	caja.add_child(forma)
 	current_scene.add_child(caja)
 	var id := caja.get_instance_id()
+	var cam := Camera3D.new()
+	current_scene.add_child(cam)
+	cam.global_position = caja.position + Vector3.UP * 5.0
+	cam.make_current()
 	var anillos: int = agua._indice
 	for i in 19:
 		caja.linear_velocity = Vector3(4.8, 0.0, 0.0)
@@ -68,6 +85,8 @@ func _probar_estela(agua: Node) -> bool:
 		caja.linear_velocity = Vector3(0.0, 0.0, -4.8)
 		await physics_frame
 	var tramo_z: Vector4 = agua._emisores.get(id, {}).get("perfil", Vector4.ZERO)
+	var presion: bool = agua._superficie.altura_maxima > 0.001
+	cam.queue_free()
 	var sigue_el_giro := tramo_x.x > 0.93 and tramo_z.y < -0.93
 	var ancho := tramo_x.z > tramo_z.z + 0.36
 	caja.linear_velocity = Vector3.ZERO
@@ -77,9 +96,9 @@ func _probar_estela(agua: Node) -> bool:
 	caja.queue_free()
 	await _esperar(155)
 	var se_disipa: bool = agua._estelas.is_empty()
-	print("ESTELA rumbo=", sigue_el_giro, " huella=", ancho, " se_frena=", quedan_ondas,
+	print("ESTELA presión=", presion, " rumbo=", sigue_el_giro, " huella=", ancho, " se_frena=", quedan_ondas,
 		" sin_anillos=", sin_anillos, " se_disipa=", se_disipa)
-	return sigue_el_giro and ancho and quedan_ondas and sin_anillos and se_disipa
+	return presion and sigue_el_giro and ancho and quedan_ondas and sin_anillos and se_disipa
 
 
 func _probar_salto(j: Jugador, agua: Node, fondo: Vector3) -> bool:
@@ -242,7 +261,7 @@ func probar() -> void:
 	var gotas_ok := _probar_gotas(agua)
 	var disparo_ok := await _probar_disparo()
 	print("ALCANCE_SUMERGIDO ok=", disparo_ok)
-	var ok := gotas_ok and salto_ok and estela_ok and disparo_ok and cambian_olas and andar_ok and moto_ok and flota and sangre_ok and casquillo_ok and cruce_ok
+	var ok := _probar_nivel_local(agua) and gotas_ok and salto_ok and estela_ok and disparo_ok and cambian_olas and andar_ok and moto_ok and flota and sangre_ok and casquillo_ok and cruce_ok
 	print("AGUA_CANAL jugador=", velocidad_mojado, "/", velocidad_seco, " profundidad=", profundidad,
 		" moto=", v_mojada, "/", v_seca, " profundidad moto=", moto_mojada,
 		" sale=", salio, " flota=", flota, " olas=", cambian_olas, " fallos=", int(not ok))

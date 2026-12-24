@@ -148,16 +148,22 @@ float altura_agua_local(vec2 p) {
 	return leer_altura(uv) * smoothstep(0.0, 0.036, min(distancia.x, distancia.y));
 }
 
-vec2 pendiente_agua_local(vec2 p) {
+vec3 pendiente_agua_local(vec2 p) {
 	vec2 uv = uv_local(p);
 	vec2 d = vec2(rectangulo_local.w * rectangulo_local.z, 0.0);
 	vec2 centro = min(uv, 1.0 - uv);
 	float margen = smoothstep(0.015, 0.045, min(centro.x, centro.y));
 	if (margen <= 0.0) {
-		return vec2(0.0);
+		return vec3(0.0);
 	}
-	return vec2(leer_altura(uv + d.xy) - leer_altura(uv - d.xy),
-		leer_altura(uv + d.yx) - leer_altura(uv - d.yx)) * (margen / (2.0 * rectangulo_local.w));
+	float este = leer_altura(uv + d.xy);
+	float oeste = leer_altura(uv - d.xy);
+	float sur = leer_altura(uv + d.yx);
+	float norte = leer_altura(uv - d.yx);
+	vec2 pendiente = vec2(este - oeste, sur - norte) / (2.0 * rectangulo_local.w);
+	// Curvatura positiva en las crestas, incluso cuando la pendiente se anula.
+	float cresta = leer_altura(uv) - (este + oeste + sur + norte) * 0.25;
+	return vec3(pendiente, cresta) * margen;
 }
 
 void vertex() {
@@ -201,7 +207,13 @@ void fragment() {
 	float burbujas = smoothstep(0.46, 0.86, ruido(deriva * 8.3));
 	float espuma_rastro = estela.w * burbujas;
 	vec4 impacto = impacto_en(p);
-	vec2 pendientes_pie = pendiente_agua_local(p);
+	vec3 local = pendiente_agua_local(p);
+	vec2 pendientes_pie = local.xy;
+	// La espuma se fragmenta al romper una cresta fuerte. Una pisada
+	// tranquila apenas altera el reflejo.
+	float rotura = smoothstep(0.024, 0.095, local.z);
+	espuma_rastro += rotura * burbujas * (0.16 + 0.20 * remolino.x);
+	inclinacion += detalle * rotura * 0.035;
 	// Una suma fuerte cambia la inclinación de forma gradual, sin cortar el
 	// reflejo con un límite recto independiente en cada eje.
 	inclinacion += impacto.xy / (1.0 + length(impacto.xy)) +

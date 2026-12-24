@@ -71,6 +71,10 @@ func _probar_superficie() -> bool:
 	for agua in [junto_a_muro, abierto, cancelado]:
 		agua.empujar(fuente, Vector2.RIGHT, 0.5, 5.3)
 	cancelado.empujar(fuente, Vector2.RIGHT, 0.5, -5.3)
+	var balance := 0.0
+	for v in junto_a_muro._velocidad:
+		balance += v
+	print("VOLUMEN_AGUA residual=", balance)
 	var rebote := 0.0
 	var viaja := 0.0
 	var vuelo := false
@@ -86,7 +90,7 @@ func _probar_superficie() -> bool:
 	var cancela := cancelado.altura_maxima < 0.0001
 	var fuera := junto_a_muro.muestra(Vector2(5.4, 0.23)) == 0.0
 	print("CAMPO_AGUA propagación=", viaja, " reflejo=", rebote, " cancela=", cancela, " fuera=", fuera)
-	return not vuelo and viaja > 0.01 and rebote > 0.004 and cancela and fuera
+	return absf(balance) < 0.0001 and not vuelo and viaja > 0.01 and rebote > 0.004 and cancela and fuera
 
 
 func _probar_movimiento(agua: Node) -> bool:

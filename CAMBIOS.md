@@ -1,3 +1,9 @@
+## Atropellos y ondas del Canal
+
+- La moto cede velocidad una vez al derribar al zombi. Las extremidades caídas siguen chocando con las ruedas, el chasis y el piloto sin imponer un límite de avance por fotograma. El cuerpo recibe impulso de traslación y giro en el punto de contacto.
+- La moto y los objetos que entran o se desplazan en el agua generan ondas que se cruzan con las pisadas y rebotan en los muros. La flotación y la profundidad usan la altura local de las ondas. Las crestas fuertes producen espuma fragmentada.
+- Las pruebas miden el desplazamiento efectivo después del golpe, el equilibrio del volumen desplazado junto a la pared y la respuesta física del agua a los impactos.
+
 ## Contacto de la moto y audio del Canal
 
 - El barrido de atropello comprueba el chasis además de la rueda que va delante. El desplazamiento se recorta en el primer contacto, los roces lentos comprimen la suspensión y el impulso conserva la dirección del choque.

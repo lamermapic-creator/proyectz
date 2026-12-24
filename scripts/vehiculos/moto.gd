@@ -1009,13 +1009,17 @@ func _mover(dt: float) -> void:
 		if recorrido <= avance + 0.025:
 			var normal: Vector3 = contacto_carenado.normal
 			var contra := maxf(0.0, -vel_h.dot(normal))
-			# Un cuerpo ya flexible necesita que el neumático alcance su volumen
-			# físico. La cápsula de pie se frena antes de que se solape.
-			var tolerancia := 0.19 if contacto_carenado.cuerpo is RigidBody3D else 0.015
-			if avance > recorrido + tolerancia:
-				global_position -= dir * (avance - recorrido - tolerancia)
-			var perdida := _atropellar_contacto(contacto_carenado.cuerpo, contacto_carenado.punto, normal)
-			vel_h += normal * (contra * maxf(perdida, 0.03 if avance > recorrido + tolerancia else 0.0))
+			var cuerpo: CollisionObject3D = contacto_carenado.cuerpo
+			var perdida := _atropellar_contacto(cuerpo, contacto_carenado.punto, normal)
+			# Solo una cápsula que sigue de pie puede bloquear el paso. Jolt ya
+			# separa las piezas flexibles de las ruedas, chasis y piloto.
+			var bloquea: bool = cuerpo is CharacterBody3D and cuerpo.has_method("en_pie") and cuerpo.en_pie()
+			var sobrante := maxf(0.0, avance - recorrido)
+			if bloquea and sobrante > 0.015:
+				global_position -= dir * (sobrante - 0.015)
+			elif not pared:
+				global_position -= dir * sobrante * perdida * maxf(0.0, -dir.dot(normal))
+			vel_h += normal * contra * perdida
 			if piloto != null and "shake" in piloto and perdida > 0.0:
 				piloto.shake = maxf(piloto.shake, clampf(contra * 0.013, 0.025, 0.28))
 	var golpe_nuevo := impacto > 3.0 and (_reloj - _contacto_t > 0.35 or (piloto != null and impacto >= CHOQUE))
@@ -1516,7 +1520,20 @@ func _barrer_contacto_objetivo(mov: Vector3, frente: Vector3, cabeceo_real: Basi
 		_barrido_chasis.size = Vector3(1.26, 1.90, 3.70)
 	var pose := global_transform * Transform3D(cabeceo_real, Vector3.ZERO)
 	var eje := ModeloMoto.EJE_DEL if mov.dot(frente) >= 0.0 else ModeloMoto.EJE_TRAS
-	var rueda := _primer_contacto(_barrido_rueda, pose * Transform3D(Basis.IDENTITY, eje + Vector3.UP * 0.23), mov)
+	var tren := pose * Transform3D(Basis.IDENTITY, eje + Vector3.UP * 0.23)
+	_consulta_carenado.collision_mask = 4 | Ragdoll.CAPA
+	var contacto := _barrer_formas(tren, pose, mov)
+	if contacto.get("cuerpo") is RigidBody3D:
+		# Un miembro bajo la rueda no debe tapar a otro peatón en el mismo tramo.
+		_consulta_carenado.collision_mask = 4
+		var de_pie := _barrer_formas(tren, pose, mov)
+		if not de_pie.is_empty():
+			return de_pie
+	return contacto
+
+
+func _barrer_formas(tren: Transform3D, pose: Transform3D, mov: Vector3) -> Dictionary:
+	var rueda := _primer_contacto(_barrido_rueda, tren, mov)
 	var chasis := _primer_contacto(_barrido_chasis, pose * Transform3D(Basis.IDENTITY, Vector3(0, 1.77, 0.14)), mov)
 	if rueda.is_empty():
 		return chasis
@@ -1617,7 +1634,7 @@ func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vec
 		objetivo.derribar(impulso, 2.5)
 	var rd: Ragdoll = objetivo.get("_ragdoll")
 	if is_instance_valid(rd):
-		rd.contacto_moto(pieza, punto, impulso * 0.43)
+		rd.contacto_moto(pieza, punto, impulso * 0.35, impulso * 0.72)
 	atropellos += 1
 	_golpe_susp(3.0, 2.0)
 	Efectos.blood_at(self, punto, direccion, 0.85)
