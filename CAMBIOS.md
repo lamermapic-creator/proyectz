@@ -1,3 +1,9 @@
+## Choques frontales y salpicaduras
+
+- Se cerró el hueco entre el guardabarros, la horquilla y el depósito para el contacto físico con los cuerpos. Al atropellar, las piernas reciben primero el empuje de la rueda y el cuerpo se desvía según su posición. Se eliminó el impulso duplicado del torso.
+- La prueba de contacto revisa cada segmento del cuerpo durante 32 pasos de física, también a alta velocidad y con el zombi en contramarcha.
+- Al saltar al agua se suavizan los cambios de reflejo en las crestas. Las gotas son más transparentes y la espuma del impacto es menos brillante.
+
 ## Atropellos y ondas del Canal
 
 - La moto cede velocidad una vez al derribar al zombi. Las extremidades caídas siguen chocando con las ruedas, el chasis y el piloto sin imponer un límite de avance por fotograma. El cuerpo recibe impulso de traslación y giro en el punto de contacto.

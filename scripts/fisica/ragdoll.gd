@@ -560,13 +560,21 @@ func contacto_moto(pieza: String, punto: Vector3, delta: Vector3, traslado := Ve
 	pieza = pieza if cuerpos.has(pieza) else "UpperTorso"
 	var b: RigidBody3D = cuerpos[pieza]
 	if _fase == 0:
+		# La moto aporta abajo el impulso completo y su punto de aplicación.
+		# Evitar que el golpe genérico vuelva a lanzar y rotar el torso.
+		if not traslado.is_zero_approx() and not _balistica:
+			_impulso = Vector3.ZERO
 		# El impacto llega antes de que el neumático recorra otro paso de física.
 		_arrancar()
 	# Al perder el apoyo el tronco también adquiere velocidad. El impulso
 	# local añade el giro, sin arrastrar todo el peso por una articulación.
 	if not traslado.is_zero_approx():
-		for parte: RigidBody3D in cuerpos.values():
-			parte.apply_central_impulse(traslado * parte.mass)
+		# La rueda alcanza primero la parte baja. Iniciar el vuelco desde
+		# las piernas evita que los pies se queden entre los radios al caer.
+		for nombre in cuerpos:
+			var parte: RigidBody3D = cuerpos[nombre]
+			var factor := 1.42 if "Foot" in nombre or "LowerLeg" in nombre else 1.0
+			parte.apply_central_impulse(traslado * parte.mass * factor)
 	var local := b.to_local(punto)
 	_aplicar_impulso_local(pieza, delta * b.mass, local)
 

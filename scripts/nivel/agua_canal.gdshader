@@ -212,7 +212,7 @@ void fragment() {
 	// La espuma se fragmenta al romper una cresta fuerte. Una pisada
 	// tranquila apenas altera el reflejo.
 	float rotura = smoothstep(0.024, 0.095, local.z);
-	espuma_rastro += rotura * burbujas * (0.16 + 0.20 * remolino.x);
+	espuma_rastro += rotura * burbujas * (0.065 + 0.085 * remolino.x);
 	inclinacion += detalle * rotura * 0.035;
 	// Una suma fuerte cambia la inclinación de forma gradual, sin cortar el
 	// reflejo con un límite recto independiente en cada eje.
@@ -224,6 +224,12 @@ void fragment() {
 	vec3 n_vista = normalize(mat3(VIEW_MATRIX) * n_mundo);
 	vec3 vista = normalize(-VERTEX);
 	float fresnel = 0.025 + 0.975 * pow(1.0 - clamp(dot(n_vista, vista), 0.0, 1.0), 5.0);
+	// Una ola corta cambia su normal muy deprisa. Su reflejo combina
+	// la incidencia media del plano y el relieve para evitar fogonazos.
+	float agitacion = smoothstep(0.025, 0.15, length(pendientes_pie) + abs(local.z) + length(impacto.xy));
+	float vista_plana = abs((mat3(INV_VIEW_MATRIX) * vista).y);
+	float fresnel_plano = 0.025 + 0.975 * pow(clamp(1.0 - vista_plana, 0.0, 1.0), 5.0);
+	fresnel = mix(fresnel, fresnel_plano, agitacion * 0.72);
 	// La copia de pantalla contiene personajes y paredes. Un píxel de
 	// agua solo puede refractar geometría situada por debajo de la superficie.
 	vec3 proyectado = reconstruir(SCREEN_UV, INV_PROJECTION_MATRIX);
@@ -293,7 +299,10 @@ void fragment() {
 			if (diferencia >= 0.0 && diferencia < 0.32 + (distancia - anterior) * 0.75 && sobre_agua > 0.08) {
 				vec2 borde_uv = min(uv, 1.0 - uv);
 				float borde = smoothstep(0.005, 0.10, min(borde_uv.x, borde_uv.y));
-				color_reflejo = mix(color_reflejo, texture(escena, uv).rgb, borde * 0.87);
+				vec3 muestra_reflejo = texture(escena, uv).rgb;
+				float pico = max(max(muestra_reflejo.r, muestra_reflejo.g), muestra_reflejo.b);
+				muestra_reflejo /= 1.0 + max(pico - 0.55, 0.0) * agitacion * 1.8;
+				color_reflejo = mix(color_reflejo, muestra_reflejo, borde * 0.87 * (1.0 - agitacion * 0.60));
 				break;
 			}
 			anterior = distancia;
@@ -308,7 +317,7 @@ void fragment() {
 	// La espuma se deposita en el margen del cauce y en las estelas.
 	float espuma = clamp(orilla * 0.29 + espuma_rastro, 0.0, 0.48);
 	vec3 agua = mix(refraccion, color_reflejo, fresnel);
-	agua += color_destello * destello * fuerza_destello;
+	agua += color_destello * destello * fuerza_destello * (1.0 - 0.86 * agitacion);
 	float incidencia = max(0.0, dot(-n_vista, vista));
 	// Reflexión interna fuera de la abertura por la que se ve el cielo.
 	float ventana = smoothstep(0.645, 0.715, incidencia);

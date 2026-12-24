@@ -15,7 +15,7 @@ func probar() -> void:
 	var piso := StaticBody3D.new()
 	var forma := CollisionShape3D.new()
 	var caja := BoxShape3D.new()
-	caja.size = Vector3(100.0, 1.0, 100.0)
+	caja.size = Vector3(100.0, 1.0, 400.0)
 	forma.shape = caja
 	piso.position.y = -0.5
 	piso.add_child(forma)
@@ -36,12 +36,15 @@ func probar() -> void:
 	var rueda := moto._contacto_moto.get_node("Rueda_del") as CollisionShape3D
 	var tren := await lanzar(mundo, rueda.global_position, moto._contacto_moto, moto.derecha())
 	var piloto := await lanzar(mundo, pecho.global_position, moto._contacto_piloto, moto.derecha())
-	var continuo := await probar_avance(mundo, moto)
+	var continuo := await probar_avance(mundo, moto, 42.0)
+	# Margen por encima de VMAX para bajadas y cierres rápidos.
+	var rapido := await probar_avance(mundo, moto, 75.0)
+	var encuentro := await probar_avance(mundo, moto, Moto.VMAX, 10.0)
 	var marcha := await probar_en_marcha(mundo, moto)
 	var suelo := await probar_cadaver(mundo, moto)
 	var lento := await probar_contacto_lento(mundo, moto)
 	var lado := await probar_lado(mundo, moto)
-	var fallos := int(not continuo) + int(not tren) + int(not piloto) + int(not marcha) + int(not suelo) + int(not lento) + int(not lado)
+	var fallos := int(not rapido) + int(not encuentro) + int(not continuo) + int(not tren) + int(not piloto) + int(not marcha) + int(not suelo) + int(not lento) + int(not lado)
 	print("CONTACTOS_MOTO rueda=", tren, " piloto=", piloto, " marcha=", marcha,
 		" cadaver=", suelo, " contacto_lento=", lento, " lateral=", lado, " fallos=", fallos)
 	quit(int(fallos > 0))
@@ -153,7 +156,7 @@ func probar_lado(mundo: Node3D, referencia: Moto) -> bool:
 	return golpe.get("cuerpo") == z and float(golpe.get("recorrido", 1.0)) < 0.7
 
 
-func probar_avance(mundo: Node3D, moto: Moto) -> bool:
+func probar_avance(mundo: Node3D, moto: Moto, rapidez: float, contramarcha := 0.0) -> bool:
 	var f := moto.adelante()
 	var z := Zombi.new()
 	z.variante_visual = "civil"
@@ -162,19 +165,40 @@ func probar_avance(mundo: Node3D, moto: Moto) -> bool:
 	mundo.add_child(z)
 	await cuadros(2)
 	var inicio := z.global_position
-	moto.vel_h = f * 42.0
+	if contramarcha > 0.0:
+		z.set_physics_process(false)
+		z.velocity = -f * contramarcha
+	moto.vel_h = f * rapidez
+	var consulta := PhysicsShapeQueryParameters3D.new()
+	consulta.collision_mask = Moto.CAPA_CONTACTO
+	var nucleo := BoxShape3D.new()
+	consulta.shape = nucleo
+	var espacio := mundo.get_world_3d().direct_space_state
+	var cruces := 0
 	var p := moto.global_position
 	var minimo := INF
 	var previo := moto.atropellos
-	for i in 18:
+	for i in 32:
 		await physics_frame
+		if is_instance_valid(z._ragdoll):
+			# Permitir contacto superficial, nunca la entrada del núcleo de un
+			# segmento en las formas reales del piloto o del vehículo.
+			for parte: RigidBody3D in z._ragdoll.cuerpos.values():
+				var forma := parte.get_child(0) as CollisionShape3D
+				nucleo.size = (forma.shape as BoxShape3D).size * 0.55
+				consulta.transform = forma.global_transform
+				var choque := espacio.intersect_shape(consulta, 1)
+				if not choque.is_empty():
+					if cruces == 0:
+						print("PENETRACIÓN ", parte.name, " en ", choque[0].collider.name, " paso=", i)
+					cruces += 1
 		if moto.atropellos > previo:
 			var real := (moto.global_position - p).dot(f)
 			minimo = minf(minimo, real * Engine.physics_ticks_per_second)
 		p = moto.global_position
 	var traslado := (z._ragdoll.torso().global_position - inicio).dot(f) if is_instance_valid(z._ragdoll) else 0.0
-	print("AVANCE_REAL mínimo=", minimo, " traslado_zombi=", traslado)
-	var ok := moto.atropellos == previo + 1 and minimo > 24.0 and traslado > 1.0 and moto.piloto != null
+	print("AVANCE_REAL entrada=", rapidez, " cruces=", cruces, " mínimo=", minimo, " traslado_zombi=", traslado)
+	var ok := cruces == 0 and moto.atropellos == previo + 1 and minimo > rapidez * 0.56 and traslado > 1.0 and moto.piloto != null
 	z.queue_free()
 	moto.vel_h = Vector3.ZERO
 	await cuadros(3)

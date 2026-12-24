@@ -192,6 +192,23 @@ func _nuevo_contacto(nombre: String) -> AnimatableBody3D:
 func _crear_contactos() -> void:
 	_contacto_moto = _nuevo_contacto("ContactoMoto")
 	_formar_chasis(_contacto_moto)
+	# Superficie continua entre guardabarros, horquilla y depósito. Los
+	# flancos inclinados desvían las extremidades que entraban entre cajas.
+	# Solo pertenece al contacto de ragdolls, nunca a la guía del terreno.
+	var carenado := CollisionShape3D.new()
+	carenado.name = "Carenado"
+	var casco := ConvexPolygonShape3D.new()
+	var puntos := PackedVector3Array()
+	for lado in [-1.0, 1.0]:
+		puntos.append(Vector3(lado * 0.21, 0.71, -3.13))
+		puntos.append(Vector3(lado * 0.21, 1.55, -3.12))
+		puntos.append(Vector3(lado * 0.31, 3.05, -2.50))
+		puntos.append(Vector3(lado * 0.59, 3.37, -1.48))
+		puntos.append(Vector3(lado * 0.57, 2.87, -0.58))
+		puntos.append(Vector3(lado * 0.52, 0.90, -0.58))
+	casco.points = puntos
+	carenado.shape = casco
+	_contacto_moto.add_child(carenado)
 	for rd: Ragdoll in Ragdoll.activos:
 		if is_instance_valid(rd):
 			rd.excluir_guia_moto(self)
@@ -1626,15 +1643,26 @@ func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vec
 			Efectos.sonido(self, "Blunt", punto, clampf(velocidad_impacto * 0.055, 0.08, 0.38))
 		return lerpf(0.08, 0.14, velocidad_impacto / ATROPELLO_MIN)
 	var pieza := Jugador.pieza_cercana(objetivo.rig, punto)
-	var lado := clampf((objetivo.centro() - punto).dot(derecha()), -0.8, 0.8)
-	var salida := (direccion + derecha() * lado * 0.54).normalized()
+	# El centro del peatón respecto al eje decide por qué lado sale. Si
+	# está centrado, usar su marcha o el apoyo golpeado para romper la simetría.
+	var lateral := derecha()
+	var desvio: float = (objetivo.centro() - global_position).dot(lateral)
+	if absf(desvio) < 0.06:
+		desvio = v_objetivo.dot(lateral)
+		if absf(desvio) < 0.06:
+			desvio = 1.0 if pieza.begins_with("Left") else -1.0
+	var frontal := smoothstep(0.55, 0.95, absf(direccion.dot(adelante())))
+	var salida := (direccion + lateral * signf(desvio) * frontal * 0.26).normalized()
 	var impulso := salida * velocidad_impacto * 0.77 + Vector3.UP * velocidad_impacto * 0.13
 	var murio: bool = objetivo.recibir_danio((velocidad_impacto - 4.5) * 2.45, pieza, impulso)
 	if not murio and objetivo.en_pie():
 		objetivo.derribar(impulso, 2.5)
 	var rd: Ragdoll = objetivo.get("_ragdoll")
 	if is_instance_valid(rd):
-		rd.contacto_moto(pieza, punto, impulso * 0.35, impulso * 0.72)
+		# Transferir velocidad a todas las piezas antes del siguiente paso de
+		# Jolt para que la rueda no adelante las piernas mientras gira el torso.
+		var traslado := impulso * lerpf(0.72, 1.0, frontal)
+		rd.contacto_moto(pieza, punto, impulso * 0.35, traslado)
 	atropellos += 1
 	_golpe_susp(3.0, 2.0)
 	Efectos.blood_at(self, punto, direccion, 0.85)

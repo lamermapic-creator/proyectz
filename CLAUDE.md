@@ -1,6 +1,6 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
-- Atropellos y agua. Conservar la medición de avance real en `tests/contactos_moto.gd` durante varios pasos tras el golpe. El barrido solo limita el avance ante un objetivo que permanece de pie. Jolt resuelve las piezas caídas. En el Canal y la piscina, mantener el balance de presión al borde del muro y el muestreo bilineal de la altura local para la física.
+- Atropellos y agua. Conservar la medición de avance real en `tests/contactos_moto.gd` durante varios pasos tras el golpe. Comprobar también que el núcleo de las piezas del ragdoll no penetre en la moto ni el piloto. El carenado convexo solo interviene en la capa de contacto. El barrido solo limita el avance ante un objetivo que permanece de pie. Jolt resuelve las piezas caídas. En el Canal y la piscina, mantener el balance de presión al borde del muro y el muestreo bilineal de la altura local para la física.
 
 - Audio del Canal e impactos. `herramientas/editar_grabaciones_impactos.py` recorta las tomas CC0 de `docs/SONIDOS.md`. Mantener las variantes por material y probar la carga del ambiente estéreo. Para atropellos, conservar el barrido del chasis y de la rueda y probar el contacto lateral y a baja velocidad.
 
