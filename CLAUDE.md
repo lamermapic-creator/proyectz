@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Motion matching del jugador. `scripts/jugador/motion_matching.gd` comparte diez perfiles de velocidad con 48 fases por perfil. Evalúa ocho rumbos en espacio local. `Animador` combina la muestra elegida con los contactos y la IK del suelo. Las curvas fuente siguen en Blender. Validar `tests/motion_matching.gd`, `tests/transiciones_pies.gd`, `tests/marcha_armada.gd` y la recepción de vallas a 30, 60 y 120 Hz.
+
 - Transiciones de parkour. Conservar la componente transversal durante la aproximación diagonal y compartir la posición de muñecas entre suspensión y trepa. La flexión tras aterrizar es visual y no bloquea los controles. La prueba de locomoción incluye entradas diagonales a ambos lados.
 
 - Bancos y barandillas. Mantener una sola colisión para el asiento de tres tablas. Al modificar la geometría sólida regenerar las rutas con `godot --headless -s herramientas/hornear_canal.gd`. Probar `tests/parkour_canal.gd` a 60 Hz en ambas orillas y con el paso libre y cerrado en Jardines del Puerto.

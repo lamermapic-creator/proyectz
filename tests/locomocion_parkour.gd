@@ -86,6 +86,7 @@ func probar() -> void:
 				anterior = j.position.z
 				if j.vaulting == null:
 					break
+			comprobar(j.position.distance_to(plan.trayectoria.puntos[-1]) < 0.01, "integrar una sola vez al aterrizar")
 			print("Valla ", altura, " velocidad ", velocidad, " fin ", j.position)
 			comprobar(not retroceso and j.position.z < -2 and j.en_suelo, "cruce de valla %s a %s" % [altura, velocidad])
 	j.teletransportar(Vector3(30, 0, 1.4), 0)

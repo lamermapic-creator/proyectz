@@ -1,3 +1,10 @@
+## Motion matching al caminar, correr y entrar en parkour
+
+- El jugador compara la posición y la velocidad de ambas botas, los apoyos y el recorrido previsto a 150 y 400 ms. Selecciona la fase de marcha al arrancar y adapta el ritmo y el arco del pie sin sustituir el movimiento a mitad del paso.
+- El banco se calcula con las curvas de Blender de marcha, carrera y marcha agachada. La marcha lateral armada mantiene su ritmo específico y las escaleras conservan la adaptación a cada peldaño.
+- Sin arma, la pierna que guía el salto de valla se elige según la zancada prevista al despegar. La recepción conserva la huella de las botas y evita aplicar dos veces el desplazamiento al tocar suelo.
+- [Demostración en Godot](docs/capturas/motion-matching.mp4) a velocidad normal y al 40 %. Escena de prueba con entrada de teclado.
+
 ## Continuidad del movimiento en parkour
 
 - El personaje conserva la dirección de entrada al acercarse en diagonal. Al subir un banco, contrapesa la rodilla con el brazo opuesto y mantiene las botas donde terminaron el paso.

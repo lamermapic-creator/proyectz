@@ -802,6 +802,10 @@ func start_vault(v: Dictionary) -> bool:
 	# se elige la rodilla según la zancada actual.
 	var diferencia: Vector3 = rig.P.LeftFoot.global_position - rig.P.RightFoot.global_position
 	v.guia_izq = v.kind == "vault" and not arsenal.armado() and diferencia.dot(d) > 0.12
+	if v.kind == "vault" and not arsenal.armado() and arsenal.anim != null:
+		var selector := arsenal.anim.selector
+		var batida := recorrido.tiempos[1] if recorrido.fases[1] <= 0.11 else 0.0
+		v.guia_izq = selector.guia_izquierda(batida, diferencia.dot(d), (global_basis * selector.direccion).dot(d))
 	v.yaw_inicial = rotation.y
 	v.t0 = ahora()
 	v.contacto = false
@@ -1410,11 +1414,14 @@ func _physics_process(dt: float) -> void:
 			jump_or_vault()
 	_aproximar_escalada()
 	arsenal.dirigir()
+	var en_recorrido := vaulting != null
 	update_character(dt)
 	if levantando_moto != null:
 		rotation.y = lerp_angle(float(levantando_moto.desde), float(levantando_moto.giro), Rbx.smooth((reloj - float(levantando_moto.t0)) / LEVANTAR_AGARRE))
 	arsenal.actualizar(dt)
-	humanoid_step(dt)
+	# El último tramo ya integró el desplazamiento de este paso físico.
+	if not (en_recorrido and vaulting == null and en_suelo):
+		humanoid_step(dt)
 	_paso_salud(dt)
 
 

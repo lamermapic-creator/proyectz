@@ -12,6 +12,8 @@ extends Node
 
 const C = preload("res://scripts/config/zconfig.gd")
 const Muelle = Rbx.Muelle
+const MotionMatching := preload("res://scripts/jugador/motion_matching.gd")
+var selector := MotionMatching.new()
 const PasoLateral := preload("res://scripts/jugador/paso_lateral_armado.gd")
 const Variaciones := preload("res://scripts/jugador/variaciones_animacion.gd")
 var _animaciones := Variaciones.new()
@@ -675,7 +677,22 @@ func update_feet(root_cf: Transform3D, vel: Vector3, speed: float, dt: float, gr
 	# andar de verdad). Corriendo, pasos rápidos con fase aérea
 	var step_dur := clampf(0.36 - speed * 0.005, 0.25, 0.36)
 	# corriendo el pie toca el suelo poco tiempo (no se queda atrás arrastrando la pierna)
-	var objetivo_run := clampf((speed - 7.0) / 6.0, 0, 1) * _factor_carrera_direccion(vel_h, root_cf)
+	var factor := _factor_carrera_direccion(vel_h, root_cf)
+	var objetivo_run := clampf((speed - 7.0) / 6.0, 0, 1) * factor
+	if grounded and speed >= (0.4 if anim_w > 0.0 else 0.8) and esc_fondo <= 0.0 and jugador.stance != 2 and jugador.vaulting == null:
+		var local := yaw_cf.basis.inverse()
+		var suelo := Vector3.UP * (jugador.center_cur - foot_half) + Vector3.BACK * 0.2
+		var izq: Vector3 = local * (P.LeftFoot.global_position - root_cf.origin) + suelo + Vector3.RIGHT * hip_x
+		var der: Vector3 = local * (P.RightFoot.global_position - root_cf.origin) + suelo + Vector3.LEFT * hip_x
+		var apoyos := int(feet.L.swing == null) + 2 * int(feet.R.swing == null)
+		var deseo := local * jugador.move_direction * jugador.walk_speed
+		var inicio := replant or anim_w <= 0.0 or selector.seleccionado == null
+		selector.actualizar(dt, local * vel_h, deseo, jugador._marcha_lateral_armada, jugador.stance == 1,
+			izq, der, gait01, apoyos, inicio)
+		var quiere_correr := 1.0 if selector.seleccionado.tipo == "correr" else 0.0
+		objetivo_run = lerpf(objetivo_run, quiere_correr * factor * smoothstep(4.5, 9.5, speed), 0.36)
+	else:
+		selector.reiniciar()
 	_mezcla_paso_carrera = Rbx.damp(_mezcla_paso_carrera, objetivo_run, 8.0, dt)
 	var run01 := _mezcla_paso_carrera
 	mez_pie_run = run01
@@ -1168,6 +1185,11 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 	var zancada_lateral := clampf(speed * 0.55, 1.16, 1.35) + maxf(0.0, speed - 2.45) * 0.22
 	zan = lerpf(zan, zancada_lateral, lateral_armado)
 	fr = lerpf(fr, 0.45, lateral_armado)
+	if selector.seleccionado != null and jugador._marcha_lateral_armada < 0.1:
+		# Adaptar el ciclo encontrado a la velocidad real sin perder la pendiente ni la fatiga.
+		var clip := selector.seleccionado
+		var referencia := Movimientos.zancada(clip.tipo, speed)
+		zan *= lerpf(1.0, clampf(clip.largo / maxf(referencia, 0.1), 0.82, 1.18), 0.45)
 	# Acotar el recorrido real del apoyo, también al frenar entre carrera y marcha.
 	if esc_fondo <= 0.0:
 		zan = minf(zan, 2.8 / maxf(0.2, 1.0 - fr))
@@ -1204,6 +1226,10 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			if jugador._marcha_lateral_armada > 0.1 and absf(eje.x) > 0.85 and esc_fondo <= 0.0:
 				primero = "R" if eje.x > 0.0 else "L"
 			gait01 = fposmod(contacto_de.call(primero) + (1.0 - fr), 1.0)
+		if selector.seleccionado != null:
+			if not anim_aire and jugador._marcha_lateral_armada < 0.1:
+				gait01 = selector.fase
+			selector.ajuste = 0.0
 		for k in ["L", "R"]:
 			_pie_en_fase(feet[k], fposmod(gait01 - (0.25 if k == "L" else 0.75), 1.0), fr)
 			feet[k].erase("anim_paso")
@@ -1216,6 +1242,8 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		anim_aire = false
 	anim_w = minf(1.0, anim_w + dt / 0.18)
 	var dphi := minf(v_fase * dt / zan, minf(fr, 1.0 - fr) * 0.75)
+	if selector.seleccionado != null and anim_parando <= 0.0 and jugador._marcha_lateral_armada < 0.1:
+		dphi = selector.avanzar(dphi, dt)
 	gait01 = fposmod(gait01 + dphi, 1.0)
 	for k in ["L", "R"]:
 		var pie_actual: Dictionary = feet[k]
@@ -1258,6 +1286,25 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 	for k in ["L", "R"]:
 		var f: Dictionary = feet[k]
 		var pa := _pierna_anim(bool(f.ap_paso), float(f.ap_x), zan, fr, run01, v_fase)
+		# Reproducir el vuelo encontrado sobre el reloj real de la bota.
+		# En los extremos manda el contacto resuelto por la IK.
+		# El resultado siguiente entra al despegar, nunca sustituye una
+		# curva a mitad de la zancada.
+		if not pa[3] or not f.get("anim_paso", false):
+			f.clip_vuelo = selector.seleccionado if pa[3] and jugador._marcha_lateral_armada < 0.1 else null
+		if pa[3] and f.get("clip_vuelo") != null and esc_fondo <= 0.0:
+			var clip: MotionMatching.Clip = f.clip_vuelo
+			var vuelo: float = pa[4]
+			var muestra := (1.0 - clip.fr + vuelo * clip.fr) * MotionMatching.N
+			var indice := floori(muestra)
+			var a := clip.pie[indice % MotionMatching.N]
+			var b := clip.pie[(indice + 1) % MotionMatching.N]
+			var punto := a.lerp(b, muestra - indice)
+			var peso := sin(PI * vuelo) * 0.7 * (1.0 - lateral_armado)
+			var escala := clampf(dd / (clip.largo * (1.0 - clip.fr)), 0.65, 1.35)
+			pa[0] = lerpf(pa[0], punto.x * escala, peso)
+			pa[1] = lerpf(pa[1], punto.y, peso)
+			pa[2] = lerpf(pa[2], Movimientos.pierna(clip.tipo, "inclina_aire", vuelo), peso)
 		# de lado: cada pie se separa hacia su lado lo justo para no cruzarse con el otro (paso lateral)
 		var z_ext := minf(f.side * eje.x * dd * (delante - 1.15), f.side * eje.x * dd * delante)
 		var desp_x := maxf(0.0, ANIM_MIN_X - (hip_x - estrecha) - z_ext)
@@ -1287,8 +1334,13 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			elif f.get("anim_lock") == null:
 				f.anim_lock = p_an
 			else:
-				var k_lock := 0.0 if (esc_fondo > 0.0 or anim_parando > 0.0) else lerpf(1.2, 0.0, lateral_armado)
-				f.anim_lock = (f.anim_lock as Vector3).lerp(p_an, 1.0 - exp(-dt * k_lock))
+				# Solo corregir una huella fuera del alcance al cambiar de rumbo.
+				var exceso := p_an - (f.anim_lock as Vector3)
+				if jugador._marcha_lateral_armada >= 0.1:
+					var k_lock := 0.0 if (esc_fondo > 0.0 or anim_parando > 0.0) else lerpf(1.2, 0.0, lateral_armado)
+					f.anim_lock = (f.anim_lock as Vector3).lerp(p_an, 1.0 - exp(-dt * k_lock))
+				elif exceso.length_squared() > 0.36 and esc_fondo <= 0.0 and anim_parando <= 0.0:
+					f.anim_lock += (exceso - exceso.limit_length(0.6)) * (1.0 - exp(-dt * 2.0)) * (1.0 - lateral_armado)
 			p = Vector3(f.anim_lock.x, p.y, f.anim_lock.z)
 			if era_paso == null or era_paso == true:
 				# apoya: el pie se queda a la altura del suelo que pisa hasta despegar
@@ -3139,6 +3191,14 @@ func update_rig(dt: float) -> void:
 					tuck.y = maxf(hip_p.y - leg_len * (0.39 if guia else 0.57), va.topY + 0.54)
 					var apoyo := hip_p + rv * (lado * hip_x) + d * (0.78 if guia else -0.24)
 					apoyo.y = maxf(va.landY + 0.35, hip_p.y - leg_len * 0.97)
+					# Fijar la primera pisada en el mundo para que no siga
+					# viajando con la pelvis al recuperar la marcha.
+					var destino: Vector3 = L.vault.trayectoria.puntos[-1] + rv * (lado * hip_x) + d * (0.62 if guia else -0.28)
+					destino.y = va.landY
+					var plantar := smoothstep(0.75 + retraso, 0.91 + retraso, p)
+					apoyo = apoyo.lerp(destino + Y * 0.35, plantar)
+					if p >= 0.90:
+						_apoyos_cornisa[s] = destino
 					var base: Vector3 = leg_targets.get(s, apoyo)
 					leg_targets[s] = base.lerp(tuck, recoge).lerp(apoyo, aterriza)
 				leg_targets.poleL = hip_p + d * 3 - rv * (0.84 if va.signo < 0 else 0.46) + Y * 0.5
