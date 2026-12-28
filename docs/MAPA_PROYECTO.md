@@ -97,6 +97,8 @@ Base de código verificada: `2f0e2282ad3cbe51ca1d99cc3307e8d4a60c523b` (main al 
 ## Jugador, movimiento y animación
 
 - `scripts/jugador/jugador.gd`: control, posturas, estamina, cámara, salto y entrada/salida de moto.
+- `scripts/jugador/locomocion.gd` integra la aceleración, la frenada y los cambios de dirección en el suelo.
+- `scripts/jugador/trayectoria_parkour.gd` calcula los apoyos, tiempos y tangentes de vallas y escaladas. El jugador valida el espacio y el animador consume la fase física.
 - `scripts/jugador/animador.gd`: marcha procedural/IK, pies, brazos, arma, torso y cabeza.
 - `scripts/jugador/rig_personaje.gd`: rig compartido y registro `RigPersonaje.MODELOS`.
 - Saltos verticales o frontales respecto a cámara; bloqueados atrás/laterales y diagonales laterales.

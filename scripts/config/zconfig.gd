@@ -9,14 +9,14 @@ const PLAYER := {
 	"WalkSpeed": 5.1,          # ~1.58 m/s de pie
 	"StealthSpeed": 4.8,       # base antes de aplicar el factor de postura agachado o tumbado
 	"SprintSpeed": 14.9,       # ~4.62 m/s de pie
-	"SprintAccel": 7.0,        # arranque de la carrera (más explosivo que andar)
+	"SprintAccel": 43.0,        # arranque de la carrera (más explosivo que andar)
 	"CrouchSprintSpeed": 6.8,  # correr agachado
 	"CrouchSprintDrain": 1.6,  # gasta un 60 % más de estamina que correr de pie
 	"ProneSprintSpeed": 3.2,   # reptar rápido tumbado (Shift), ~1 m/s
 	"ProneSprintDrain": 1.4,   # reptar deprisa cansa bastante
 	"ExhaustRecover": 0.25,    # agotado: no puedes volver a correr hasta recuperar este % de estamina
 	"AimSpeed": 3.6,           # caminar apuntando
-	"Accel": 3.45,             # inercia al arrancar/frenar (más bajo = más peso)
+	"Accel": 27.0,             # aceleración al caminar (studs/s²)
 	"Frenada": 39.0,           # deceleración al soltar las teclas (studs/s²): andando ~0,13 s, corriendo ~0,4 s
 	"ParkourTimeScale": 0.95,  # duración relativa de sortear y trepar
 	"JumpHeight": 2.1,

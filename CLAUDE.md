@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Movimiento a pie. `Locomocion.avanzar` integra velocidad en studs/s, con aceleraciones en studs/s². La trayectoria de parkour transmite la fase de apoyo a Animador. Mantener las curvas fuente de Blender y la proyección del movimiento sobre paredes. Ejecutar `godot --headless --fixed-fps 60 -s tests/locomocion_parkour.gd -- 60` y repetir con ambos valores en 30 y 120. Verificar también `cornisa_bucle`, `barrio_interiores`, `salto_asd`, `marcha_armada` y `peso_marcha`.
+
 - Partículas ambientales. Cada mapa comparte un único lote de motas bajo Ambiente. Verificar al cambiar la calidad que siga habiendo un solo lote, con 0, 240 o 540 partículas visibles como máximo. El recorte del agua usa el centro y los semiejes del canal o de la piscina.
 
 - Calidad de los mapas. `Opciones.aplicar_calidad` controla la gradación exterior, la niebla volumétrica de Forward+ y el máximo de capas de paralaje. Mantener las dimensiones de `fachada_lejana.gdshader` sincronizadas con las ventanas de `_bloque`. La transición usa el centro de cada bloque a 165 studs y un margen de 9. Probar los tres ajustes y los cambios de nivel.

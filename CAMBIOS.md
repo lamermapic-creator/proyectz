@@ -1,3 +1,10 @@
+## Movimiento a pie y parkour
+
+- Caminar, correr, frenar e invertir la marcha usan un mismo cálculo de velocidad para teclado y mando. Al rozar una pared, el personaje conserva el avance paralelo a ella. Los pies acortan el paso al frenar y ajustan el rumbo durante los giros.
+- Espacio permite despegar hasta 85 ms después de dejar un borde. Una pulsación durante los últimos 120 ms del descenso se guarda para el aterrizaje.
+- Las vallas se miden por altura y profundidad. La velocidad de entrada determina la batida y la salida. Sin arma, el paso decide qué rodilla guía y qué mano se apoya. Con arma, la mano izquierda se apoya en el borde.
+- Para trepar, el personaje carga primero las manos, sube una rodilla y apoya las botas detrás del pretil. Comprueba el espacio de llegada antes de gastar estamina. El desplazamiento lateral en cornisa acelera y frena al invertir el sentido.
+
 ## Sombras y partículas ambientales
 
 - Las superficies del Canal y el suelo de pruebas combinan ruido procedural a dos escalas para variar la humedad entre piezas vecinas. El polvo en suspensión sigue corrientes suaves y desaparece al acercarse demasiado a la cámara o al sumergirse.

@@ -1163,7 +1163,9 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		zan = minf(zan, 2.8 / maxf(0.2, 1.0 - fr))
 	zan = maxf(zan, 0.8)
 	# la zancada no cambia de golpe (si no, el pie que va en el aire cambia de sitio de repente)
-	anim_zan = zan if anim_w <= 0.0 or anim_zan <= 0.0 else Rbx.damp(anim_zan, zan, 5.0, dt)
+	# Acortar el paso antes al frenar y alargarlo progresivamente al acelerar.
+	var respuesta := 9.0 if zan < anim_zan else 6.0
+	anim_zan = zan if anim_w <= 0.0 or anim_zan <= 0.0 else Rbx.damp(anim_zan, zan, respuesta, dt)
 	zan = anim_zan
 	# parándose: el pie que va en el aire termina su paso a un ritmo normal
 	var v_fase := maxf(speed, 3.0) if anim_parando > 0.0 else speed
@@ -1172,7 +1174,9 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 	if arranca:
 		anim_eje_mundo = vel_dir
 	elif speed > 0.4:
-		anim_eje_mundo = anim_eje_mundo.lerp(vel_dir, 1.0 - exp(-12.0 * dt))
+		var cambio_rumbo := 1.0 - clampf(anim_eje_mundo.dot(vel_dir), 0.0, 1.0)
+		var respuesta_giro := lerpf(12.0, 20.0, cambio_rumbo)
+		anim_eje_mundo = anim_eje_mundo.lerp(vel_dir, 1.0 - exp(-respuesta_giro * dt))
 	var eje := Rbx.vec_to_obj(frame, anim_eje_mundo)
 	if arranca:
 		var contacto_de := func(k: String) -> float: return 0.25 if k == "L" else 0.75
@@ -2406,7 +2410,7 @@ func update_rig(dt: float) -> void:
 	var va = null
 	if L.vault != null:
 		var lvt: Dictionary = L.vault
-		va = {"kind": lvt.kind, "p": clampf((now - lvt.t0) / lvt.dur, 0, 1), "edge": lvt.edge, "dir": lvt.dir, "topY": lvt.topY, "landY": lvt.landY, "feetY": lvt.feetY}
+		va = {"kind": lvt.kind, "p": lvt.fase, "signo": -1.0 if lvt.guia_izq else 1.0, "rapidez": lvt.rapidez, "edge": lvt.edge, "dir": lvt.dir, "topY": lvt.topY, "landY": lvt.landY, "feetY": lvt.feetY}
 	if pb > 0.1:
 		va = null
 	# colgado de una cornisa
@@ -2419,8 +2423,11 @@ func update_rig(dt: float) -> void:
 		replant = true
 	if va != null:
 		va.right = (va.dir as Vector3).cross(Vector3.UP)
+		if va.kind == "vault":
+			jump_lead = "L" if va.signo < 0.0 else "R"
 		# (curvas de Blender, Movimientos.SORTEAR: empiezan y acaban sin tirones)
-		va.sv = Movimientos.sortear("valla_giro", va.p)
+		va.sv = Movimientos.sortear("valla_giro", va.p) * lerpf(0.78, 1.0, va.rapidez)
+		va.giro = va.sv * va.signo
 		va.pull = Movimientos.sortear("trepar_tira", va.p)
 		was_vault = true
 	elif was_vault:
@@ -2456,7 +2463,7 @@ func update_rig(dt: float) -> void:
 		mel_lunge = Rbx.sample(mel_keys.lunge, mel_t)
 	_paso_cc(now, dt)
 	if L.jumpPrep != null and grounded:
-		var k: float = (now - L.jumpPrep) / 0.11
+		var k: float = (now - L.jumpPrep) / maxf(0.01, jugador._despegue - L.jumpPrep)
 		if k >= 0 and k < 1.5:
 			prep_k = Rbx.smooth(clampf(k, 0, 1))
 	# al pivotar tumbado (girar sobre los codos) las piernas se arrastran igual que al reptar
@@ -2948,7 +2955,9 @@ func update_rig(dt: float) -> void:
 			pelvis_drop_v = 0.0
 			if was_grounded != false:
 				air_start = now
-				jump_lead = "R" if feet.R.swing != null else ("L" if feet.L.swing != null else ("R" if randf() < 0.5 else "L"))
+				if va == null:
+					var paso_previo: Vector3 = feet.R.pos - feet.L.pos
+					jump_lead = "R" if paso_previo.dot(horizontal) >= 0.0 else "L"
 				jump_run = clampf((speed - 4) / 8, 0, 1)
 				air_runoff = jugador.estado != "Jumping"
 			var run := jump_run
@@ -2999,14 +3008,14 @@ func update_rig(dt: float) -> void:
 				var carga_salto := smoothstep(0.0, 0.16, fase) * (1.0 - smoothstep(0.17, 0.37, fase))
 				var absorcion := smoothstep(0.74, 0.88, fase) * (1.0 - smoothstep(0.89, 1.0, fase))
 				crouch += 0.24 * carga_salto + 0.22 * absorcion
-				cic_x -= 0.17 * va.sv
-				pelvis_yaw += 0.43 * va.sv
-				pelvis_roll -= 0.28 * va.sv
+				cic_x -= 0.17 * va.giro
+				pelvis_yaw += 0.43 * va.giro
+				pelvis_roll -= 0.28 * va.giro
 				pelvis_pitch -= 0.22 * carga_salto
 				waistP -= 0.38 * va.sv + 0.19 * absorcion
-				waistR += 0.3 * va.sv
+				waistR += 0.3 * va.giro
 				neckP += 0.3 * va.sv
-				neckY -= 0.4 * va.sv
+				neckY -= 0.4 * va.giro
 			else:
 				pelvis_pitch -= 0.35 * va.pull
 				waistP -= 0.45 * va.pull
@@ -3062,21 +3071,21 @@ func update_rig(dt: float) -> void:
 			var hip_p := pelvis_cf.origin
 			var Y := Vector3.UP
 			if va.kind == "vault":
-				# La rodilla derecha guía el salto. La otra pierna despega y aterriza después.
+				# Recoger y soltar las piernas en el orden de la batida.
 				for s in ["L", "R"]:
-					var guia: bool = s == "R"
-					var lado := 1.0 if guia else -1.0
-					var retraso := 0.0 if guia else 0.12
+					var lado := 1.0 if s == "R" else -1.0
+					var guia: bool = lado == va.signo
+					var retraso := 0.0 if guia else 0.085
 					var recoge := smoothstep(0.13 + retraso, 0.42 + retraso, p)
 					var aterriza := smoothstep(0.49 + retraso, 0.88 + retraso, p)
-					var tuck := hip_p + rv * (lado * 0.62 + 0.14) + d * (0.84 if guia else -0.43)
-					tuck.y = maxf(hip_p.y - leg_len * (0.39 if guia else 0.57), va.topY + 0.32)
+					var tuck: Vector3 = hip_p + rv * (lado * 0.62 + 0.14 * va.signo) + d * (lerpf(0.6, 0.94, va.rapidez) if guia else -0.43)
+					tuck.y = maxf(hip_p.y - leg_len * (0.39 if guia else 0.57), va.topY + 0.54)
 					var apoyo := hip_p + rv * (lado * hip_x) + d * (0.78 if guia else -0.24)
 					apoyo.y = maxf(va.landY + 0.35, hip_p.y - leg_len * 0.97)
 					var base: Vector3 = leg_targets.get(s, apoyo)
 					leg_targets[s] = base.lerp(tuck, recoge).lerp(apoyo, aterriza)
-				leg_targets.poleL = hip_p + d * 3 - rv * 0.46 + Y * 0.5
-				leg_targets.poleR = hip_p + d * 3 + rv * 0.84 + Y * 0.8
+				leg_targets.poleL = hip_p + d * 3 - rv * (0.84 if va.signo < 0 else 0.46) + Y * 0.5
+				leg_targets.poleR = hip_p + d * 3 + rv * (0.84 if va.signo > 0 else 0.46) + Y * 0.8
 			else:
 				# encaramarse: pies contra la pared (trepando), rodilla derecha arriba y luego la izquierda
 				var face_p: Vector3 = va.edge - d * 0.3
@@ -3085,7 +3094,8 @@ func update_rig(dt: float) -> void:
 				var wS := Movimientos.sortear("trepar_pared", p)
 				for s in ["L", "R"]:
 					var sgn := -1.0 if s == "L" else 1.0
-					var scr := maxf(0, sin(p * 22 + (PI if s == "L" else 0.0))) * 0.45 * (1 - clampf((p - 0.4) / 0.2, 0, 1))
+					var inicio_apoyo := 0.08 if s == "R" else 0.22
+					var scr := 0.52 * smoothstep(inicio_apoyo, inicio_apoyo + 0.18, p) * (1.0 - smoothstep(0.44, 0.64, p))
 					var wall_f := Vector3(face_p.x, 0, face_p.z) + rv * (sgn * 0.4)
 					var wy := minf(hip_p.y - leg_len * 0.78 + scr, va.topY - 0.2)
 					wall_f = Vector3(wall_f.x, maxf(wy, va.feetY + 0.15), wall_f.z)
@@ -3095,9 +3105,9 @@ func update_rig(dt: float) -> void:
 					if not L.vault.has("apoyo_" + s):
 						var paso := 0.88 if s == "L" else -0.32
 						var apoyo: Vector3 = L.vault.pEnd + d * paso + rv * (sgn * hip_x)
-						apoyo.y = va.topY
+						apoyo.y = va.landY
 						var punta := ground(apoyo + d * 0.42)
-						if absf(float(punta[0]) - va.topY) > 0.32:
+						if absf(float(punta[0]) - va.landY) > 0.32:
 							apoyo -= d * paso
 						L.vault["apoyo_" + s] = apoyo
 					var top_p: Vector3 = L.vault["apoyo_" + s]
@@ -3973,21 +3983,26 @@ func update_rig(dt: float) -> void:
 		var rv: Vector3 = va.right
 		var p: float = va.p
 		if va.kind == "vault":
-			# una mano (izquierda) apoyada en el borde mientras el cuerpo pasa por encima
-			var wP := Rbx.smooth(clampf((p - 0.04) / 0.16, 0, 1)) * (1 - Rbx.smooth(clampf((p - 0.58) / 0.2, 0, 1)))
-			var plant: Vector3 = va.edge + d * 0.35 - rv * 0.3
-			var plant_p := Vector3(plant.x, va.topY + 0.12, plant.z)
-			if left_free:
-				hand_ik.L = {"pos": plant_p, "pole": (chest_yaw_base * Rbx.cf(-1.8, 0.4, 0.8)).origin, "w": wP}
-				left_free = false
-			elif hand_ik.has("L"):
-				# con arma: la mano de apoyo suelta el arma, se apoya en el borde y vuelve al arma
-				var prev_l: Dictionary = hand_ik.L
-				var from_l: Vector3 = (prev_l.cf as Transform3D).origin if prev_l.has("cf") else prev_l.pos
-				hand_ik.L = {"pos": from_l.lerp(plant_p, wP), "pole": (prev_l.pole as Vector3).lerp((chest_yaw_base * Rbx.cf(-1.8, 0.4, 0.8)).origin, wP), "w": prev_l.w}
-			if right_free:
-				# el otro brazo se abre para equilibrarse
-				arm_t.R = {"sh": Rbx.ang(0.35 + 0.3 * va.sv, 0, 0.2 + 1.1 * va.sv), "el": Rbx.ang(0.5, 0, 0)}
+			# La mano opuesta a la rodilla guía se planta en el mundo. El arma
+			# conserva la derecha y recupera su segunda mano al terminar el apoyo.
+			var mano := "L" if va.signo > 0.0 else "R"
+			var libre := "R" if mano == "L" else "L"
+			var wP := smoothstep(0.08, 0.29, p) * (1.0 - smoothstep(0.54, 0.76, p))
+			var contacto: Vector3 = va.edge + d * minf(0.32, L.vault.depth * 0.5) - rv * (0.36 * va.signo)
+			contacto.y = va.topY + 0.12
+			var codo := (chest_yaw_base * Rbx.cf(-1.8 * va.signo, 0.4, 0.8)).origin
+			if (left_free if mano == "L" else right_free):
+				hand_ik[mano] = {"pos": contacto, "pole": codo, "w": wP}
+				if mano == "L":
+					left_free = false
+				else:
+					right_free = false
+			elif hand_ik.has(mano):
+				var anterior: Dictionary = hand_ik[mano]
+				var desde: Vector3 = anterior.cf.origin if anterior.has("cf") else anterior.pos
+				hand_ik[mano] = {"pos": desde.lerp(contacto, wP), "pole": anterior.pole.lerp(codo, wP), "w": anterior.w}
+			if (right_free if libre == "R" else left_free):
+				arm_t[libre] = {"sh": Rbx.ang(0.35 + 0.3 * va.sv, 0, (0.2 + 1.1 * va.sv) * va.signo), "el": Rbx.ang(0.5, 0, 0)}
 		else:
 			# encaramarse: las dos manos agarran el borde, tiran y empujan hacia abajo
 			# 1) las manos suben y llegan al borde por ARRIBA (no a través de la pared)

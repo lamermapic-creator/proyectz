@@ -9,6 +9,8 @@ extends CharacterBody3D
 signal estado_cambiado(nuevo: String) # Running, Jumping, Freefall, Landed, Physics
 
 const C = preload("res://scripts/config/zconfig.gd")
+const TrayectoriaParkour := preload("res://scripts/jugador/trayectoria_parkour.gd")
+const Locomocion := preload("res://scripts/jugador/locomocion.gd")
 const STAND_SIZE := Vector3(1.6, 1.8, 0.8)
 const PRONE_SIZE := Vector3(1.6, 0.6, 0.8)
 const PASO_MAX := 1.25 # lo más alto que se sube andando (más alto hay que sortearlo con Espacio)
@@ -43,7 +45,9 @@ var _pedir_levantarse_carrera := false
 var _levantarse_carrera_hasta := -9.0
 var _tumbar_rapido_hasta := -9.0
 var _vel_tumbar_rapido := Vector3.ZERO
-var _salto_pedido := false
+var _despegue := -1.0
+var _salto_en_cola := -1.0  # Caduca 120 ms después de pulsar en descenso.
+var _ultimo_apoyo := -1.0
 var _direccion_salto := Vector3.ZERO
 var _distancia_salto := 0.0
 var _giro_salto_desde := 0.0
@@ -670,14 +674,11 @@ func find_vault(lejos := false, en_aire := false):
 	# 1) cara del obstáculo delante (a la altura de la rodilla o de la cintura; y más arriba, hasta la cabeza, para un
 	# muro con hueco debajo como el techo de un túnel o un dintel: antes los rayos pasaban por el hueco y no se veía; 2026-11-08)
 	var face := {}
+	var hs_v := Rbx.flat(vel_real).length()
+	var reach := (4.6 + minf(2.0, hs_v * 0.15)) if lejos else (3.0 + minf(1.8, hs_v * 0.12))
+	if en_aire:
+		reach = 1.4
 	for hgt in [0.9, 1.9, 2.9, 3.9, 4.8]:
-		# corriendo se detecta desde más lejos (el salto empieza antes)
-		# "lejos": para decidir si al pulsar saltar hay que ir hasta la estructura y escalarla
-		var hs_v := Vector3(vel_real.x, 0, vel_real.z).length()
-		# lejos: un poco antes de llegar (~1.4 m parado, ~2 m corriendo); si no, junto a la estructura
-		var reach := (4.6 + minf(2.0, hs_v * 0.15)) if lejos else (3.0 + minf(1.8, hs_v * 0.12))
-		if en_aire:
-			reach = 1.4 # en el aire solo si ya está junto a la pared
 		face = raycast(base + Vector3(0, feet_y + hgt, 0), fwd * reach)
 		if not face.is_empty():
 			break
@@ -687,7 +688,7 @@ func find_vault(lejos := false, en_aire := false):
 	if d.dot(fwd) < 0.6:
 		return null # hay que ir de frente
 	# 2) la parte de arriba
-	var probe_xz: Vector3 = face.position + d * 0.3
+	var probe_xz: Vector3 = face.position + d * 0.12
 	var top := raycast(Vector3(probe_xz.x, feet_y + 6.2, probe_xz.z), Vector3(0, -6.0, 0))
 	if top.is_empty() or top.normal.y < 0.7:
 		return null
@@ -700,18 +701,29 @@ func find_vault(lejos := false, en_aire := false):
 		return null
 	# 3) profundidad del obstáculo (dónde termina la parte de arriba)
 	var depth = null
-	for k in range(1, 10):
-		var px: Vector3 = face.position + d * (0.3 + 0.4 * k)
-		var rr := raycast(Vector3(px.x, top_y + 0.6, px.z), Vector3(0, -1.1, 0))
-		if rr.is_empty():
-			depth = 0.3 + 0.4 * k - 0.2
-			break
+	var interior := 0.12
+	for k in range(1, 9):
+		var exterior := 0.12 + k * 0.4
+		var muestra: Vector3 = face.position + d * exterior
+		if not raycast(Vector3(muestra.x, top_y + 0.6, muestra.z), Vector3.DOWN * 1.1).is_empty():
+			interior = exterior
+			continue
+		# Afinar el canto trasero hasta 0.05 studs.
+		for paso in 3:
+			var medio := (interior + exterior) * 0.5
+			muestra = face.position + d * medio
+			if raycast(Vector3(muestra.x, top_y + 0.6, muestra.z), Vector3.DOWN * 1.1).is_empty():
+				exterior = medio
+			else:
+				interior = medio
+		depth = (interior + exterior) * 0.5
+		break
 	var edge := Vector3(face.position.x, top_y, face.position.z)
 	# ¿saltarlo por encima? (bajo, estrecho y con suelo al otro lado)
 	if h <= 3.6 and depth != null and depth <= 2.9:
-		var land_xz: Vector3 = edge + d * (depth + 1.5)
+		var land_xz: Vector3 = edge + d * (depth + 1.4)
 		var land := raycast(Vector3(land_xz.x, top_y + 1, land_xz.z), Vector3(0, -14, 0))
-		if not land.is_empty() and land.position.y > feet_y - 5 and land.position.y < top_y - 0.8:
+		if not land.is_empty() and land.normal.y >= 0.7 and land.position.y > feet_y - 5 and land.position.y < top_y - 0.8:
 			# el cuerpo cabe por encima
 			var clear := spherecast(Vector3(edge.x, top_y + 1.6, edge.z) - d * 0.6, 0.7, d * (depth + 2)) < 0
 			if clear:
@@ -721,7 +733,7 @@ func find_vault(lejos := false, en_aire := false):
 		return null
 	var stand_xz := edge + d * 1.1
 	var flo := raycast(Vector3(stand_xz.x, top_y + 0.6, stand_xz.z), Vector3(0, -1.2, 0))
-	if flo.is_empty():
+	if flo.is_empty() or flo.normal.y < 0.7:
 		return null
 	if not raycast(flo.position + Vector3(0, 0.1, 0), Vector3(0, Cst + 2.4, 0)).is_empty():
 		return null
@@ -738,9 +750,14 @@ func find_vault(lejos := false, en_aire := false):
 	return {"kind": "mantle", "edge": edge, "dir": d, "topY": flo.position.y, "landY": flo.position.y, "h": h, "feetY": feet_y}
 
 
-## Interpolación de Hermite. Las tangentes se expresan en distancia por tramo.
-static func _tramo_vault(origen: Vector3, destino: Vector3, entrada: Vector3, salida: Vector3, t: float) -> Vector3:
-	return origen.bezier_interpolate(origen + entrada / 3.0, destino - salida / 3.0, destino, t)
+## Una línea central libre no basta para los hombros o las dos botas.
+func _destino_libre(pies: Vector3, dir: Vector3) -> bool:
+	var lateral := dir.cross(Vector3.UP) * 0.37
+	for apoyo in [pies + lateral, pies - lateral]:
+		var suelo := raycast(apoyo + Vector3.UP * 0.38, Vector3.DOWN * 0.81)
+		if suelo.is_empty() or suelo.normal.y < 0.7:
+			return false
+	return spherecast(pies + Vector3.UP * 0.96, 0.72, Vector3.UP * 3.78) < 0.0
 
 
 static func smooth01(x: float) -> float:
@@ -749,59 +766,33 @@ static func smooth01(x: float) -> float:
 
 
 func start_vault(v: Dictionary) -> bool:
-	var Cst: float = C.STANCE[0].Center
-	var hs := Vector3(vel_real.x, 0, vel_real.z).length()
 	var cost: float = C.PLAYER.JumpCost * (0.6 if v.kind == "vault" else 1.3)
-	if stamina < cost:
+	if stamina < cost and not estamina_infinita:
 		notify("Estás demasiado cansado")
 		return false
-	stamina -= cost
 	var p0 := global_position
-	var d: Vector3 = v.dir
 	var e: Vector3 = v.edge
-	var face_dist := maxf(0.5, (Vector3(e.x, 0, e.z) - Vector3(p0.x, 0, p0.z)).dot(d))
-	if v.kind == "vault":
-		# rápido si vas corriendo, más pausado si vas andando
-		v.dur = (clampf(0.95 - hs * 0.028, 0.55, 0.9) + v.h * 0.04) * C.PLAYER.ParkourTimeScale
-		var over: Vector3 = e + d * (v.depth * 0.42)
-		v.pMid = Vector3(over.x, maxf(v.topY + 1.58, p0.y + 0.42), over.z)
-		var land: Vector3 = e + d * (v.depth + 1.4)
-		v.p1 = Vector3(land.x, v.landY + Cst, land.z)
-		# arranque: primero se acerca al borde (sin subir), luego el arco por encima
-		v.pre = Vector3(e.x, p0.y, e.z) - d * 0.9
-		v.k = 0.25 if face_dist > 1.2 else 0.0
-		var inicio_arco: Vector3 = v.pre if v.k > 0.0 else p0
-		var medio: Vector3 = v.pMid
-		var fin: Vector3 = v.p1
-		var medio_t: float = (1.0 - v.k) * v.dur * 0.5
-		var subida := maxf(0.0, (medio - inicio_arco).dot(d)) / medio_t
-		var bajada := maxf(0.0, (fin - medio).dot(d)) / medio_t
-		var entrada_max := subida
-		if v.k > 0.0:
-			entrada_max = maxf(0.0, (inicio_arco - p0).dot(d)) / (v.k * v.dur)
-		v.vel_entrada = d * minf(hs, entrada_max * 2.0)
-		v.vel_arco = d * minf(entrada_max, subida) if v.k > 0.0 else v.vel_entrada
-		v.vel_medio = d * minf(subida, bajada)
-		v.exitVel = d * minf(maxf(hs, 5.5), bajada * 2.0)
-	else:
-		v.dur = (0.85 + v.h * 0.14) * C.PLAYER.ParkourTimeScale
-		v.hang = Vector3(e.x, 0, e.z) - d * 0.75
-		v.pullY = v.topY + 0.58
-		# agarrado en el aire (más alto que la posición de colgar): no baja para volver a subir
-		v.pullY = maxf(v.pullY, minf(p0.y - 0.15, v.topY + Cst * 0.4))
-		var p_top: Vector3 = e + d * 1.05
-		v.pEnd = Vector3(p_top.x, v.landY + Cst, p_top.z)
-		v.exitVel = Vector3.ZERO
-		# velocidad con la que llega a la pared (a lo largo de d): el acercamiento parte de ella y frena hasta pegarse
-		var dist_h := maxf(0.05, (v.hang - Vector3(p0.x, 0, p0.z)).dot(d))
-		v.v0 = maxf(Vector3(vel_real.x, 0, vel_real.z).dot(d), 0.0)
-		v.dist0 = dist_h
-	v.p0 = p0
+	var d: Vector3 = v.dir
+	var recorrido := TrayectoriaParkour.new()
+	recorrido.preparar(v, p0, vel_real)
+	var pies: Vector3 = recorrido.puntos[-1] - Vector3.UP * C.STANCE[0].Center
+	if not _destino_libre(pies, d):
+		return false
+	if not estamina_infinita:
+		stamina -= cost
+	_cancelar_salto()
+	_subir_a = null
+	air_vel = null
+	v.trayectoria = recorrido
+	v.fase = 0.0
+	v.rapidez = smoothstep(3.0, C.PLAYER.SprintSpeed, vel_real.dot(d))
+	# Con arma, la izquierda siempre queda disponible para apoyar. Sin ella
+	# se elige la rodilla según la zancada actual.
+	var diferencia: Vector3 = rig.P.LeftFoot.global_position - rig.P.RightFoot.global_position
+	v.guia_izq = v.kind == "vault" and not arsenal.armado() and diferencia.dot(d) > 0.12
 	v.yaw_inicial = rotation.y
-	# (empieza ya en este fotograma: si no, el cuerpo se quedaba quieto un fotograma justo al empezar)
-	v.t0 = ahora() - get_physics_process_delta_time()
-	v.prev = p0
-	Efectos.sonido(self, "VaultGrip", e, 0.48)
+	v.t0 = ahora()
+	v.contacto = false
 	Ruido.emitir(self, e, C.RUIDO.Sortear if v.kind == "vault" else C.RUIDO.Encaramarse, Ruido.SORTEAR, self)
 	# encaramarse a algo alto (2026-11-02): se guarda el arma para subir con las dos manos y al terminar se vuelve a sacar
 	if v.kind != "vault":
@@ -814,46 +805,14 @@ func start_vault(v: Dictionary) -> bool:
 	return true
 
 
-func _vault_path(v: Dictionary, t: float) -> Vector3:
-	var p0: Vector3 = v.p0
-	if v.kind == "vault":
-		var k: float = v.k
-		if t < k:
-			var segundos: float = k * v.dur
-			return _tramo_vault(p0, v.pre, v.vel_entrada * segundos, v.vel_arco * segundos, t / k)
-		var u := (t - k) / (1.0 - k)
-		var medio_t: float = (1.0 - k) * v.dur * 0.5
-		if u < 0.5:
-			return _tramo_vault(v.pre if k > 0.0 else p0, v.pMid, v.vel_arco * medio_t, v.vel_medio * medio_t, u * 2.0)
-		return _tramo_vault(v.pMid, v.p1, v.vel_medio * medio_t, v.exitVel * medio_t, u * 2.0 - 1.0)
-	var s_a := clampf(t / 0.3, 0.0, 1.0)  # pegarse a la pared (más largo que antes: sin tirón hacia ella)
-	var b := smooth01((t - 0.12) / 0.5) # tirar hacia arriba
-	var c := smooth01((t - 0.62) / 0.34) # cruzar el borde después de elevar el centro
-	var p_end: Vector3 = v.pEnd
-	# (2026-11-03) el acercamiento empieza con la velocidad que traía y frena hasta pegarse, sin pasarse (muelle
-	# críticamente amortiguado): antes se paraba en seco y luego daba un tirón hacia la pared
-	var p0h := Vector3(p0.x, 0, p0.z)
-	var dv: Vector3 = v.dir
-	var hang_v: Vector3 = v.hang
-	var dist0: float = float(v.get("dist0", (hang_v - p0h).dot(dv)))
-	var v0: float = float(v.get("v0", 0.0))
-	var tau := t * float(v.dur)
-	var kk := maxf(6.0, v0 / maxf(dist0, 0.05))   # (6/s: parado o andando despacio se acerca sin tirón)
-	var err := (-dist0 + (v0 - kk * dist0) * tau) * exp(-kk * tau)
-	var lat0 := p0h - dv * p0h.dot(dv)
-	var lat1 := hang_v - dv * hang_v.dot(dv)
-	var xz_a := lat0.lerp(lat1, smooth01(s_a)) + dv * (hang_v.dot(dv) + err)
-	var xz := xz_a.lerp(Vector3(p_end.x, 0, p_end.z), c)
-	var pull_y: float = v.pullY
-	var y := p0.y + (pull_y - p0.y) * b
-	y += (p_end.y - y) * c
-	return Vector3(xz.x, y, xz.z)
-
-
 func step_vault(dt: float) -> void:
 	var v: Dictionary = vaulting
 	var t: float = (ahora() - v.t0) / v.dur
-	var pos := _vault_path(v, minf(t, 1))
+	var recorrido: TrayectoriaParkour = v.trayectoria
+	var pos := recorrido.evaluar(ahora() - v.t0, v)
+	if not v.contacto and v.fase >= 0.18:
+		v.contacto = true
+		Efectos.sonido(self, "VaultGrip", v.edge, 0.48)
 	var q := _preparar_consulta_esfera(global_position, 0.48, pos - global_position)
 	q.collision_mask = 1 | 4 | Ragdoll.CAPA
 	var barrido := get_world_3d().direct_space_state.cast_motion(q)
@@ -874,12 +833,11 @@ func step_vault(dt: float) -> void:
 		if v.kind != "vault":
 			arsenal.sacar_tras_trepar()
 		return
+	vel_real = (pos - global_position) / maxf(dt, 0.0001)
 	global_position = pos
 	var rumbo := Rbx.yaw_of(Rbx.look_at(pos, pos + v.dir))
 	rotation.y = lerp_angle(float(v.yaw_inicial), rumbo, smooth01(t / 0.24))
-	vel_real = (pos - v.prev) / maxf(dt, 1.0 / 240)
 	velocity = vel_real
-	v.prev = pos
 	if t >= 1:
 		vaulting = null
 		L.vault = null
@@ -888,7 +846,12 @@ func step_vault(dt: float) -> void:
 		velocity = v.exitVel
 		vel_real = velocity
 		_vel_inercia = Rbx.flat(v.exitVel)
-		_set_estado("Freefall" if v.kind == "vault" else "Running")
+		en_suelo = true
+		_set_estado("Running")
+		_suelo_prev = null
+		_aire_t = 0.0
+		if v.kind == "vault":
+			Efectos.sonido(self, "Land", pos - Vector3.UP * center_cur, 0.26 + v.rapidez * 0.32)
 		cur_move = (v.exitVel as Vector3).length()
 		if v.kind != "vault":
 			arsenal.sacar_tras_trepar()
@@ -949,8 +912,14 @@ func _rumbo_guardia() -> float:
 func jump_or_vault() -> void:
 	if health <= 0 or vaulting != null or L.knocked or L.gettingUp:
 		return
-	if not en_suelo or ahora() - jump_prep_t < 0.3:
+	if stance != 0 or levantando_moto != null or ahora() - jump_prep_t < 0.3 or colgado != null or moto != null or ragdoll != null:
 		return
+	var margen_borde := estado == "Freefall" and ahora() - _ultimo_apoyo <= 0.085
+	if not en_suelo and not margen_borde:
+		if estado == "Freefall" and velocity.y < 0.0:
+			_salto_en_cola = ahora() + 0.12
+		return
+	_salto_en_cola = -1.0
 	var eje_mando := Mando.palanca(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
 	var izquierda := Input.is_physical_key_pressed(KEY_A) or eje_mando.x < -0.35
 	var derecha := Input.is_physical_key_pressed(KEY_D) or eje_mando.x > 0.35
@@ -962,13 +931,16 @@ func jump_or_vault() -> void:
 	if armado and adelante and atras:
 		eje = Vector2.ZERO
 	var salto_sin_parkour := atras or izquierda or derecha
-	if not salto_sin_parkour:
+	if _subir_a != null:
+		return
+	if en_suelo and not salto_sin_parkour:
 		var v = find_vault()
-		if v != null and start_vault(v):
-			return
-		var vl = find_vault(true)
+		if v != null:
+			if start_vault(v):
+				return
+		var vl = find_vault(true) if v == null else null
 		if vl != null:
-			_subir_a = {"t": ahora(), "dir": vl.dir}
+			_subir_a = {"t": ahora(), "dir": vl.dir, "edge": vl.edge}
 			return
 	if jump_height <= 0:
 		return
@@ -977,7 +949,7 @@ func jump_or_vault() -> void:
 	_direccion_salto = Vector3.ZERO
 	_distancia_salto = 0.0
 	_giro_salto_duracion = 0.0
-	var pausa := 0.11 if Rbx.flat(vel_real).length() < 3.0 else 0.0
+	var pausa := 0.075 if en_suelo and Rbx.flat(vel_real).length() < 3.0 else 0.0
 	if eje != Vector2.ZERO:
 		var rumbo := _rumbo_mira_armada() if armado else yaw
 		var marco := Rbx.ang(0, rumbo, 0)
@@ -992,17 +964,18 @@ func jump_or_vault() -> void:
 				pausa = maxf(pausa, _giro_salto_duracion)
 	jump_prep_t = ahora()
 	_salto_t = ahora()
-	if pausa > 0.0:
-		L.jumpPrep = jump_prep_t
-		get_tree().create_timer(pausa).timeout.connect(_impulso_salto)
-	else:
-		L.jumpPrep = null
-		_salto_pedido = true
+	if not en_suelo:
+		pausa = 0.0
+	L.jumpPrep = jump_prep_t if pausa > 0.0 else null
+	_despegue = ahora() + pausa
 
 
-func _impulso_salto() -> void:
-	if en_suelo and vaulting == null and jump_height > 0:
-		_salto_pedido = true
+func _cancelar_salto() -> void:
+	_despegue = -1.0
+	_salto_en_cola = -1.0
+	_ultimo_apoyo = -1.0
+	_giro_salto_duracion = 0.0
+	L.jumpPrep = null
 
 
 ## Tras pulsar saltar cerca (pero no pegado) de algo escalable: avanza hacia ello y lo escala en
@@ -1012,7 +985,7 @@ func _aproximar_escalada() -> void:
 		if not en_suelo:
 			return
 		_escalada_bloqueada_en_aire = false
-	if _salto_recto and _salto_sin_parkour:
+	if _despegue >= 0.0 or (_salto_recto and _salto_sin_parkour):
 		return
 	# saltando hacia algo escalable: al llegar al borde se agarra y sube (no se choca con la pared)
 	if _subir_a == null and not en_suelo and vaulting == null and colgado == null and ahora() - _salto_t < 0.8 and ahora() - _soltado_t > 0.6 and health > 0:
@@ -1021,7 +994,7 @@ func _aproximar_escalada() -> void:
 			return
 	# en el aire frente a una cornisa demasiado alta para encaramarse: agarrarse a ella
 	if colgado == null and vaulting == null and not en_suelo and health > 0 and stance == 0 and not L.knocked \
-			and ahora() - _soltado_t > 0.6 and vel_real.y > -30.0 and not Input.is_physical_key_pressed(KEY_S):
+			and ahora() - _soltado_t > 0.6 and vel_real.y > -30.0 and not Input.is_physical_key_pressed(KEY_S) and Mando.palanca(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y).y < 0.6:
 		var fw := Rbx.flat(Rbx.look(root_cf())).normalized()
 		var c := buscar_cornisa(fw)
 		if not c.is_empty():
@@ -1033,14 +1006,17 @@ func _aproximar_escalada() -> void:
 	if _subir_a == null:
 		return
 	var d: Vector3 = _subir_a.dir
-	if health <= 0 or vaulting != null or not en_suelo or stance != 0 or ahora() - _subir_a.t > 1.6 \
-			or (move_direction.length() > 0.1 and move_direction.normalized().dot(d) < -0.3):
+	if health <= 0 or vaulting != null or not en_suelo or stance != 0 or ahora() - _subir_a.t > 0.95 \
+			or (move_direction.length() > 0.1 and move_direction.normalized().dot(d) < 0.35):
 		_subir_a = null
 		return
 	move_direction = d
 	var v = find_vault()
-	if v != null and start_vault(v):
+	if v != null:
+		var mismo_borde: bool = v.edge.distance_to(_subir_a.edge) < 0.65
 		_subir_a = null
+		if mismo_borde:
+			start_vault(v)
 
 
 ## ---------------------------------------------------------------- colgarse de una cornisa
@@ -1091,6 +1067,7 @@ func buscar_cornisa(dir_h: Vector3) -> Dictionary:
 
 
 func colgarse(c: Dictionary) -> void:
+	_cancelar_salto()
 	colgado = {"edge": c.edge, "n": c.n, "top": c.top, "ph": 0.0, "mv": 0.0, "rapido": false, "giro": null, "t0": ahora(),
 		"desde": global_position}
 	vaulting = null
@@ -1291,10 +1268,15 @@ func step_colgado(dt: float) -> void:
 		if Input.is_physical_key_pressed(KEY_S) or palanca.y > 0.6:
 			soltar_cornisa()
 			return
+	# La mano guía cambia de lado después de frenar. Conservar el alcance
+	# completo del sondeo de esquinas incluso al inclinar poco la palanca.
+	cg.desplazamiento = move_toward(float(cg.get("desplazamiento", 0.0)), lat, 9.5 * dt)
+	lat = cg.desplazamiento
 	var manos = null
 	var cuerpo = null   # posición del cuerpo forzada (durante los giros)
 	var cara := n       # hacia dónde mira el cuerpo (la normal de la pared que tiene delante)
 	if cg.giro != null:
+		cg.desplazamiento = 0.0
 		var g: Dictionary = cg.giro
 		var r_ = _paso_giro(g, dt)
 		cuerpo = r_[0]
@@ -1313,10 +1295,10 @@ func step_colgado(dt: float) -> void:
 			cara = g.n1
 	elif lat != 0.0:
 		var r := (-n).cross(Vector3.UP).normalized()
-		var a := r * lat
+		var a := r * signf(lat)
 		# con Shift se desplaza más rápido (y gasta más estamina)
 		cg.rapido = (Input.is_physical_key_pressed(KEY_SHIFT) or _correr_mando) and stamina > 0.0
-		var paso := COLGAR_VEL * (COLGAR_RAPIDO if cg.rapido else 1.0) * dt
+		var paso := COLGAR_VEL * (COLGAR_RAPIDO if cg.rapido else 1.0) * absf(lat) * dt
 		# ¿esquina interior? (otra pared justo delante, en la dirección del movimiento)
 		var wi := raycast(edge + n * 0.6 + Vector3(0, -0.4, 0), a * 1.0)
 		var giro_i := false
@@ -1328,7 +1310,7 @@ func step_colgado(dt: float) -> void:
 			giro_i = true
 			if not is_nan(t2) and absf(t2 - cg.top) < 0.8:
 				var ci := Vector3((wi.position as Vector3).x, cg.top, (wi.position as Vector3).z) - n * 0.6
-				cg.giro = _nuevo_giro("interior", edge, n, Vector3(to_e.x, t2, to_e.z), nn, ci, a, lat)
+				cg.giro = _nuevo_giro("interior", edge, n, Vector3(to_e.x, t2, to_e.z), nn, ci, a, signf(lat))
 		if not giro_i:
 			var sig = _seguir_borde(edge + a * (paso + 0.75), n, cg.top)
 			if sig != null:
@@ -1348,7 +1330,7 @@ func step_colgado(dt: float) -> void:
 					var t3 := _borde_en(to_e2, a, cg.top)
 					if not is_nan(t3) and absf(t3 - cg.top) < 0.8:
 						var ce := Vector3((we.position as Vector3).x, cg.top, (we.position as Vector3).z) + n * 0.6
-						cg.giro = _nuevo_giro("exterior", edge, n, Vector3(to_e2.x, t3, to_e2.z), a, ce, a, lat)
+						cg.giro = _nuevo_giro("exterior", edge, n, Vector3(to_e2.x, t3, to_e2.z), a, ce, a, signf(lat))
 	else:
 		cg.mv = 0.0
 	# estamina
@@ -1387,6 +1369,8 @@ func _physics_process(dt: float) -> void:
 		_consumir_giro(0.0)
 	_gatillos_mando()
 	reloj += dt
+	if moto != null or ragdoll != null or health <= 0 or stance != 0 or levantando_moto != null:
+		_cancelar_salto()
 	if ragdoll != null:
 		arsenal.cancelar_mochila()
 		# en el suelo / por los aires: el cuerpo lo lleva la física (Ragdoll); el jugador solo lo sigue
@@ -1404,6 +1388,12 @@ func _physics_process(dt: float) -> void:
 		_corregir_postura_agua()
 	if levantando_moto != null:
 		_paso_levantar()
+	if en_suelo and estado == "Running":
+		_ultimo_apoyo = ahora()
+		# El contacto se resolvió al final del paso físico anterior.
+		if _salto_en_cola >= ahora() - dt:
+			_salto_en_cola = -1.0
+			jump_or_vault()
 	_aproximar_escalada()
 	arsenal.dirigir()
 	update_character(dt)
@@ -1449,6 +1439,9 @@ func teletransportar(pies: Vector3, giro: float) -> void:
 	_subir_a = null
 	collision_layer = 1
 	collision_mask = 1 | 4 | Ragdoll.CAPA
+	_cancelar_salto()
+	_vel_inercia = Vector3.ZERO
+	air_vel = null
 	global_position = pies + Vector3(0, center_cur + 0.1, 0)
 	velocity = Vector3.ZERO
 	vel_real = Vector3.ZERO
@@ -1722,12 +1715,6 @@ func update_character(dt: float) -> void:
 		speed *= 0.55
 	if health / max_health < 0.3:
 		speed *= 0.85 # herido: más lento
-	# pared delante: se frena antes de chocar (no se mete en las paredes)
-	if move_direction.length() > 0.1 and stance != 2:
-		var md := move_direction.normalized()
-		var wall := raycast(global_position + Vector3(0, 0.6, 0), md * 3.5)
-		if not wall.is_empty() and absf(wall.normal.y) < 0.5 and (wall.normal as Vector3).dot(md) < -0.5:
-			speed *= clampf((wall.distance - RADIO_CUERPO - 0.15) / 2.0, 0.0, 1.0)
 	# escaleras y cuestas: subiendo se va más despacio (bajando un poco también)
 	# pendiente efectiva: la medida del camino (escaleras) o la de la cuesta bajo los pies, la que
 	# más pese (la del suelo es instantánea: al entrar en una rampa empinada se nota enseguida)
@@ -1790,14 +1777,7 @@ func update_character(dt: float) -> void:
 		in_transition = true
 	if in_transition:
 		speed = 0.01
-	# inercia: se tarda un momento en alcanzar la velocidad (y en frenar la carrera)
-	if moving:
-		var rate: float = (C.PLAYER.SprintAccel if sprinting else C.PLAYER.Accel) if speed > cur_move else C.PLAYER.Accel * 1.6
-		cur_move = cur_move + (speed - cur_move) * (1 - exp(-rate * dt))
-	else:
-		cur_move = minf(cur_move, 3)
-	var velocidad_min := 0.8 if stance == 2 else lerpf(2.5, 0.8, _marcha_lateral_armada)
-	walk_speed = 0.0 if in_transition else maxf(velocidad_min, cur_move)
+	walk_speed = 0.0 if in_transition else speed
 	if en_suelo and profundidad_agua > 0.0:
 		walk_speed *= lerpf(1.0, 0.49, smoothstep(0.05, 1.45, profundidad_agua))
 	jump_height = C.PLAYER.JumpHeight if (stamina >= C.PLAYER.JumpCost and stance == 0 and not in_transition) else 0.0
@@ -2026,21 +2006,22 @@ func humanoid_step(dt: float) -> void:
 	var v := velocity
 	var mov: Vector3 = move_direction if _move_override == null else _move_override
 	var horiz := mov * walk_speed
-	# INERCIA en el suelo (2026-10-27): al soltar las teclas se frena en uno o dos pasos (antes se paraba en seco,
-	# también corriendo) y al cambiar de sentido se pasa por cero en vez de girar al instante
 	if estado == "Running" and _move_override == null and vaulting == null and colgado == null:
-		var obj := Vector3(horiz.x, 0, horiz.z)
-		var a: float = 60.0
-		if obj.length() < 0.05:
-			a = C.PLAYER.Frenada
-		elif obj.dot(_vel_inercia) < 0.0 or obj.length() < _vel_inercia.length() - 0.5:
-			a = C.PLAYER.Frenada * 1.4
-		a = lerpf(a, 26.0 if obj.dot(_vel_inercia) < 0.0 else 22.0, _marcha_lateral_armada)
-		_vel_inercia = _vel_inercia.move_toward(obj, a * dt)
-		horiz = Vector3(_vel_inercia.x, horiz.y, _vel_inercia.z)
+		# Solo frenar la componente que entra en la pared. Permite deslizarse
+		# junto a una fachada manteniendo la velocidad paralela al muro.
+		if horiz.length_squared() > 0.01 and stance != 2:
+			var alcance := RADIO_CUERPO + 0.15 + horiz.length_squared() / (2.0 * C.PLAYER.Frenada)
+			var pared := raycast(global_position + Vector3.UP * 0.6, horiz.normalized() * alcance)
+			if not pared.is_empty() and absf(pared.normal.y) < 0.5:
+				var normal := Rbx.flat(pared.normal).normalized()
+				var espacio := maxf(0.0, (global_position - pared.position).dot(normal) - RADIO_CUERPO)
+				var limite := sqrt(2.0 * C.PLAYER.Frenada * espacio)
+				horiz += normal * maxf(0.0, -horiz.dot(normal) - limite)
+		_vel_inercia = Locomocion.avanzar(_vel_inercia, Rbx.flat(horiz), _marcha_lateral_armada, dt)
+		horiz = _vel_inercia
+		cur_move = horiz.length()
 	else:
 		_vel_inercia = Rbx.flat(vel_real)
-	var horiz_pedido := Rbx.flat(horiz)
 	# empujón propio (acometida de un golpe): se suma y se apaga enseguida
 	if en_suelo:
 		horiz += empuje
@@ -2103,9 +2084,11 @@ func humanoid_step(dt: float) -> void:
 				_aterrizaje_fuerte(golpe_pies)
 	if estado != "Jumping" and estado != "Freefall":
 		_aire_t = 0.0
-	if _salto_pedido:
-		_salto_pedido = false
-		if en_suelo and jump_height > 0:
+	if _despegue >= 0.0 and ahora() >= _despegue:
+		_despegue = -1.0
+		L.jumpPrep = null
+		if (en_suelo or ahora() - _ultimo_apoyo <= 0.085) and jump_height > 0:
+			_ultimo_apoyo = -1.0
 			v.y = sqrt(2.0 * g * jump_height)
 			en_suelo = false
 			# Conserva la dirección elegida al pulsar Espacio.
@@ -2128,16 +2111,12 @@ func humanoid_step(dt: float) -> void:
 			_set_estado("Jumping")
 	velocity = Vector3(horiz.x, v.y, horiz.z)
 	move_and_slide()
-	# contra una pared la inercia no se acumula (no sale disparado al dejar de tocarla)
-	if estado == "Running" and horiz_pedido.length() > 0.5:
-		var real_h := Rbx.flat(get_real_velocity())
-		var k_real := real_h.length() / horiz_pedido.length()
-		if k_real < 0.85:
-			_vel_inercia *= maxf(k_real, 0.0)
-	# techo: deja de subir
+	# Quitar solo el impulso que entra en la superficie de contacto.
 	for i in get_slide_collision_count():
 		var col := get_slide_collision(i)
 		var cn := col.get_normal()
+		if estado == "Running" and absf(cn.y) < 0.5 and _vel_inercia.dot(cn) < 0.0:
+			_vel_inercia = _vel_inercia.slide(Rbx.flat(cn).normalized())
 		if cn.y < -0.7 and velocity.y > 0:
 			velocity.y = 0
 		# cayendo y apoyado en un borde (el centro ya está fuera): el cuerpo resbala hacia fuera
