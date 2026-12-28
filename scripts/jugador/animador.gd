@@ -665,6 +665,18 @@ func _factor_carrera_direccion(vel: Vector3, base: Transform3D) -> float:
 
 
 func update_feet(root_cf: Transform3D, vel: Vector3, speed: float, dt: float, grounded: bool) -> void:
+	if grounded and jugador.stance != 2 and jugador.vaulting == null and esc_fondo <= 0.0 and not jugador.L.knocked:
+		var carga := 1.0 if feet.L.swing == null else -1.0
+		if (feet.L.swing == null) == (feet.R.swing == null):
+			carga = 1.0 if (P.LeftFoot.global_position - P.RightFoot.global_position).dot(vel) >= 0.0 else -1.0
+		var peso := (1.0 - jugador._marcha_lateral_armada) * (1.0 - 0.55 * crouch_b)
+		# La limitación de velocidad mientras gira el cuerpo no es una nueva orden.
+		var objetivo := jugador.walk_speed
+		if jugador.L.sprinting and jugador.stance == 0 and objetivo > 0.0:
+			objetivo = C.PLAYER.SprintSpeed
+		selector.enlace.actualizar(dt, Rbx.flat(vel), jugador.move_direction * objetivo, carga, peso)
+	else:
+		selector.enlace.reiniciar()
 	var variacion := absf(speed - _ritmo_previo) / maxf(dt, 0.001)
 	_ritmo_previo = speed
 	var ajuste := smoothstep(5.0, 30.0, variacion) if grounded else 0.0
@@ -1190,6 +1202,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		var clip := selector.seleccionado
 		var referencia := Movimientos.zancada(clip.tipo, speed)
 		zan *= lerpf(1.0, clampf(clip.largo / maxf(referencia, 0.1), 0.82, 1.18), 0.45)
+	zan *= 1.0 + selector.enlace.paso.y
 	# Acotar el recorrido real del apoyo, también al frenar entre carrera y marcha.
 	if esc_fondo <= 0.0:
 		zan = minf(zan, 2.8 / maxf(0.2, 1.0 - fr))
@@ -1305,6 +1318,8 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			pa[0] = lerpf(pa[0], punto.x * escala, peso)
 			pa[1] = lerpf(pa[1], punto.y, peso)
 			pa[2] = lerpf(pa[2], Movimientos.pierna(clip.tipo, "inclina_aire", vuelo), peso)
+		if pa[3]:
+			pa[1] = maxf(0.0, pa[1] + selector.enlace.paso.x * sin(PI * pa[4]))
 		# de lado: cada pie se separa hacia su lado lo justo para no cruzarse con el otro (paso lateral)
 		var z_ext := minf(f.side * eje.x * dd * (delante - 1.15), f.side * eje.x * dd * delante)
 		var desp_x := maxf(0.0, ANIM_MIN_X - (hip_x - estrecha) - z_ext)
@@ -1378,6 +1393,16 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			var objetivo := _tobillo_anim(k, dd * delante, eje, desp_x, estrecha)
 			objetivo = objetivo.lerp(_apoyo_lateral_armado(f.side, direccion, dd * delante, hip_x), lateral_armado)
 			var aterriza := frame * objetivo + vel_h * t_rest + fyaw * Vector3(0, 0, -0.2)
+			# En el último paso, apuntar al suelo donde se detendrá la
+			# cadera. Proyectar la velocidad actual sin freno alargaba la bota.
+			if selector.enlace.accion in ["parar", "frenar"] and lateral_armado < 0.1 and esc_fondo <= 0.0:
+				var tiempo_freno := minf(t_rest, speed / C.PLAYER.Frenada)
+				var distancia := tiempo_freno * (speed - 0.5 * C.PLAYER.Frenada * tiempo_freno)
+				var ultimo := frame.origin + vel_dir * distancia + frame.basis * Vector3(f.side * hip_x, 0.0, -0.26)
+				var peso_freno := smoothstep(0.0, 0.14, selector.enlace.tiempo) * smoothstep(0.25, 0.95, tramo)
+				var ajuste := Rbx.flat(ultimo - aterriza).limit_length(0.68) * peso_freno
+				aterriza += ajuste
+				p += ajuste
 			# escalera: el pie apoya en el centro de la huella (no en el borde ni a medias); el escalón se elige al
 			# despegar y el pie se va acercando a él durante el paso
 			if era_paso != true:
@@ -1442,6 +1467,13 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			elif en_paso:
 				var correccion := Rbx.flat(pos - previa)
 				pos += correccion.limit_length(11.5 * dt) - correccion
+		# Al acelerar, la longitud de zancada aún está creciendo. Limitar
+		# el vuelo en el mundo para que la bota no alcance el destino de golpe.
+		if en_paso and lateral_armado < 0.1 and esc_fondo <= 0.0 and f.get("cur") != null and selector.enlace.accion in ["impulso", "acelerar"]:
+			var anterior: Vector3 = f.cur
+			var limite := maxf(16.0, speed * 2.25)
+			var delta_pie := Rbx.flat(pos - anterior)
+			pos += delta_pie.limit_length(limite * dt) - delta_pie
 		f.anim = true
 		f.cur = pos
 		f.pos = pos
@@ -2235,6 +2267,8 @@ func _process(dt: float) -> void:
 	if rig == null or feet.is_empty():
 		return
 	dt = minf(dt, 0.1)
+	if jugador.vaulting != null or jugador.colgado != null or jugador.moto != null or jugador.stance == 2 or jugador.L.knocked or jugador.ragdoll != null:
+		selector.enlace.reiniciar()
 	if jugador.health <= 0 or jugador.L.knocked or jugador.ragdoll != null:
 		_modo_pose = Vector3i(-1, -1, -1)
 		_pose_anterior.clear()
@@ -2916,6 +2950,17 @@ func update_rig(dt: float) -> void:
 			neckP += _ciclo("cuello_p", ph01) * ac
 			neckY += _ciclo("cuello_y", ph01) * ac
 			neckR += _ciclo("cuello_r", ph01) * ac
+		# El pie soporta la carga mientras el pecho anticipa el nuevo rumbo.
+		if grounded and va == null:
+			var enlace := selector.enlace.cuerpo
+			var libre := 0.0 if jugador.aiming or jugador.firing else 1.0
+			crouch += enlace.x
+			cic_x += enlace.w
+			waistP += enlace.y
+			neckP -= 0.58 * enlace.y
+			pelvis_yaw += 0.28 * enlace.z
+			waistY += 0.48 * enlace.z * libre
+			neckY += 0.38 * enlace.z * libre
 		# Descargar la pierna herida progresivamente al despegar. La flexión y
 		# la compensación del pecho siguen el apoyo real, incluso al frenar.
 		var cojera := smoothstep(0.6, 2.0, speed) if hp_frac < 0.35 and grounded and va == null else 0.0
@@ -3570,6 +3615,11 @@ func update_rig(dt: float) -> void:
 			swing = lerpf(swing, -sgn_a * va.signo * 0.42, balance)
 			elbow += balance * 0.34
 			abd += sgn_a * balance * 0.09
+		if grounded and va == null and pb < 0.01 and not J.arsenal.armado():
+			var gesto := selector.enlace.paso.z
+			swing += gesto * a_run * wall_k
+			abd += sgn_a * absf(gesto) * 0.55
+			elbow += absf(gesto) * 0.65
 		run_arm = maxf(run_arm, run_k)
 		# por delante la mano cruza un poco hacia el centro del pecho (sin pasar de la línea media)
 		arm_t[s] = {"sh": Rbx.ang(swing + 0.06 * run_k, -sgn_a * 0.28 * run_k * maxf(0.0, a_run), abd), "el": Rbx.ang(elbow, 0, 0)}

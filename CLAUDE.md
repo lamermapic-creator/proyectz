@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Transiciones de marcha. `scripts/jugador/enlace_marcha.gd` compara 22 trayectorias en el mundo. El giro del cuerpo puede limitar la velocidad física sin interrumpir el gesto. Editar `animaciones/blender/movimiento/transiciones.py` y regenerar `scripts/jugador/transiciones_marcha.gd` con `blender -b --factory-startup -P animaciones/blender/movimiento/transiciones.py` desde la raíz. Probar `motion_matching` y `transiciones_pies` a 60 Hz.
+
 - Motion matching del jugador. `scripts/jugador/motion_matching.gd` comparte diez perfiles de velocidad con 48 fases por perfil. Evalúa ocho rumbos en espacio local. `Animador` combina la muestra elegida con los contactos y la IK del suelo. Las curvas fuente siguen en Blender. Validar `tests/motion_matching.gd`, `tests/transiciones_pies.gd`, `tests/marcha_armada.gd` y la recepción de vallas a 30, 60 y 120 Hz.
 
 - Transiciones de parkour. Conservar la componente transversal durante la aproximación diagonal y compartir la posición de muñecas entre suspensión y trepa. La flexión tras aterrizar es visual y no bloquea los controles. La prueba de locomoción incluye entradas diagonales a ambos lados.

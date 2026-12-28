@@ -1,3 +1,10 @@
+## Arrancadas, frenadas y giros con motion matching
+
+- Añadimos diez animaciones de transición creadas en Blender. El personaje distingue entre salir andando, arrancar en carrera, acelerar, reducir la velocidad y detenerse desde marcha o carrera. Cuatro curvas de giro cubren cambios de 45°, 90°, 135° y 180° a ambos lados.
+- Al cambiar de dirección, el torso anticipa el giro y la cadera cambia de apoyo. Una orden nueva puede interrumpir la anterior. Al soltar el control, el pie en vuelo busca dónde acabará la frenada.
+- El selector evalúa primero la dirección más probable y descarta fases incompatibles. Cambiar de postura actualiza la selección en el mismo cuadro.
+- [Prueba de marcha, carrera, giro y frenada en Godot](docs/capturas/transiciones-marcha.mp4) a velocidad normal y a la mitad.
+
 ## Motion matching al caminar, correr y entrar en parkour
 
 - El jugador compara la posición y la velocidad de ambas botas, los apoyos y el recorrido previsto a 150 y 400 ms. Selecciona la fase de marcha al arrancar y adapta el ritmo y el arco del pie sin sustituir el movimiento a mitad del paso.

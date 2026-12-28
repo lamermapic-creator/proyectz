@@ -11,6 +11,7 @@ func _run() -> void:
 	await process_frame
 	var j := current_scene.get_node("Jugador") as Jugador
 	var clips := {}
+	var enlaces := {}
 	var muestras: Array[float] = []
 	var previo := {}
 	var separacion_min := INF
@@ -22,6 +23,9 @@ func _run() -> void:
 			Input.parse_input_event(e)
 		for n in 38:
 			await process_frame
+			var accion := j.arsenal.anim.selector.enlace.accion
+			if not accion.is_empty():
+				enlaces[accion] = true
 			for f in j.arsenal.anim.feet.values():
 				if f.get("anim_paso", false) and f.get("clip_vuelo") != null:
 					clips[f.clip_vuelo.tipo] = true
@@ -35,5 +39,7 @@ func _run() -> void:
 					muestras.append(pos.distance_to(previo[nombre]))
 				previo[nombre] = pos
 	muestras.sort()
-	print("ZANCADAS clips=", clips, " pico=", muestras[-1], " separación lateral mínima=", separacion_min)
-	quit(0 if clips.has("andar") and clips.has("correr") and muestras[-1] < 1.0 and separacion_min > 0.30 else 1)
+	print("ZANCADAS enlaces=", enlaces, " clips=", clips, " pico=", muestras[-1], " separación lateral mínima=", separacion_min)
+	var ciclos := clips.has("andar") and clips.has("correr")
+	var cambios := enlaces.has("impulso") and enlaces.has("inversion") and enlaces.has("parar")
+	quit(0 if ciclos and cambios and muestras[-1] < 0.65 and separacion_min > 0.30 else 1)

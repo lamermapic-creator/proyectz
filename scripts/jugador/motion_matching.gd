@@ -3,6 +3,8 @@ extends RefCounted
 ## posiciones en studs, velocidades en studs/s y fases en ciclos.
 const Locomocion := preload("res://scripts/jugador/locomocion.gd")
 const N := Movimientos.N
+const Enlace := preload("res://scripts/jugador/enlace_marcha.gd")
+var enlace := Enlace.new()
 const PERFILES := [["andar", 1.8], ["andar", 3.4], ["andar", 5.1], ["andar", 7.0],
 	["correr", 9.5], ["correr", 12.0], ["correr", 14.9],
 	["agachado", 1.6], ["agachado", 2.7], ["agachado", 6.8]]
@@ -50,6 +52,8 @@ var _prev_r := Vector3.ZERO
 var _vl := Vector3.ZERO
 var _vr := Vector3.ZERO
 var _intencion := Vector3.ZERO
+var _agachado := false
+var _transcurrido := 0.0
 
 func _init() -> void:
 	if clips.is_empty():
@@ -75,9 +79,11 @@ func actualizar(dt: float, vel: Vector3, meta: Vector3, lateral: float, agachado
 	_prev_l = izq
 	_prev_r = der
 	_espera -= dt
-	if _espera > 0.0 and meta.distance_squared_to(_intencion) < 6.25:
+	_transcurrido += dt
+	if _espera > 0.0 and agachado == _agachado and meta.distance_squared_to(_intencion) < 6.25:
 		return
 	_espera = 1.0 / 12.0
+	_agachado = agachado
 	_intencion = meta
 	var futura := vel
 	var cerca := Vector3.ZERO
@@ -94,10 +100,17 @@ func actualizar(dt: float, vel: Vector3, meta: Vector3, lateral: float, agachado
 func buscar(izq: Vector3, der: Vector3, vl: Vector3, vr: Vector3, cerca: Vector3, lejos: Vector3,
 		reloj: float, contactos: int, agachado: bool, inicio: bool) -> void:
 	consultas += 1
+	_transcurrido = 0.0
 	var mejor := INF
+	var centro := roundi((reloj - 0.25) * N)
+	var radio := ceili(0.17 * N)
+	var desde := 0 if inicio else centro - radio
+	var hasta := N if inicio else centro + radio + 1
+	# Evaluar primero el rumbo más probable para acotar el coste.
+	var rumbo_base := roundi(atan2(-lejos.x, -lejos.z) * 8.0 / TAU)
 	# Descartar trayectorias completas antes de evaluar sus 48 poses.
-	for rumbo in 8:
-		var eje := Vector3.FORWARD.rotated(Vector3.UP, rumbo * TAU / 8.0)
+	for desfase in [0, 1, -1, 2, -2, 3, -3, 4]:
+		var eje := Vector3.FORWARD.rotated(Vector3.UP, posmod(rumbo_base + desfase, 8) * TAU / 8.0)
 		var li := Vector2(izq.dot(eje), izq.y)
 		var ld := Vector2(der.dot(eje), der.y)
 		var vi := Vector2(vl.dot(eje), vl.y)
@@ -111,7 +124,8 @@ func buscar(izq: Vector3, der: Vector3, vl: Vector3, vr: Vector3, cerca: Vector3
 				ruta += 0.07
 			if ruta >= mejor:
 				continue
-			for i in N:
+			for indice in range(desde, hasta):
+				var i := posmod(indice, N)
 				var f := fposmod(float(i) / N + 0.25, 1.0)
 				var diferencia := wrapf(f - reloj, -0.5, 0.5)
 				if not inicio and absf(diferencia) > 0.17:
@@ -142,7 +156,7 @@ func guia_izquierda(segundos: float, separacion: float, alineacion: float) -> bo
 	if seleccionado == null or alineacion < 0.6:
 		return separacion > 0.12
 	var clip := seleccionado
-	var futuro := fase + segundos * clip.rapidez / clip.largo
+	var futuro := fase + (segundos + _transcurrido) * clip.rapidez / clip.largo
 	var i := posmod(roundi((futuro - 0.25) * N), N)
 	var j := (i + N / 2) % N
 	var delante := clip.pie[i].x - clip.pie[j].x

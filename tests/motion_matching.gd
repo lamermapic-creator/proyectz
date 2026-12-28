@@ -9,7 +9,44 @@ func comprobar(ok: bool, detalle: String) -> void:
 		fallos += 1
 
 
+func probar_enlaces() -> void:
+	var enlace := MM.Enlace.new()
+	for ruta in MM.Enlace.rutas:
+		for lado in [-1.0, 1.0]:
+			var meta: Vector3 = ruta.fin * Vector3(lado, 1, 1)
+			var origen := ruta.inicio.rotated(Vector3.UP, 0.62)
+			meta = meta.rotated(Vector3.UP, 0.62)
+			comprobar(enlace.buscar(origen, meta) == ruta.nombre, "recorrido " + ruta.nombre)
+			for hz in [30, 60, 120]:
+				var dt: float = 1.0 / hz
+				enlace.reiniciar()
+				var maximo := 0.0
+				var anterior := Vector4.ZERO
+				for i in hz:
+					enlace.actualizar(dt, origen, meta, lado, 1.0)
+					var pose := enlace.cuerpo
+					maximo = maxf(maximo, pose.length())
+					comprobar(pose.is_finite() and enlace.paso.is_finite(), "pose finita")
+					comprobar(pose.distance_to(anterior) < 3.7 * dt, "salto en " + ruta.nombre)
+					anterior = pose
+				comprobar(maximo > 0.02 and enlace.cuerpo.is_zero_approx() and enlace.paso.is_zero_approx(), "recuperar " + ruta.nombre)
+	# Interrumpir la carga a mitad de la curva sin que el torso vuelva a cero.
+	enlace.reiniciar()
+	for i in 10:
+		enlace.actualizar(1.0 / 60.0, Vector3.FORWARD * 14.9, Vector3.RIGHT * 14.9, 1.0, 1.0)
+	var antes := enlace.cuerpo
+	enlace.actualizar(1.0 / 60.0, Vector3.RIGHT * 10.0, Vector3.ZERO, -1.0, 1.0)
+	comprobar(antes.distance_to(enlace.cuerpo) < 0.06, "interrupción sin salto")
+	# Alternar izquierda y derecha antes de acabar de cargar la pierna.
+	for i in 120:
+		var meta := Vector3.LEFT if i % 4 < 2 else Vector3.RIGHT
+		enlace.actualizar(1.0 / 60.0, Vector3.FORWARD * 14.9, meta * 14.9, 1.0, 1.0)
+		comprobar(enlace.cuerpo.x <= 0.24 and absf(enlace.cuerpo.z) <= 0.31, "acumulación al interrumpir")
+	print("ENLACES recorridos=", MM.Enlace.rutas.size(), " frecuencias=3 lados=2")
+
+
 func _initialize() -> void:
+	probar_enlaces()
 	var mm := MM.new()
 	var t := Time.get_ticks_usec()
 	var pruebas := 0
@@ -41,5 +78,10 @@ func _initialize() -> void:
 			Vector3.FORWARD * 0.765, Vector3.FORWARD * 2.04, 0.0, 3, false, true)
 		comprobar(mm.guia_izquierda(0.0, lado * 1.86, 1.0) == (lado > 0), "batida simétrica")
 		comprobar(absf(wrapf(mm.fase - (0.25 if lado > 0 else 0.75), -0.5, 0.5)) < 0.13, "apoyo según pose")
+	# Cambiar postura entre dos consultas sin cambiar de dirección.
+	for agachado in [false, true, false]:
+		mm.actualizar(1.0 / 120, Vector3.FORWARD * 3, Vector3.FORWARD * 3, 0.0, agachado,
+			Vector3.ZERO, Vector3.ZERO, 0.5, 3, false)
+		comprobar((mm.seleccionado.tipo == "agachado") == agachado, "cambio inmediato de postura")
 	print("MOTION_MATCHING poses=", pruebas, " media_us=", media, " fallos=", fallos)
 	quit(fallos)
