@@ -189,6 +189,10 @@ func _caja(sector: Node3D, punto: Vector3, tam: Vector3, acabado: String, solido
 	lote[acabado].append(Transform3D(Basis(Vector3.UP, giro).scaled_local(tam), punto))
 	if not solido:
 		return
+	_colision_caja(sector, punto, tam, acabado, giro)
+
+
+func _colision_caja(sector: Node3D, punto: Vector3, tam: Vector3, acabado: String, giro := 0.0) -> void:
 	var grupos: Dictionary = _cubos[sector]
 	var audio: String = PALETA[acabado][2]
 	if not grupos.has(audio):
@@ -532,7 +536,8 @@ func _viga(sector: Node3D, a: Vector3, b: Vector3, grosor: float, color: String)
 
 func _banco(sector: Node3D, p: Vector3) -> void:
 	for i in [-1, 0, 1]:
-		_caja(sector, p + Vector3(i * 0.49, 1.33, 0), Vector3(0.44, 0.2, 5), "madera", i == 0)
+		_caja(sector, p + Vector3(i * 0.49, 1.33, 0), Vector3(0.44, 0.2, 5), "madera")
+	_colision_caja(sector, p + Vector3.UP * 1.33, Vector3(1.42, 0.2, 5), "madera")
 	for s in [-1, 1]:
 		_caja(sector, p + Vector3(0, 0.63, s * 1.95), Vector3(1.3, 1.26, 0.28), "metal", true)
 

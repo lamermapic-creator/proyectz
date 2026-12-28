@@ -24,7 +24,16 @@ func preparar(v: Dictionary, origen: Vector3, velocidad: Vector3) -> void:
 	var distancia := maxf(0.0, (borde - origen).dot(d))
 	var centro: float = C.STANCE[0].Center
 	_punto(origen, 0.0, 0.0)
-	if v.kind == "vault":
+	if v.get("paso", false):
+		var batida := minf(distancia, 1.05)
+		if distancia > batida + 0.1:
+			_punto(origen + d * (distancia - batida), (distancia - batida) / maxf(5.1, avance), 0.10)
+		var carga := borde - d * batida * 0.58
+		carga.y = origen.y + v.h * 0.19
+		_punto(carga, lerpf(0.21, 0.14, carrera), 0.42)
+		_punto(v.pEnd, lerpf(0.29, 0.19, carrera), 1.0)
+		v.exitVel = d * minf(avance, 4.5)
+	elif v.kind == "vault":
 		var salida: Vector3 = borde + d * (v.depth + 1.4)
 		salida.y = v.landY + centro
 		var elevacion := smoothstep(1.2, 3.6, v.h)
@@ -51,12 +60,17 @@ func preparar(v: Dictionary, origen: Vector3, velocidad: Vector3) -> void:
 		var rodilla := borde + d * 0.35
 		rodilla.y = maxf(pecho.y, borde.y + 1.95)
 		# Si hay pretil, dejar las dos botas y la cápsula detrás del remate.
-		v.pEnd = borde + d * (1.48 if v.topY - v.landY > 0.25 else 1.05)
+		if not v.has("pEnd"):
+			v.pEnd = borde + d * (1.48 if v.topY - v.landY > 0.25 else 1.05)
 		v.pEnd.y = v.landY + centro
 		_punto(contacto, clampf(distancia * 0.12, 0.12, 0.25), 0.16)
 		_punto(pecho, 0.27 + altura * 0.092, 0.54)
 		_punto(rodilla, 0.29, 0.78)
-		_punto(v.pEnd, 0.27, 1.0)
+		if v.topY - v.landY > 1.15:
+			_punto(rodilla + d * 0.82, 0.16, 0.86)
+			_punto(v.pEnd, maxf(0.25, sqrt(2.0 * maxf(0.0, rodilla.y - v.pEnd.y) / C.WORLD.Gravity)), 1.0)
+		else:
+			_punto(v.pEnd, 0.27, 1.0)
 		v.exitVel = Vector3.ZERO
 	v.dur = tiempos[-1]
 	# Tangentes acotadas por ambos tramos para no sobrepasar el borde ni

@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Bancos y barandillas. Mantener una sola colisión para el asiento de tres tablas. Al modificar la geometría sólida regenerar las rutas con `godot --headless -s herramientas/hornear_canal.gd`. Probar `tests/parkour_canal.gd` a 60 Hz en ambas orillas y con el paso libre y cerrado en Jardines del Puerto.
+
 - Movimiento a pie. `Locomocion.avanzar` integra velocidad en studs/s, con aceleraciones en studs/s². La trayectoria de parkour transmite la fase de apoyo a Animador. Mantener las curvas fuente de Blender y la proyección del movimiento sobre paredes. Ejecutar `godot --headless --fixed-fps 60 -s tests/locomocion_parkour.gd -- 60` y repetir con ambos valores en 30 y 120. Verificar también `cornisa_bucle`, `barrio_interiores`, `salto_asd`, `marcha_armada` y `peso_marcha`.
 
 - Partículas ambientales. Cada mapa comparte un único lote de motas bajo Ambiente. Verificar al cambiar la calidad que siga habiendo un solo lote, con 0, 240 o 540 partículas visibles como máximo. El recorte del agua usa el centro y los semiejes del canal o de la piscina.

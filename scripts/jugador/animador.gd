@@ -2410,7 +2410,7 @@ func update_rig(dt: float) -> void:
 	var va = null
 	if L.vault != null:
 		var lvt: Dictionary = L.vault
-		va = {"kind": lvt.kind, "p": lvt.fase, "signo": -1.0 if lvt.guia_izq else 1.0, "rapidez": lvt.rapidez, "edge": lvt.edge, "dir": lvt.dir, "topY": lvt.topY, "landY": lvt.landY, "feetY": lvt.feetY}
+		va = {"paso": lvt.get("paso", false), "kind": lvt.kind, "p": lvt.fase, "signo": -1.0 if lvt.guia_izq else 1.0, "rapidez": lvt.rapidez, "edge": lvt.edge, "dir": lvt.dir, "topY": lvt.topY, "landY": lvt.landY, "feetY": lvt.feetY}
 	if pb > 0.1:
 		va = null
 	# colgado de una cornisa
@@ -2427,6 +2427,8 @@ func update_rig(dt: float) -> void:
 			jump_lead = "L" if va.signo < 0.0 else "R"
 		# (curvas de Blender, Movimientos.SORTEAR: empiezan y acaban sin tirones)
 		va.sv = Movimientos.sortear("valla_giro", va.p) * lerpf(0.78, 1.0, va.rapidez)
+		if va.paso:
+			va.sv *= 0.18
 		va.giro = va.sv * va.signo
 		va.pull = Movimientos.sortear("trepar_tira", va.p)
 		was_vault = true
@@ -3070,7 +3072,21 @@ func update_rig(dt: float) -> void:
 			var p: float = va.p
 			var hip_p := pelvis_cf.origin
 			var Y := Vector3.UP
-			if va.kind == "vault":
+			if va.paso:
+				# Plantar la primera bota antes de transferir el peso al asiento.
+				for s in ["L", "R"]:
+					var lado := 1.0 if s == "R" else -1.0
+					var guia: bool = lado == va.signo
+					var avance := smoothstep(0.08, 0.45, p) if guia else smoothstep(0.43, 0.98, p)
+					var inicio: Vector3 = va.edge - d * (0.86 if guia else 1.21)
+					inicio.y = va.feetY + 0.35
+					var fin: Vector3 = L.vault.pEnd + d * (0.12 if guia else -0.12)
+					fin.y = va.landY + 0.35
+					var pie := inicio.lerp(fin, avance) + rv * lado * hip_x
+					pie.y = lerpf(inicio.y, fin.y, smoothstep(0.0, 0.62, avance)) + sin(PI * avance) * 0.29
+					leg_targets[s] = leg_targets.get(s, pie).lerp(pie, smoothstep(0.04, 0.21, p))
+					leg_targets["pole" + s] = hip_p + d * 3 + rv * lado * hip_x
+			elif va.kind == "vault":
 				# Recoger y soltar las piernas en el orden de la batida.
 				for s in ["L", "R"]:
 					var lado := 1.0 if s == "R" else -1.0
@@ -3115,7 +3131,11 @@ func update_rig(dt: float) -> void:
 						_apoyos_cornisa[s] = top_p
 					top_p.y += 0.35 + sin(PI * w_up) * 0.5
 					var base2: Vector3 = leg_targets.get(s, wall_f)
-					leg_targets[s] = base2.lerp(wall_f, wS).lerp(top_p, w_up)
+					var pie := base2.lerp(wall_f, wS).lerp(top_p, w_up)
+					if va.topY - va.landY > 1.15:
+						var cruce := smoothstep(0.57, 0.75, p) * (1.0 - smoothstep(0.86, 0.99, p))
+						pie.y = lerpf(pie.y, maxf(pie.y, va.topY + 0.46), cruce)
+					leg_targets[s] = pie
 				leg_targets.poleL = hip_p + d * 3 - rv * hip_x + Y * 1.2
 				leg_targets.poleR = hip_p + d * 3 + rv * hip_x + Y * 1.2
 
@@ -3978,7 +3998,7 @@ func update_rig(dt: float) -> void:
 				right_free = false
 
 	## ------------------------------------------------ sortear: manos sobre el obstáculo
-	if va != null:
+	if va != null and not va.paso:
 		var d: Vector3 = va.dir
 		var rv: Vector3 = va.right
 		var p: float = va.p

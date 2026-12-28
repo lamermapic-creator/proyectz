@@ -678,7 +678,7 @@ func find_vault(lejos := false, en_aire := false):
 	var reach := (4.6 + minf(2.0, hs_v * 0.15)) if lejos else (3.0 + minf(1.8, hs_v * 0.12))
 	if en_aire:
 		reach = 1.4
-	for hgt in [0.9, 1.9, 2.9, 3.9, 4.8]:
+	for hgt in [1.33, 0.9, 1.9, 2.9, 3.9, 4.8]:
 		face = raycast(base + Vector3(0, feet_y + hgt, 0), fwd * reach)
 		if not face.is_empty():
 			break
@@ -719,6 +719,16 @@ func find_vault(lejos := false, en_aire := false):
 		depth = (interior + exterior) * 0.5
 		break
 	var edge := Vector3(face.position.x, top_y, face.position.z)
+	# En marcha corta, pisar el asiento. En carrera, priorizar el paso
+	# completo si existe una recepción despejada al otro lado.
+	var paso = null
+	if h <= 1.85 and (depth == null or depth >= 1.28):
+		var apoyo := edge + d * (0.88 if depth == null else minf(depth * 0.5, 0.88))
+		if _destino_libre(apoyo, d):
+			paso = {"kind": "vault", "paso": true, "edge": edge, "dir": d, "topY": top_y,
+				"landY": top_y, "h": h, "feetY": feet_y, "pEnd": apoyo + Vector3.UP * Cst}
+			if hs_v <= C.PLAYER.WalkSpeed + 0.5 or depth == null:
+				return paso
 	# ¿saltarlo por encima? (bajo, estrecho y con suelo al otro lado)
 	if h <= 3.6 and depth != null and depth <= 2.9:
 		var land_xz: Vector3 = edge + d * (depth + 1.4)
@@ -726,8 +736,10 @@ func find_vault(lejos := false, en_aire := false):
 		if not land.is_empty() and land.normal.y >= 0.7 and land.position.y > feet_y - 5 and land.position.y < top_y - 0.8:
 			# el cuerpo cabe por encima
 			var clear := spherecast(Vector3(edge.x, top_y + 1.6, edge.z) - d * 0.6, 0.7, d * (depth + 2)) < 0
-			if clear:
+			if clear and _destino_libre(land.position, d):
 				return {"kind": "vault", "edge": edge, "dir": d, "topY": top_y, "landY": land.position.y, "h": h, "depth": depth, "feetY": feet_y}
+	if paso != null:
+		return paso
 	# ¿encaramarse? (hay sitio para ponerse de pie arriba)
 	if depth != null and depth < 1.3:
 		return null
@@ -810,7 +822,7 @@ func step_vault(dt: float) -> void:
 	var t: float = (ahora() - v.t0) / v.dur
 	var recorrido: TrayectoriaParkour = v.trayectoria
 	var pos := recorrido.evaluar(ahora() - v.t0, v)
-	if not v.contacto and v.fase >= 0.18:
+	if not v.get("paso", false) and not v.contacto and v.fase >= 0.18:
 		v.contacto = true
 		Efectos.sonido(self, "VaultGrip", v.edge, 0.48)
 	var q := _preparar_consulta_esfera(global_position, 0.48, pos - global_position)
@@ -930,7 +942,7 @@ func jump_or_vault() -> void:
 	var eje := Vector2(lateral, int(adelante) - int(atras))
 	if armado and adelante and atras:
 		eje = Vector2.ZERO
-	var salto_sin_parkour := atras or izquierda or derecha
+	var salto_sin_parkour := atras or ((izquierda or derecha) and not adelante)
 	if _subir_a != null:
 		return
 	if en_suelo and not salto_sin_parkour:
@@ -1034,9 +1046,9 @@ const COLGAR_RAPIDO := 1.9     # con Shift: velocidad x1.9 (y el doble de gasto)
 
 
 ## borde superior de la pared en (punto de la pared w, normal n): devuelve top_y o NAN
-func _borde_en(w: Vector3, n: Vector3, y_ref: float) -> float:
-	var desde := Vector3(w.x, y_ref + 1.6, w.z) - n * 0.3
-	if not raycast(Vector3(desde.x, y_ref + 0.2, desde.z) + n * 0.6, Vector3(0, 1.4, 0)).is_empty():
+func _borde_en(w: Vector3, n: Vector3, y_ref: float, fondo := 0.3) -> float:
+	var desde := Vector3(w.x, y_ref + 1.6, w.z) - n * fondo
+	if not raycast(Vector3(desde.x, y_ref + 0.2, desde.z) + n * (fondo + 0.3), Vector3(0, 1.4, 0)).is_empty():
 		return NAN # hay techo encima del borde: no se puede agarrar
 	var top := raycast(desde, Vector3(0, -2.4, 0))
 	if top.is_empty() or top.normal.y < 0.7:
@@ -1057,6 +1069,8 @@ func buscar_cornisa(dir_h: Vector3) -> Dictionary:
 		if dir_h.dot(-n) < 0.5:
 			continue
 		var top_y := _borde_en(w.position, n, c.y + 2.6)
+		if is_nan(top_y) or top_y < c.y + COLGAR_ALTO_MIN:
+			top_y = _borde_en(w.position, n, c.y + 2.6, 0.12)
 		if is_nan(top_y):
 			continue
 		var rel := top_y - c.y
@@ -1121,10 +1135,13 @@ func trepar_cornisa() -> void:
 	var d := -n
 	# Una cornisa puede ser el remate de un pretil. Las manos pasan sobre
 	# ese borde y los pies aterrizan en la cubierta, un poco más abajo.
-	var stand := edge + d * 1.05
 	var altura_borde: float = colgado.top
+	var stand := edge + d * 1.05
 	var inicio_sonda := Vector3(stand.x, altura_borde + 0.6, stand.z)
-	var flo := raycast(inicio_sonda, Vector3.DOWN * 1.75)
+	var flo := raycast(inicio_sonda, Vector3.DOWN * 3.8)
+	if not flo.is_empty() and altura_borde - flo.position.y > 0.25:
+		stand = edge + d * (1.85 if altura_borde - flo.position.y > 1.15 else 1.48)
+		flo = raycast(stand + Vector3.UP * 0.6, Vector3.DOWN * 3.8)
 	if flo.is_empty() or flo.normal.y < 0.7 or flo.position.y > altura_borde + 0.10 or not raycast(
 			flo.position + Vector3.UP * 0.1, Vector3.UP * (C.STANCE[0].Center + 2.4)).is_empty():
 		notify("No hay sitio para subir")
@@ -1132,14 +1149,10 @@ func trepar_cornisa() -> void:
 	var feet_y := global_position.y - C.STANCE[0].Center
 	var v := {"kind": "mantle", "edge": Vector3(edge.x, altura_borde, edge.z), "dir": d,
 		"topY": altura_borde, "landY": flo.position.y, "h": altura_borde - feet_y, "feetY": feet_y}
-	var guardado = colgado
-	colgado = null
-	L.hang = null
-	if not start_vault(v):
-		colgado = guardado
-		collision_layer = 0
-		collision_mask = 0
-		_set_estado("Physics")
+	v.pEnd = Vector3(stand.x, flo.position.y + C.STANCE[0].Center, stand.z)
+	if start_vault(v):
+		colgado = null
+		L.hang = null
 
 
 ## GIRO EN UNA ESQUINA, como una persona: la mano que va delante se estira y agarra la otra cara,
@@ -1236,10 +1249,10 @@ func _paso_giro(g: Dictionary, _dt: float) -> Array:
 
 ## un paso por el borde: devuelve el nuevo punto del borde (o null si la pared no sigue)
 func _seguir_borde(edge: Vector3, n: Vector3, top: float) -> Variant:
-	var w := raycast(edge + n * 1.2 + Vector3(0, -0.4, 0), -n * 2.0)
+	var w := raycast(edge + n * 1.2 + Vector3(0, -0.09, 0), -n * 2.0)
 	if w.is_empty() or (w.normal as Vector3).dot(n) < 0.8:
 		return null
-	var t := _borde_en(w.position, n, top)
+	var t := _borde_en(w.position, n, top, 0.12)
 	if is_nan(t) or absf(t - top) > 0.8:
 		return null
 	return Vector3(w.position.x, t, w.position.z)

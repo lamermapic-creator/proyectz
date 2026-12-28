@@ -1,3 +1,10 @@
+## Parkour en bancos y barandillas
+
+- Al pulsar salto frente a un banco, el personaje sube un pie, carga el peso y recoge el otro. En carrera lo cruza si hay suelo libre al otro lado. Si el paso está cerrado, busca apoyo en el asiento.
+- El asiento entero tiene colisión, también entre las patas. Regeneramos la navegación del Barrio del Canal.
+- Al salir del agua, el personaje puede desplazarse por el pasamanos y pasar las piernas sobre él antes de bajar al paseo. La comprobación de espacio usa el punto de llegada de la animación.
+- Se puede iniciar el parkour avanzando en diagonal con teclado o mando.
+
 ## Movimiento a pie y parkour
 
 - Caminar, correr, frenar e invertir la marcha usan un mismo cálculo de velocidad para teclado y mando. Al rozar una pared, el personaje conserva el avance paralelo a ella. Los pies acortan el paso al frenar y ajustan el rumbo durante los giros.
