@@ -1,28 +1,56 @@
 shader_type spatial;
 render_mode diffuse_burley;
 
-// La trayectoria larga y los depósitos se calculan en GotaSangre.
-// Esta fracción fina se atomiza en los primeros instantes del golpe.
 instance uniform float edad = 0.0;
 instance uniform float potencia = 1.0;
+instance uniform float semilla = 0.0;
+instance uniform float duracion = 0.5;
+instance uniform float apertura = 0.8;
+instance uniform float densidad = 1.0;
 varying float matiz;
 
+// El MultiMesh guarda ruido base. Cada golpe redistribuye los grupos,
+// el instante de salida, el ángulo, la sección y la velocidad.
 void vertex() {
-	float t = edad;
-	float vida = 0.16 + 0.10 * INSTANCE_CUSTOM.x;
+	vec4 r = fract(INSTANCE_CUSTOM + semilla * vec4(17.13, 31.27, 9.7, 13.41));
+	float familia = fract(r.x + r.z * 7.23);
+	bool hilo = familia < 0.31;
+	bool niebla = familia > 0.66;
+	float ramas = 3.0 + floor(semilla * 5.0);
+	float rama = floor(r.y * ramas);
+	float azar = fract((rama + semilla * 3.1) * 0.618034);
+	float retraso = hilo ? r.z * 0.155 : r.z * (niebla ? 0.055 : 0.092);
+	float t = max(0.0, edad - retraso);
+	float vida = (duracion - retraso) * mix(0.55, 1.0, r.w);
 	float k = clamp(t / vida, 0.0, 1.0);
-	float radio = (0.015 + INSTANCE_CUSTOM.y * INSTANCE_CUSTOM.y * 0.041) * sqrt(potencia);
-	float escala = radio * (1.0 - smoothstep(0.25, 1.0, k));
-	VERTEX.xy *= mix(1.0, 0.42, VERTEX.z + 0.5);
-	VERTEX *= vec3(escala, escala, escala * (1.0 + 2.1 * INSTANCE_CUSTOM.x * (1.0 - k)));
-	float avance = (2.4 + 10.4 * INSTANCE_CUSTOM.z) * potencia * t / (1.0 + 2.3 * t);
-	VERTEX.z -= avance + 0.08 + 0.17 * INSTANCE_CUSTOM.w;
-	VERTEX -= transpose(mat3(MODEL_MATRIX)) * vec3(0.0, 17.5 * t * t, 0.0);
-	matiz = INSTANCE_CUSTOM.w;
+	float angulo = hilo ? rama * 2.39996 + 1.4 * r.z + 0.16 * r.w : 6.283185 * r.x;
+	float cono = hilo ? 0.08 + azar * 0.75 + 0.085 * r.x : sqrt(r.y) * (niebla ? 2.45 : 1.55);
+	vec2 lateral = vec2(cos(angulo), sin(angulo)) * apertura * cono;
+	lateral.y *= 0.33 + 0.84 * semilla;
+	vec3 eje = normalize(vec3(lateral, -1.0));
+	float impulso = hilo ? 9.0 + azar * 7.0 + 1.5 * r.x : 3.2 + r.w * 12.8;
+	float freno = niebla ? 4.0 : 1.15;
+	float arrastre = 1.0 / (1.0 + t * freno);
+	vec3 velocidad = eje * impulso * potencia;
+	vec3 gravedad = transpose(mat3(MODEL_MATRIX)) * vec3(0.0, -35.0, 0.0);
+	vec3 centro = eje * 0.065 + velocidad * t * arrastre + gravedad * (0.5 * t * t);
+	vec3 frente = normalize(velocidad * arrastre * arrastre + gravedad * t);
+	vec3 lado = normalize(cross(frente, vec3(0.0, 1.0, 0.0)));
+	mat3 giro = mat3(lado, cross(frente, lado), frente);
+	float ancho = niebla ? 0.012 + 0.024 * r.y : 0.032 + 0.061 * r.x * r.x;
+	float escala = ancho * sqrt(potencia) * (1.0 - smoothstep(0.47, 1.0, k));
+	float largo = hilo ? mix(6.2, 1.3, smoothstep(0.05, 0.65, k)) : 1.0 + 1.9 * r.w * (1.0 - k);
+	if (edad < retraso || fract(r.x * 9.1 + r.y) > densidad) {
+		escala = 0.0;
+	}
+	VERTEX.xy *= 0.82 + VERTEX.z * 0.36;
+	VERTEX = centro + giro * (VERTEX * vec3(escala, escala, escala * largo));
+	NORMAL = giro * NORMAL;
+	matiz = fract(r.w + r.x * 0.43);
 }
 
 void fragment() {
-	ALBEDO = mix(vec3(0.095, 0.001, 0.003), vec3(0.48, 0.004, 0.011), matiz);
-	ROUGHNESS = 0.38;
-	SPECULAR = 0.19;
+	ALBEDO = mix(vec3(0.063, 0.0004, 0.002), vec3(0.48, 0.005, 0.014), matiz);
+	ROUGHNESS = 0.32;
+	SPECULAR = 0.23;
 }

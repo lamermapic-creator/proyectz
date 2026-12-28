@@ -1358,10 +1358,12 @@ func _resolver_golpe(arma: String) -> bool:
 	var inicio := modelo_mano.to_global(perfil[0])
 	var fin := modelo_mano.to_global(perfil[1])
 	var trayectos: Array[Vector3] = [inicio, fin]
+	var barrido := Vector3.ZERO
 	if is_instance_valid(_cc_arma_muestreada) and _cc_arma_muestreada == modelo_mano:
 		var previo_i: Vector3 = _cc_arma_previa * perfil[0]
 		var previo_f: Vector3 = _cc_arma_previa * perfil[1]
 		if maxf(previo_i.distance_squared_to(inicio), previo_f.distance_squared_to(fin)) < 6.25:
+			barrido = fin - previo_f
 			for fraccion in [0.0, 0.5, 1.0]:
 				trayectos.append(previo_i.lerp(previo_f, fraccion))
 				trayectos.append(inicio.lerp(fin, fraccion))
@@ -1383,12 +1385,12 @@ func _resolver_golpe(arma: String) -> bool:
 				var punto := parte.to_global(contacto)
 				if not J.raycast(J.root_cf().origin, punto - J.root_cf().origin).is_empty():
 					continue
-				_aplicar_contacto_arma(man, pn, punto, w)
+				_aplicar_contacto_arma(man, pn, punto, w, barrido)
 				return true
 	return false
 
 
-func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary) -> void:
+func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary, barrido := Vector3.ZERO) -> void:
 	var look := Rbx.look(J.root_cf())
 	var crit := pieza == "Head"
 	var bonus := 1.0
@@ -1400,10 +1402,12 @@ func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary) ->
 	var contundente: bool = str(w.get("Sound", "Flesh")) == "Blunt"
 	var fuerza := clampf(dmg / 45.0, 0.5, 1.5)
 	var rotura := false
+	var sesgo := barrido.slide(look).normalized() * (0.57 if contundente else 1.05)
+	var salida := (-look + sesgo).normalized()
 	if man is Zombi:
 		var entrada := look if man.en_pie() else imp_v.normalized()
 		var factor := 1.52 if equipado in ["Machete", "Hacha"] else 1.20
-		rotura = man.romper_bloques(pieza, ppos, entrada, dmg * factor)
+		rotura = man.romper_bloques(pieza, ppos, entrada, dmg * factor, sesgo)
 		if not rotura and (not contundente or crit):
 			Efectos.herida(man.rig.P[pieza], ppos, -look, 0.35 * fuerza, not contundente)
 	var killed: bool = man.recibir_danio(dmg, pieza, imp_v)
@@ -1420,7 +1424,11 @@ func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary) ->
 			man.empujar(look * float(w.Knockback) * 0.8, float(w.get("Stagger", 0.45)))
 	# La propia rotura ya emite el chorro y el abanico principal.
 	if not rotura:
-		Efectos.blood_at(J, ppos, -look, fuerza * (1.05 if contundente else 1.45), 1.25)
+		Efectos.blood_at(J, ppos, salida, fuerza * (1.05 if contundente else 1.45), 1.25, 1.16 if contundente else 0.58)
+		if man is Zombi:
+			var parte: Node3D = man.rig.P[pieza]
+			Efectos.chorro(parte, parte.to_local(ppos), parte.global_basis.inverse() * salida, fuerza,
+				0.27 if contundente else 0.59, 0.16 if contundente else 0.095)
 	Efectos.sonido(J, "BatHit" if contundente else "Blade", ppos, 0.85)
 	impacto.golpe("golpe", man, pieza, ppos, clampf(dmg / 3.0, 5.0, 18.0), look)
 
@@ -1921,8 +1929,13 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 			var mitad: Vector3 = parte.get_meta("size") * 0.5
 			var piel := parte.to_global(parte.to_local(punto).clamp(-mitad, mitad))
 			var energia := danio * (1.85 if tipo == "pisoton" else (1.48 if tipo == "patada" else 1.0))
-			if not man.romper_bloques(pieza, piel, dir_imp, energia):
-				Efectos.blood_at(J, piel, -dir_imp, clampf(energia / 18.0, 0.55, 1.35), 0.8, 0.96)
+			var sesgo := (punto - anterior).slide(dir_imp).normalized() * 0.66
+			if not man.romper_bloques(pieza, piel, dir_imp, energia, sesgo):
+				var salida := (-dir_imp + sesgo).normalized()
+				var intensidad := clampf(energia / 18.0, 0.66, 1.35)
+				Efectos.blood_at(J, piel, salida, intensidad, 1.05, 1.25 if tipo == "pisoton" else 0.91)
+				Efectos.chorro(parte, parte.to_local(piel), parte.global_basis.inverse() * salida,
+					intensidad, 0.21 if tipo == "puno" else 0.36, 0.13)
 				if not parte.has_node("BloquesRestantes"):
 					Efectos.herida(parte, piel, -dir_imp, 0.30, false)
 		# (al que está en el suelo, el golpe sacude su cuerpo desde la pieza: hacia abajo si es un pisotón)

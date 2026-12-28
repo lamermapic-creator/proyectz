@@ -313,44 +313,76 @@ class ChorroSangre extends Node3D:
 	var siguiente := 0.0
 	var fase := 0.0
 
+	var origen_pulso := 0.0
+	var torsion := 0.0
+	var apertura := 0.0
+	var presion := 1.0
+	var anterior := Vector3.ZERO
+	var arrastre := Vector3.ZERO
+	var azar := RandomNumberGenerator.new()
+
+	func iniciar(normal: Vector3, intensidad: float, duracion: float, periodo: float) -> void:
+		direccion = normal.normalized() if not normal.is_zero_approx() else Vector3.UP
+		fuerza = intensidad
+		vida = duracion * azar.randf_range(1.14, 1.56)
+		intervalo = maxf(0.035, periodo * azar.randf_range(0.84, 1.16))
+		fase = 0.0
+		siguiente = 0.0
+		origen_pulso = azar.randf_range(-0.8, 0.8)
+		torsion = azar.randf_range(0.0, TAU)
+		apertura = azar.randf_range(0.11, 0.48)
+		presion = azar.randf_range(0.91, 1.32)
+		anterior = global_position
+		arrastre = Vector3.ZERO
+
 	func _physics_process(dt: float) -> void:
 		vida -= dt
 		if vida <= 0.0:
 			queue_free()
 			return
+		# La herida hereda parte de la velocidad de la pieza al caer.
+		var movimiento := (global_position - anterior) / maxf(dt, 0.001)
+		arrastre = arrastre.lerp(movimiento.limit_length(14.0), 1.0 - exp(-18.0 * dt))
+		anterior = global_position
 		siguiente -= dt
 		fase += dt
 		if siguiente > 0.0:
 			return
-		# Menos consultas por segundo al acumularse heridas simultáneas.
-		siguiente += lerpf(0.035, 0.095, smoothstep(36.0, 88.0, GotaSangre.activas))
-		if GotaSangre.activas >= GotaSangre.MAXIMAS:
-			return
-		var pulso := 0.84 + 0.16 * sin(fase * TAU / intervalo)
-		var caudal := fuerza * pulso * lerpf(0.30, 1.0, smoothstep(0.0, 0.26, vida))
-		var dir := (global_basis * direccion).normalized()
+		var carga := smoothstep(36.0, 88.0, GotaSangre.activas)
+		siguiente = maxf(0.0, siguiente + lerpf(0.024, 0.098, carga) * azar.randf_range(0.83, 1.17))
+		var onda := origen_pulso + fase * TAU / intervalo
+		var pulso := 0.55 + 0.63 * pow(0.5 + 0.5 * cos(onda + 0.4 * sin(onda * 0.63)), 2.0)
+		var caudal := fuerza * presion * pulso * lerpf(0.23, 1.0, smoothstep(0.0, 0.29, vida))
+		var eje := direccion.cross(Vector3.UP if absf(direccion.y) < 0.95 else Vector3.RIGHT).normalized()
+		var giro := torsion + fase * 6.3 + 0.43 * sin(onda * 0.61)
+		var lateral := eje.rotated(direccion, giro) * apertura * (0.68 + 0.32 * sin(onda))
+		var dir := (global_basis * (direccion + lateral)).normalized()
 		var pos := global_position + dir * 0.08
 		var agua := get_tree().get_first_node_in_group("volumen_agua")
 		if agua != null and bool(agua.call("contiene", pos)):
 			agua.call("disolver_sangre", pos, caudal * 0.065)
 			return
-		var lateral := Vector3(randf_range(-0.1, 0.1), randf_range(-0.1, 0.1), randf_range(-0.1, 0.1))
-		var chorro_vel := (dir + lateral).normalized() * (1.7 + caudal * 7.4)
-		Efectos._crear_gota(self, pos, chorro_vel, clampf(caudal * 0.14, 0.054, 0.20), agua, true, true)
+		if GotaSangre.activas >= GotaSangre.MAXIMAS:
+			return
+		var velocidad := dir * minf(25.0, 1.7 + caudal * 8.6) + arrastre * 0.48
+		Efectos._crear_gota(self, pos, velocidad, clampf(caudal * 0.15, 0.052, 0.22), agua, true, true)
+		if caudal > 0.62 and carga < 0.55 and azar.randf() < 0.54:
+			var rama := velocidad * 0.68 - global_basis * lateral * 13.0
+			Efectos._crear_gota(self, pos, rama, clampf(caudal * 0.078, 0.04, 0.12), agua, true, true)
 
 
-## Un emisor por pieza sigue la pose del modelo y del ragdoll.
+## Reutilizar el emisor, pero comenzar un pulso nuevo en cada contacto.
 static func chorro(parte: Node3D, punto: Vector3, normal: Vector3, fuerza: float, vida: float, intervalo: float) -> void:
 	var nodo := parte.get_node_or_null("ChorroSangre") as ChorroSangre
+	if nodo != null and nodo.is_queued_for_deletion():
+		parte.remove_child(nodo)
+		nodo = null
 	if nodo == null:
 		nodo = ChorroSangre.new()
 		nodo.name = "ChorroSangre"
 		parte.add_child(nodo)
 	nodo.position = punto
-	nodo.direccion = normal
-	nodo.fuerza = fuerza
-	nodo.vida = vida * 1.28
-	nodo.intervalo = intervalo
+	nodo.iniciar(normal, fuerza, vida, intervalo)
 
 
 static func fragmentar(ctx: Node3D, punto: Vector3, direccion: Vector3, ancho: float) -> void:
@@ -681,25 +713,31 @@ class Abanico extends MultiMeshInstance3D:
 	const GRUPO := &"abanicos_impacto"
 	const MAXIMOS := 10
 	static var contador := 0
+	var azar := RandomNumberGenerator.new()
 	var orden := 0
+	var semilla := 0.0
+	var duracion := 0.0
 	var edad := 0.0
 
 	func _process(dt: float) -> void:
 		edad += dt
-		if edad >= 0.26:
+		if edad >= duracion:
 			remove_from_group(GRUPO)
 			queue_free()
 			return
 		set_instance_shader_parameter("edad", edad)
 
 
-static func _abanico(ctx: Node, pos: Vector3, salida: Vector3, fuerza: float) -> void:
+static func _abanico(ctx: Node, pos: Vector3, salida: Vector3, fuerza: float, apertura: float, densidad: float) -> void:
 	var arbol := ctx.get_tree()
 	var cam := ctx.get_viewport().get_camera_3d()
-	if cam != null and cam.global_position.distance_squared_to(pos) > 65.0 * 65.0:
+	var distancia := cam.global_position.distance_to(pos) if cam != null else 0.0
+	if distancia > 65.0:
 		return
+	var cantidad := 640 if distancia < 24.0 else (320 if distancia < 42.0 else 128)
+	var clave := "abanico_%d" % cantidad
 	_vigilar()
-	if not _mat_cache.has("abanico"):
+	if not _mat_cache.has(clave):
 		var malla := BoxMesh.new()
 		malla.size = Vector3.ONE
 		var mat := ShaderMaterial.new()
@@ -709,17 +747,14 @@ static func _abanico(ctx: Node, pos: Vector3, salida: Vector3, fuerza: float) ->
 		grupo.transform_format = MultiMesh.TRANSFORM_3D
 		grupo.use_custom_data = true
 		grupo.mesh = malla
-		grupo.instance_count = 64
-		grupo.custom_aabb = AABB(Vector3(-4, -5, -4), Vector3(8, 10, 8))
+		grupo.instance_count = cantidad
+		grupo.custom_aabb = AABB(Vector3(-14, -14, -14), Vector3.ONE * 28.0)
 		var azar := RandomNumberGenerator.new()
 		azar.seed = 974
-		for i in grupo.instance_count:
-			var angulo := i * 2.39996
-			var radio := sqrt(azar.randf()) * 2.25
-			var rumbo := Vector3(cos(angulo) * radio, sin(angulo) * radio, -1.0).normalized()
-			grupo.set_instance_transform(i, Transform3D(Basis.looking_at(rumbo), Vector3.ZERO))
+		for i in cantidad:
+			grupo.set_instance_transform(i, Transform3D.IDENTITY)
 			grupo.set_instance_custom_data(i, Color(azar.randf(), azar.randf(), azar.randf(), azar.randf()))
-		_mat_cache["abanico"] = grupo
+		_mat_cache[clave] = grupo
 	# En ráfagas reutilizar el más antiguo para que no desaparezca el
 	# impacto nuevo cuando ya están ocupadas las trayectorias físicas.
 	var nube: Abanico
@@ -731,17 +766,23 @@ static func _abanico(ctx: Node, pos: Vector3, salida: Vector3, fuerza: float) ->
 		nube.set_instance_shader_parameter("edad", 0.0)
 	else:
 		nube = Abanico.new()
-		nube.multimesh = _mat_cache["abanico"]
 		nube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		nube.add_to_group(Abanico.GRUPO)
 		var escena := arbol.current_scene
 		(escena if escena != null else _raiz(ctx)).add_child(nube)
+	nube.multimesh = _mat_cache[clave]
 	Abanico.contador += 1
 	nube.orden = Abanico.contador
 	var eje := salida if not salida.is_zero_approx() else Vector3.UP
 	var base := Basis.looking_at(eje, Vector3.RIGHT if absf(eje.y) > 0.97 else Vector3.UP)
 	nube.global_transform = Transform3D(base.rotated(eje, fposmod(nube.orden * 2.39996, TAU)), pos)
-	nube.set_instance_shader_parameter("potencia", clampf(fuerza, 0.65, 1.75))
+	nube.semilla = nube.azar.randf_range(0.0, 1.0)
+	nube.duracion = nube.azar.randf_range(0.38, 0.54)
+	nube.set_instance_shader_parameter("semilla", nube.semilla)
+	nube.set_instance_shader_parameter("duracion", nube.duracion)
+	nube.set_instance_shader_parameter("apertura", clampf(apertura * nube.azar.randf_range(0.73, 1.4), 0.32, 1.55))
+	nube.set_instance_shader_parameter("densidad", clampf(densidad * 0.92, 0.18, 1.0))
+	nube.set_instance_shader_parameter("potencia", clampf(fuerza, 0.72, 1.85))
 	nube.reset_physics_interpolation()
 
 
@@ -752,7 +793,7 @@ static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, de
 		return
 	var salida := normal.normalized()
 	if fuerza >= 0.35 and densidad > 0.0:
-		_abanico(ctx, pos, salida, fuerza)
+		_abanico(ctx, pos, salida, fuerza, apertura, densidad)
 	# Las gotas finas se dibujan junto a la principal, sin rayos adicionales.
 	var carga := smoothstep(32.0, 84.0, GotaSangre.activas)
 	var cantidad := roundi(lerpf(10.0, 3.0, carga) * fuerza * densidad)

@@ -1,3 +1,9 @@
+## Chorros de sangre procedurales
+
+- Cada golpe cambia la presión, el ritmo y la dirección del chorro. Los cortes siguen el barrido del arma. Los puños, patadas y pisotones también producen chorros breves aunque la pieza siga intacta.
+- Las salpicaduras combinan filamentos, gotas y pulverización con hasta 640 partículas visuales por impacto cercano. Las gotas físicas siguen dejando rastros y se disuelven al entrar en el agua.
+- [Tres impactos en el mismo punto a media velocidad](docs/capturas/chorros-sangre.mp4). Prueba del efecto en Godot con fuerza y dirección constantes.
+
 ## Giros con apoyo alterno
 
 - El personaje elige entre cuatro pasos de giro en el sitio según la orientación de cada bota y la velocidad de giro del cuerpo. La pelvis carga el lado de apoyo y la otra bota se adelanta al giro.

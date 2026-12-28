@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Sangre procedural. `Efectos.Abanico` comparte los MultiMesh de 640, 320 y 128 partículas según distancia, con diez efectos simultáneos. `ChorroSangre` reinicia el pulso en cada impacto y comparte el límite de 128 gotas físicas. Probar `heridas_zombi`, `rotura_zombis`, `balistica` y `agua_canal` a 60 Hz.
+
 - Giros en el sitio. `EnlaceMarcha.pivote` compara el giro previsto con las cuatro curvas de `PIVOTES`. Conservar el apoyo alterno al caminar sin bloquear el vuelo de carrera. Ejecutar `godot --headless --fixed-fps 60 -s tests/pivotes.gd -- 60` y repetir con ambos valores en 30 y 120. La prueba mide los desplazamientos horizontales de las botas dibujadas en contactos consecutivos, el giro de las plantas y los cuadros sin apoyo.
 
 - Transiciones de marcha. `scripts/jugador/enlace_marcha.gd` compara 22 trayectorias en el mundo. El giro del cuerpo puede limitar la velocidad física sin interrumpir el gesto. Editar `animaciones/blender/movimiento/transiciones.py` y regenerar `scripts/jugador/transiciones_marcha.gd` con `blender -b --factory-startup -P animaciones/blender/movimiento/transiciones.py` desde la raíz. Probar `motion_matching` y `transiciones_pies` a 60 Hz.

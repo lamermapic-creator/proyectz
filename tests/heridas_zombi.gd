@@ -15,6 +15,8 @@ func probar() -> void:
 	root.add_child(simulacion)
 	current_scene = simulacion
 	var carga := probar_rafaga(simulacion)
+	var variedad := await probar_chorros(simulacion)
+	carga = carga and variedad
 	simulacion.queue_free()
 	await process_frame
 	seed(15)
@@ -188,3 +190,38 @@ func probar_rafaga(mundo: Node3D) -> bool:
 	print("RAFAGA primer_lote=", primer_lote, " ultimo_lote=", ultimo_lote, " grupos=", grupos)
 	return visible and primer_lote > ultimo_lote and ultimo_lote > 0 and grupos > 1 and compartida.get_surface_count() == 1 \
 		and Efectos.GotaSangre.activas <= Efectos.GotaSangre.MAXIMAS
+
+
+func probar_chorros(mundo: Node3D) -> bool:
+	var semillas := {}
+	for nube in get_nodes_in_group(Efectos.Abanico.GRUPO):
+		semillas[nube.semilla] = true
+		if nube.multimesh.instance_count != 640:
+			return false
+	var parte := Node3D.new()
+	mundo.add_child(parte)
+	Efectos.chorro(parte, Vector3.ZERO, Vector3.UP, 1.0, 0.25, 0.1)
+	var emisor := parte.get_node("ChorroSangre") as Efectos.ChorroSangre
+	var perfil := Vector3(emisor.torsion, emisor.apertura, emisor.presion)
+	await esperar(3)
+	if emisor.fase <= 0.0:
+		return false
+	Efectos.chorro(parte, Vector3.ZERO, Vector3.UP, 1.0, 0.25, 0.1)
+	var reinicio := parte.get_node("ChorroSangre") == emisor and emisor.fase == 0.0 \
+		and perfil != Vector3(emisor.torsion, emisor.apertura, emisor.presion)
+	var cam := Camera3D.new()
+	mundo.add_child(cam)
+	cam.make_current()
+	for distancia in [30, 50, 70]:
+		Efectos._abanico(mundo, Vector3.FORWARD * distancia, Vector3.UP, 1.0, 1.0, 1.0)
+	var medianas := 0
+	var lejanas := 0
+	for nube in get_nodes_in_group(Efectos.Abanico.GRUPO):
+		if nube.global_position.z == -70:
+			return false
+		medianas += int(nube.multimesh.instance_count == 320)
+		lejanas += int(nube.multimesh.instance_count == 128)
+	await create_timer(0.65).timeout
+	var limpio := get_node_count_in_group(Efectos.Abanico.GRUPO) == 0 and not parte.has_node("ChorroSangre")
+	print("CHORROS semillas=", semillas.size(), " reinicio=", reinicio, " niveles=", medianas, "/", lejanas, " limpio=", limpio)
+	return semillas.size() == Efectos.Abanico.MAXIMOS and reinicio and medianas == 1 and lejanas == 1 and limpio

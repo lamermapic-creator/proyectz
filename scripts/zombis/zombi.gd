@@ -221,7 +221,7 @@ var _energia_local := {}
 
 
 ## Varios impactos próximos pueden abrir la misma zona del modelo.
-func romper_bloques(pieza: String, punto: Vector3, direccion: Vector3, energia: float) -> bool:
+func romper_bloques(pieza: String, punto: Vector3, direccion: Vector3, energia: float, sesgo_sangre := Vector3.ZERO) -> bool:
 	if not rig.modelo.begins_with("zombi_") or not rig.P.has(pieza) or energia <= 0.0:
 		return false
 	var parte: Node3D = rig.P[pieza]
@@ -250,8 +250,9 @@ func romper_bloques(pieza: String, punto: Vector3, direccion: Vector3, energia: 
 	if not rotura.impacto(parte, punto, salida, total):
 		return false
 	_piezas_rotas[pieza] = rotura
-	Efectos.blood_at(self, punto, -salida, clampf(total / 40.0, 1.15, 2.1), 0.90, 0.94)
-	Efectos.chorro(parte, local, parte.global_basis.inverse() * -salida, clampf(total / 31.0, 1.22, 1.9), 0.92, 0.11)
+	var eyeccion := (-salida + sesgo_sangre).normalized()
+	Efectos.blood_at(self, punto, eyeccion, clampf(total / 40.0, 1.15, 2.1), 1.2, 0.94)
+	Efectos.chorro(parte, local, parte.global_basis.inverse() * eyeccion, clampf(total / 31.0, 1.22, 1.9), 0.92, 0.11)
 	if total >= 48.0:
 		Efectos.sonido(self, "Sever", punto, clampf(total / 180.0, 0.35, 0.70))
 	return true
