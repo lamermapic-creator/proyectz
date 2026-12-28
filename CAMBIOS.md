@@ -1,3 +1,8 @@
+## Sombras y partículas ambientales
+
+- Las superficies del Canal y el suelo de pruebas combinan ruido procedural a dos escalas para variar la humedad entre piezas vecinas. El polvo en suspensión sigue corrientes suaves y desaparece al acercarse demasiado a la cámara o al sumergirse.
+- Los tres ajustes de calidad regulan el filtrado de las sombras. Alta añade penumbra a las lámparas interiores y admite 540 motas de polvo. Media usa 240 y Baja desactiva el polvo.
+
 ## Luz volumétrica, gradación de color y relieve en los mapas
 
 - En Alta con Forward+, la bruma dispersa la luz del sol y de la luna. En el Canal aumenta al amanecer y al atardecer. Las curvas de color enfrían las sombras y dan calidez a las luces de ambos mapas.

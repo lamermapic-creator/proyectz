@@ -2,6 +2,7 @@ class_name Opciones
 ## Opciones del jugador (se guardan en user://opciones.cfg y se aplican al arrancar y al cambiarlas).
 
 const RUTA := "user://opciones.cfg"
+const MotasAire := preload("res://scripts/nivel/motas_aire.gd")
 const CALIDADES := ["Baja", "Media", "Alta"]
 
 static var sensibilidad := 1.0     # multiplicador del ratón (0.3 .. 2.5)
@@ -72,6 +73,10 @@ static func aplicar_calidad(arbol: SceneTree) -> void:
 			vp.msaa_3d = Viewport.MSAA_2X
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 			vp.scaling_3d_scale = 1.0
+	var filtros := [RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
+		RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM]
+	RenderingServer.directional_soft_shadow_filter_set_quality(filtros[calidad])
+	RenderingServer.positional_soft_shadow_filter_set_quality(filtros[maxi(0, calidad - 1)])
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][calidad], true)
 	var escena := arbol.current_scene
 	if escena == null:
@@ -82,6 +87,12 @@ static func aplicar_calidad(arbol: SceneTree) -> void:
 			env.ssao_enabled = calidad >= 2
 			env.glow_enabled = calidad >= 1
 			if n.name == &"Ambiente" and env.background_mode == Environment.BG_SKY:
+				var motas := n.get_node_or_null("MotasAire") as MotasAire
+				if motas == null:
+					motas = MotasAire.new()
+					motas.name = "MotasAire"
+					n.add_child(motas)
+				motas.configurar(calidad, escena.find_child("Agua", true, false))
 				env.adjustment_enabled = true
 				env.adjustment_color_correction = preload("res://escenas/gradacion_exterior.tres")
 				if RenderingServer.get_current_rendering_method() == "forward_plus":
@@ -94,8 +105,11 @@ static func aplicar_calidad(arbol: SceneTree) -> void:
 	for n in escena.find_children("*", "DirectionalLight3D", true, false):
 		var l := n as DirectionalLight3D
 		l.shadow_enabled = true
+		l.shadow_blur = [0.9, 1.08, 1.18][calidad]
 		l.directional_shadow_max_distance = [55.0, 85.0, 115.0][calidad]
 		l.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if calidad == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	for n in escena.find_children("*", "OmniLight3D", true, false):
 		if n.name == &"LuzInterior":
 			n.shadow_enabled = calidad > 0
+			n.light_size = 0.21 if calidad == 2 else 0.0
+			n.shadow_blur = 1.12

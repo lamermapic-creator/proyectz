@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Partículas ambientales. Cada mapa comparte un único lote de motas bajo Ambiente. Verificar al cambiar la calidad que siga habiendo un solo lote, con 0, 240 o 540 partículas visibles como máximo. El recorte del agua usa el centro y los semiejes del canal o de la piscina.
+
 - Calidad de los mapas. `Opciones.aplicar_calidad` controla la gradación exterior, la niebla volumétrica de Forward+ y el máximo de capas de paralaje. Mantener las dimensiones de `fachada_lejana.gdshader` sincronizadas con las ventanas de `_bloque`. La transición usa el centro de cada bloque a 165 studs y un margen de 9. Probar los tres ajustes y los cambios de nivel.
 
 - Texturas PBR. Regenerar con `python herramientas/generar_pbr.py` (NumPy y Pillow). En RigPersonaje, la proyección triplanar local usa la modulación de color en RGB, la rugosidad en alfa y las normales en un segundo mapa. Conservar los atlas originales de las caras y las heridas. El barrio usa mapas lineales con color en R, altura en G y rugosidad en B, con mipmaps. Para actualizar la Faro, ejecutar después el generador de Blender. Godot conserva las texturas de la Faro dentro del GLB.

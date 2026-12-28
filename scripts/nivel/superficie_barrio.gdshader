@@ -7,6 +7,7 @@ uniform sampler2D mapa_pbr : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool usar_pbr = false;
 uniform float metal_pbr = 0.0;
 uniform bool escala_instancia = false;
+varying vec3 mundo;
 varying vec3 local;
 varying vec3 hacia_camara;
 varying vec3 normal_local;
@@ -21,6 +22,7 @@ float ruido(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)),hash(i+1.0),f.x),f.y);
 }
 void vertex() {
+	mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	local = VERTEX;
 	if (escala_instancia) { local *= vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz)); }
 	// Los ejes normalizados eliminan la escala no uniforme de cada caja.
@@ -72,7 +74,9 @@ void fragment() {
 	vec2 vista = n.y > 0.7 ? local_vista.xz : (n.x > 0.7 ? local_vista.zy : local_vista.xy);
 	p = paralaje(p, vista, clamp(dot(NORMAL, VIEW), 0.0, 1.0), length(VERTEX));
 	float grano = (ruido(p*6.0)-0.5) * (1.0-smoothstep(0.2,1.0,length(fwidth(p*6.0))));
-	float humedad = ruido(p * 0.16 + vec2(3.0, 9.0));
+	// Manchas en coordenadas de mundo para que las piezas vecinas compartan el desgaste.
+	vec2 plano = mundo.xz + mundo.y * vec2(0.36, 0.81);
+	float humedad = mix(ruido(plano * 0.16 + vec2(3.0, 9.0)), ruido(plano * 0.037), 0.34);
 	float tono = 0.88 + humedad * 0.20 + grano * 0.16;
 	float relieve = grano * 0.008;
 	float rugosidad = 0.89;
