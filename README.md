@@ -3,7 +3,7 @@
 Proyecto Z está en **0.0.1 · Pre Pre Pre Alpha**.
 
 Juego de zombis en tercera persona, realista y de sigilo, hecho en **Godot 4.7.2** (empezó en Roblox).
-Desde **Jugar** puedes entrar en la Zona de pruebas o en el **Barrio del Canal**. En el barrio eliges **Mapa libre** (el mapa de pruebas de siempre) o **Sobrevivir**: recoges tres suministros en casas distintas y sales por el norte. Hay una moto cerca del inicio y otra al norte. Al avanzar desde la entrada sur encontrarás barreras a la izquierda, una caja y un contenedor a la derecha. Las cuatro casas contienen equipo recogible.
+Desde **Jugar** puedes entrar en la Zona de pruebas o en el [Barrio del Canal](docs/BARRIO_DEL_CANAL.md). En el barrio elige **Mapa libre** o **Sobrevivir**. Hay 16 locales con equipo, cinco puentes y cinco motos [Faro](docs/MODELO_MOTO.md). La más cercana está a la derecha y un poco detrás del punto de inicio. En Sobrevivir, recoge tres suministros en las dos orillas y escapa por el norte.
 Todo lo que haces suena y se ve: agachado y quieto cuesta descubrirte; corriendo o disparando, te descubren enseguida.
 Ver `docs/RUIDO_Y_ZOMBIS.md`.
 
@@ -42,7 +42,7 @@ En la moto, RT/R2 acelera, LT/L2 frena o retrocede, A/Cruz activa el freno de ma
 
 ## Pruebas automáticas
 `tests/ejecutar_pruebas.sh <ruta a Godot 4.7.2>` importa el proyecto, compila todos los scripts, pasa las
-29 pruebas de ruido, vista y zombis, las de moto, combate, ragdoll, balística y manejo (121 comprobaciones en total) y arranca
+29 pruebas de ruido, vista y zombis, las de moto, combate, ragdoll, balística, manejo y recorridos del Canal y arranca
 el menú y el nivel buscando errores (~6-7 minutos, sin ventana). En Windows se ejecuta con Git Bash. Detalle
 en `docs/RUIDO_Y_ZOMBIS.md`, sección "Pruebas".
 

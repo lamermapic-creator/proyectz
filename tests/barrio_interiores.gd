@@ -12,13 +12,13 @@ func _probar() -> void:
 	var director := current_scene.get_node("Zombis") as DirectorZombis
 	var mapa := director.get_world_3d().navigation_map
 	for i in 120:
-		if NavigationServer3D.map_get_closest_point_owner(mapa, Vector3.ZERO) == director.region.get_rid():
+		if NavigationServer3D.map_get_iteration_id(mapa) > 0 and NavigationServer3D.map_get_closest_point_owner(mapa, Vector3.ZERO) == director.region.get_rid():
 			break
 		await physics_frame
 	var posiciones := {}
 	for z in director.zombis():
 		posiciones[z.global_position.round()] = true
-	if posiciones.size() != 12 or get_nodes_in_group(Moto.GRUPO).size() != 2:
+	if posiciones.size() != 28 or get_nodes_in_group(Moto.GRUPO).size() != 5:
 		printerr("MAL población del Canal")
 		quit(1)
 		return
@@ -33,7 +33,7 @@ func _probar() -> void:
 		quit(1)
 		return
 	var j := current_scene.get_node("Jugador") as Jugador
-	for i in 4:
+	for i in current_scene.EDIFICIOS.size():
 		var casa := current_scene.get_node("Casa%d" % i) as Node3D
 		var entrada := casa.to_global(Vector3(0,0,17))
 		var dentro := casa.to_global(Vector3(0, 0, 5))
@@ -69,7 +69,7 @@ func _probar() -> void:
 			return
 		var hallado := false
 		for item in j.arsenal.suelo:
-			if item.name == current_scene.EQUIPO_CASAS[i] and casa.to_local(item.nodo.global_position).length() < 8:
+			if item.name == current_scene.EQUIPO_CASAS[current_scene.EDIFICIOS[i][3]] and casa.to_local(item.nodo.global_position).length() < 8:
 				hallado = true
 		if not hallado:
 			printerr("MAL equipo casa ", i)
@@ -152,5 +152,5 @@ func _probar() -> void:
 	if not trepa or j.colgado != null or final.z >= 12.0 or final.y < 12.5:
 		printerr("MAL subir a la cubierta de la clínica ", final)
 		fallos += 1
-	print("BARRIO casas=4 equipo=", disponibles.size(), " fallos=", fallos)
+	print("BARRIO casas=16 equipo=", disponibles.size(), " fallos=", fallos)
 	quit(int(fallos > 0))

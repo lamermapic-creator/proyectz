@@ -4,7 +4,7 @@ extends Node
 ## Solo se crea si ModoBarrio.sobrevivir. El mapa libre no instancia este nodo.
 
 const TOTAL := 3
-const SALIDA := Vector3(0.0, 0.0, -154.0)
+const SALIDA := Vector3(0.0, 0.0, -475.0)
 const SALIDA_ALCANCE := 5.5
 const VisualHUD := preload("res://scripts/ui/hud_visual.gd")
 const ESPERA_RESUMEN := 4.0

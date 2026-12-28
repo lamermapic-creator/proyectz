@@ -1,3 +1,10 @@
+## Barrio del Canal en las dos orillas
+
+- El plano nuevo mide 1.020 × 1.040 studs. Cinco puentes comunican el centro con el puerto. La ronda recorre unos 3.593 studs con curvas de 130 studs de radio. En el este, el bulevar del Astillero enlaza dos curvas en S entre los talleres y las grúas.
+- Hay 16 interiores con mobiliario, equipo y salidas traseras, cinco motos y 28 zombis. Las plazas tienen senderos curvos y glorietas. Hay escaleras a ambas orillas en los seis tramos del canal, incluidos los extremos.
+- En Sobrevivir, los tres suministros están en el mercado de la Rambla, el taller de la otra orilla y las residencias del norte. La salida queda junto a la ronda norte.
+- El barrio incluye la navegación calculada a partir de sus colisiones. Se actualiza automáticamente en memoria si cambia el escenario. [Recorridos y regeneración](docs/BARRIO_DEL_CANAL.md).
+
 ## Moto Faro y conducción
 
 - La Faro sustituye a la Senda en los dos niveles. Tiene carrocería azul petróleo y marfil, maletas rígidas, parrilla de carga, radios en Y, guardamanos y faro rectangular. Blender exporta por separado el bastidor y los cuatro mecanismos móviles.

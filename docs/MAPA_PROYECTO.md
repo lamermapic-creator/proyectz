@@ -83,7 +83,8 @@ Base de código verificada: `2f0e2282ad3cbe51ca1d99cc3307e8d4a60c523b` (main al 
 - GDScript, Jolt Physics; studs (1 ≈ 0,31 m), gravedad 35; recursos gratuitos.
 - `project.godot` → `escenas/menu_principal.tscn`.
 - `scripts/ui/menu_principal.gd`: Jugar, Opciones, Controles, Salir; teclado y paneles escalables.
-- El Barrio del Canal se monta por sectores en `scripts/nivel/barrio_canal.gd`. Mercado, clínica, taller y vivienda tienen recorridos propios. El atrezzo viene de Blender. Ver [Barrio del Canal](BARRIO_DEL_CANAL.md).
+- La [moto Faro](MODELO_MOTO.md) se fabrica en `animaciones/blender/moto/fabricar.py`. `modelo_moto.gd` monta los mecanismos y `moto.gd` gestiona la tracción, el cambio, las ruedas y los contactos.
+- El Barrio del Canal se monta por sectores en `scripts/nivel/barrio_canal.gd`. Los cinco puentes y la ronda conectan los dos lados del canal. Los 16 interiores usan cuatro distribuciones. Al cambiar los sólidos regenera `assets/canal/navegacion.res` con `herramientas/hornear_canal.gd`. Ver [Barrio del Canal](BARRIO_DEL_CANAL.md).
 - `escenas/cielo_exterior.tres` ilumina ambos mapas. `scripts/nivel/superficie_barrio.gdshader` da relieve a las superficies del barrio y al hormigón de la zona de pruebas.
 - Jugar abre Zona de pruebas (`escenas/pruebas_movimiento.tscn`) o Barrio del Canal (`escenas/barrio_canal.tscn`). En el barrio se elige Mapa libre o Sobrevivir.
 - `scripts/ui/mesa_menu.gd`: escena 3D del menú y cámara.

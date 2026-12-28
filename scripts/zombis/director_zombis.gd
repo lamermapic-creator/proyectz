@@ -74,17 +74,23 @@ func preparar(geometria: Node3D, limites := AABB()) -> void:
 	var datos := NavigationMeshSourceGeometryData3D.new()
 	NavigationServer3D.parse_source_geometry_data(nm, datos, geometria)
 	NavigationServer3D.bake_from_source_geometry_data(nm, datos)
+	instalar_navegacion(nm)
+	tiempo_horneado_ms = Time.get_ticks_msec() - t0
+
+
+## Las regiones generadas en edición y en partida usan el mismo registro.
+func instalar_navegacion(nm: NavigationMesh) -> void:
+	tiempo_horneado_ms = 0
 	# el mapa tiene que usar la misma celda que la malla
 	var mapa := get_world_3d().navigation_map
-	NavigationServer3D.map_set_cell_size(mapa, CELDA)
-	NavigationServer3D.map_set_cell_height(mapa, ALTO_CELDA)
+	NavigationServer3D.map_set_cell_size(mapa, nm.cell_size)
+	NavigationServer3D.map_set_cell_height(mapa, nm.cell_height)
 	if region != null and is_instance_valid(region):
 		region.free()
 	region = NavigationRegion3D.new()
 	region.name = "Navegacion"
 	region.navigation_mesh = nm
 	add_child(region)
-	tiempo_horneado_ms = Time.get_ticks_msec() - t0
 
 
 ## Pone un zombi con los pies en "pies" (studs, coordenadas del mundo) mirando hacia "giro_grados".

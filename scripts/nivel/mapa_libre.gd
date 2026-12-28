@@ -4,12 +4,15 @@ extends Node3D
 @onready var jugador: Jugador = $Jugador
 
 
-func preparar_mapa(poblacion: Array, motos: Array) -> void:
+func preparar_mapa(poblacion: Array, motos: Array, nav: NavigationMesh = null) -> void:
 	var director := DirectorZombis.new()
 	director.name = "Zombis"
 	director.reaparecer = false
 	add_child(director)
-	director.preparar(self)
+	if nav != null:
+		director.instalar_navegacion(nav)
+	else:
+		director.preparar(self)
 	# Durante _ready la región aún no está sincronizada. Usar los puntos de autor.
 	for i in poblacion.size():
 		director.crear_zombi(to_global(poblacion[i]), fmod(i * 137.5, 360.0))

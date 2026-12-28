@@ -1,22 +1,53 @@
 # Barrio del Canal
 
-![Avenida, canal e interiores en Godot](capturas/canal-reconstruido.jpg)
+![Puente de la Rambla entre el centro y el puerto](capturas/barrio-riberas.jpg)
 
-El barrio se carga desde **Jugar → Barrio del Canal**. Ahí se elige **Mapa libre**, el mapa de pruebas de siempre, o **Sobrevivir**. En Sobrevivir el jugador empieza en la entrada sur, recoge con F tres suministros repartidos en el mercado, el taller y la vivienda, y sale por el norte. El mapa libre no muestra objetivo, contador ni esos suministros. En ambos modos hay botiquines y cajas de munición dentro de los edificios; se recogen con F y no cuentan como suministros. Al morir en el Mapa libre se ve «HAS MUERTO» y, a los 4 segundos, un resumen con el tiempo y los zombis eliminados, con Reintentar y Menú. Sobrevivir conserva su resumen con suministros y la pantalla «Has escapado». La avenida une la entrada sur con el norte. Las paradas y las obras ofrecen cobertura a los lados. El puente central cruza al mirador y unas escaleras junto al puente comunican con el lecho del canal.
+En **Jugar → Barrio del Canal** elige **Mapa libre** para explorar o **Sobrevivir** para buscar tres suministros y escapar por la ronda norte. Ambos modos utilizan el mismo barrio de 1.020 × 1.040 studs, unos 316 × 322 m a escala del juego. Hay 28 zombis al comenzar la partida y cinco motos. El norte apunta hacia −Z.
 
-| Edificio | Distribución y uso |
+## Primera vuelta en moto
+
+La [Faro](MODELO_MOTO.md) más próxima está a la derecha y un poco detrás del punto de inicio. Pulsa F desde un costado. Sigue por el carril central de la aduana y gira a la derecha al llegar al primer cruce. Pasarás bajo los arcos rojos del puente central. La calle llega al bulevar del Astillero, entre las grúas del puerto.
+
+![Curvas del Astillero en el puerto](capturas/barrio-astillero.jpg)
+
+| Recorrido | Referencia en el plano |
 | --- | --- |
-| Mercado | Estanterías en el vestíbulo y almacén detrás de la mampara. |
-| Clínica | Recepción, armario de suministros y dos puestos de atención. |
-| Taller | Banco de trabajo, repuestos y altillo de inspección accesible por escalera. |
-| Vivienda | Sala, zona de comedor, dormitorio y tabique que oculta la zona de servicio. |
+| Ronda exterior | Cuatro curvas de radio 130 y dos rectas de 688 y dos de 700 studs. La vuelta completa mide unos 1,11 km. |
+| Bulevar del Astillero | Entre Z −240 y 240. La calzada se desplaza hasta 42 studs a cada lado de X 328. |
+| Cinco puentes | Cruzan de X 97 a 131, en Z −480, −240, 0, 240 y 480. |
+| Paseos del canal | Los senderos recorren ambas orillas. Hay escaleras a nivel del agua en cada tramo. |
+| Motos | En coordenadas (X, Z) están en (7, 80), (−192, −156), (236, 160), (436, −295) y (−108, 389). |
 
-Los cuatro edificios admiten entrada desde la calle y salida posterior. Sus puertas de 8 studs y sus recorridos centrales dejan espacio para la cámara y para los agentes de navegación. Las paredes, los muebles sólidos y las barreras se incluyen en la navegación y conservan su material acústico.
+![Trazado de la ronda y depósitos junto al parque](capturas/barrio-ronda.jpg)
 
-La escena `escenas/barrio_canal.tscn` contiene el entorno y el jugador. `scripts/nivel/barrio_canal.gd` monta la geometría por sectores y la publica en lotes por material antes de generar la navegación. No se usa una malla visual de colisión. El atrezzo de mostrador está en `assets/canal/atrezzo.glb` y las fuentes editables en `animaciones/blender/canal/`. El ciclo día/noche vive en `scripts/nivel/ciclo_dia_noche.gd`: 15 minutos reales de día y 15 de noche, con luna y fases fijas de ocho noches. El sol y la luna iluminan con luces distintas y el paso de una a otra no salta de dirección. Las fases menguantes conservan el brillo de las crecientes, y la luna nueva deja el barrio legible. El modo Sobrevivir vive en `scripts/nivel/sobrevivir_barrio.gd` y solo se activa con `ModoBarrio.sobrevivir`. El resumen al morir del Mapa libre vive en `scripts/nivel/muerte_mapa_libre.gd` y comparte el panel con Sobrevivir (`scripts/ui/resumen_partida.gd`). Los botiquines y la munición viven en `scripts/nivel/recogibles_canal.gd`.
+## Interiores y objetivo
 
-Para regenerar el GLB desde la raíz del repo, ejecutar `blender -b -t 2 --python animaciones/blender/canal/atrezzo.py`. Las pruebas `barrio_interiores`, `acceso_moto`, `detalles_moto`, `sobrevivir_barrio`, `recogibles_canal`, `muerte_sigilo` y `menu_redisenado -- --barrio` cubren el acceso al mapa, el movimiento a pie, la navegación, la moto, el modo Sobrevivir, los botiquines, la munición, la muerte del Mapa libre y las marcas de sospecha.
+Los 16 edificios rotulados ofrecen equipo y dos salidas. Hay cuatro distribuciones interiores. Las demás fachadas residenciales, los depósitos y las torres delimitan las manzanas. Las naves abiertas del puerto y las marquesinas de las estaciones se pueden atravesar.
 
+| Distribución | Puntos de interés | Local principal (X, Z) |
+| --- | --- | --- |
+| Mercado | Estantes y almacén tras la mampara | Mercado de la Rambla (−50, 60) |
+| Clínica | Recepción, armario y dos camillas | Clínica del Canal (39, 60) |
+| Taller | Banco de trabajo, repuestos y altillo accesible | Taller del Dique 3 (189, −60) |
+| Vivienda | Sala, comedor y dormitorio | Residencias Norte (−150, −180) |
+
+En **Sobrevivir**, recoge con F los suministros del mercado, el taller y las residencias. El marcador señala el suministro más cercano y, al final, la salida en (0, −475). Los cuatro botiquines y las seis cajas de munición de los locales principales están disponibles en ambos modos y se contabilizan por separado. En Mapa libre, al morir aparece el resumen de tiempo y zombis eliminados, con Reintentar y Menú.
+
+## Geometría y navegación
+
+`escenas/barrio_canal.tscn` contiene el jugador y el entorno. `scripts/nivel/barrio_canal.gd` monta las parcelas, agrupa las piezas por material y reutiliza la misma malla base. Las marcas curvas son bandas sobre la calzada. Cada orilla tiene un asfalto continuo y los cinco tableros de los puentes están en la misma rasante.
+
+La malla de navegación está en `assets/canal/navegacion.res`. Se valida con una firma de los sólidos antes de colocar zombis y vehículos. Si falta o cambia, el director vuelve a calcularla al entrar. Después de modificar colisiones, regenerar el recurso y guardarlo en el mismo commit. El generador escribe en un archivo temporal y lo renombra cuando ha terminado.
+
+```sh
+godot --headless -s herramientas/hornear_canal.gd
+godot --headless --fixed-fps 60 -s tests/recorrido_canal.gd
+godot --headless --fixed-fps 60 -s tests/barrio_interiores.gd
+godot --headless --fixed-fps 60 -s tests/sobrevivir_barrio.gd
+godot --headless --fixed-fps 60 -s tests/vista_luz.gd
+```
+
+El atrezzo de mostrador procede de `assets/canal/atrezzo.glb`. Para regenerarlo, ejecutar `blender -b -t 2 --python animaciones/blender/canal/atrezzo.py` desde la raíz. El ciclo día/noche de `scripts/nivel/ciclo_dia_noche.gd` conserva 15 minutos reales de día y 15 de noche, con ocho fases lunares.
 
 ## Agua y calidad gráfica
 

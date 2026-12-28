@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Barrio del Canal. Conservar los cuatro primeros índices de `EDIFICIOS` para objetivos y recogibles. Al cambiar los sólidos ejecutar `godot --headless -s herramientas/hornear_canal.gd` y subir `assets/canal/navegacion.res` junto con la geometría. La navegación se comprueba antes de poblar. `tests/recorrido_canal.gd` recorre la ronda, el bulevar en S y los cinco puentes, y comprueba que hay salida del canal por ambas orillas. Verificar además interiores, Sobrevivir, luz y agua. Ver `docs/BARRIO_DEL_CANAL.md`.
+
 - Moto Faro. El generador de Blender está en `animaciones/blender/moto/fabricar.py`. Mantener las cinco colecciones de `docs/MODELO_MOTO.md` y los anclajes de `ModeloMoto`. En `Moto`, las cargas de suspensión limitan la tracción, el selector interviene en el empuje y la inclinación del barrido debe coincidir con la presentación. Probar `manejo_moto`, `contactos_moto`, `suspension_dinamica`, `detalles_moto`, `fila`, `choque` y `eyecta`.
 
 - Sangre del combate. Mantener separadas la energía de rotura, la salud y la lesión del cuello. `Abanico` usa un MultiMesh compartido para la pulverización y reutiliza el efecto más antiguo cuando se llena el grupo. Las manchas dependen de las gotas físicas. Comprobar la sangre del golpe más reciente en `tests/heridas_zombi.gd` y la pérdida de bloques por arma en `tests/rotura_zombis.gd`.
