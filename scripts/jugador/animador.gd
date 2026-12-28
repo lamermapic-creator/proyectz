@@ -79,6 +79,8 @@ var prone := 0.0
 var crouch_b := 0.0
 var lean_s := 0.0
 var was_vault := false
+var _recepcion_t := -1.0
+var _carga_recepcion := 0.0
 var prev_t := {}
 var crawl := 0.0
 var crawl_amt := 0.0
@@ -227,6 +229,14 @@ class Limb:
 	var bU: Transform3D
 	var bL: Transform3D
 	var hinge: float
+
+
+static func _muneca_borde(agarre: Dictionary, lado: float) -> Vector3:
+	var n: Vector3 = agarre.n
+	var fase: float = agarre.ph + (0.0 if lado < 0.0 else PI)
+	var lateral: float = lado * 0.58 + 0.28 * sin(fase) * agarre.mv
+	var alza := maxf(0.0, cos(fase)) * 0.22 * absf(agarre.mv)
+	return agarre.edge + (-n).cross(Vector3.UP).normalized() * lateral + n * 0.06 + Vector3.UP * (0.12 + alza)
 
 
 func ahora() -> float:
@@ -2431,9 +2441,16 @@ func update_rig(dt: float) -> void:
 			va.sv *= 0.18
 		va.giro = va.sv * va.signo
 		va.pull = Movimientos.sortear("trepar_tira", va.p)
+		_recepcion_t = -1.0
+		_carga_recepcion = 0.0
+		if not va.paso:
+			var caida := maxf(0.0, va.topY - va.landY)
+			_carga_recepcion = 0.27 * smoothstep(0.65, 3.5, caida) + 0.12 * va.rapidez
 		was_vault = true
 	elif was_vault:
 		was_vault = false
+		if grounded:
+			_recepcion_t = now
 		replant = true
 		replant_paso = true
 	# preparación del salto parado (se agacha una décima antes de impulsarse)
@@ -3005,10 +3022,20 @@ func update_rig(dt: float) -> void:
 		was_grounded = grounded or va != null
 		# pelvis al sortear: gira y se ladea (vault) o se inclina hacia la pared (encaramarse)
 		if va != null:
-			if va.kind == "vault":
+			if va.paso:
+				# Peso sobre la pierna de impulso, luego sobre el pie plantado.
+				var carga_paso := smoothstep(0.06, 0.31, va.p) * (1.0 - smoothstep(0.34, 0.69, va.p))
+				var traslado := smoothstep(0.34, 0.64, va.p) * (1.0 - smoothstep(0.7, 1.0, va.p))
+				cic_x += va.signo * (0.14 * traslado - 0.09 * carga_paso)
+				crouch += 0.15 * carga_paso + 0.07 * traslado
+				waistP -= 0.26 * carga_paso + 0.16 * traslado
+				neckP += 0.17 * carga_paso + 0.09 * traslado
+				pelvis_yaw += 0.17 * va.signo * carga_paso
+				waistY -= 0.23 * va.signo * carga_paso
+			elif va.kind == "vault":
 				var fase: float = va.p
 				var carga_salto := smoothstep(0.0, 0.16, fase) * (1.0 - smoothstep(0.17, 0.37, fase))
-				var absorcion := smoothstep(0.74, 0.88, fase) * (1.0 - smoothstep(0.89, 1.0, fase))
+				var absorcion := smoothstep(0.72, 0.93, fase) * _carga_recepcion
 				crouch += 0.24 * carga_salto + 0.22 * absorcion
 				cic_x -= 0.17 * va.giro
 				pelvis_yaw += 0.43 * va.giro
@@ -3019,11 +3046,23 @@ func update_rig(dt: float) -> void:
 				neckP += 0.3 * va.sv
 				neckY -= 0.4 * va.giro
 			else:
+				crouch += 0.22 * _carga_recepcion * smoothstep(0.86, 1.0, va.p)
 				pelvis_pitch -= 0.35 * va.pull
 				waistP -= 0.45 * va.pull
 				neckP += 0.5 * va.pull
 			pelvis_drop = Rbx.damp(pelvis_drop, 0, 8, dt)
 			pelvis_drop_v = 0.0
+		if not grounded:
+			_recepcion_t = -1.0
+		elif _recepcion_t >= 0.0:
+			# Comprimir tras el contacto y recuperar el paso sin frenar la física.
+			var desde_contacto := now - _recepcion_t
+			var compresion := _carga_recepcion * lerpf(0.22, 1.0, smoothstep(0.0, 0.074, desde_contacto)) * (1.0 - smoothstep(0.074, 0.29, desde_contacto))
+			crouch += compresion
+			waistP -= compresion * 0.54
+			neckP += compresion * 0.32
+			if desde_contacto >= 0.29:
+				_recepcion_t = -1.0
 		pelvis_pitch += leanP * 0.35
 		# ladeo: la cadera compensa hacia el lado contrario, el torso se inclina y la cabeza se
 		# endereza un poco (como al asomarse por una esquina)
@@ -3082,6 +3121,8 @@ func update_rig(dt: float) -> void:
 					inicio.y = va.feetY + 0.35
 					var fin: Vector3 = L.vault.pEnd + d * (0.12 if guia else -0.12)
 					fin.y = va.landY + 0.35
+					if p >= 0.90:
+						_apoyos_cornisa[s] = fin + rv * lado * hip_x - Y * 0.35
 					var pie := inicio.lerp(fin, avance) + rv * lado * hip_x
 					pie.y = lerpf(inicio.y, fin.y, smoothstep(0.0, 0.62, avance)) + sin(PI * avance) * 0.29
 					leg_targets[s] = leg_targets.get(s, pie).lerp(pie, smoothstep(0.04, 0.21, p))
@@ -3464,6 +3505,11 @@ func update_rig(dt: float) -> void:
 			var quieto := 1.0 - smoothstep(0.0, 0.75, gait_amp)
 			swing = lerpf(swing, 0.04 + sin(breath_t) * 0.02 + 0.4 * crouch_b, quieto)
 			elbow += 0.75 * crouch_b * quieto
+		if va != null and va.paso:
+			var balance := smoothstep(0.05, 0.4, va.p) * (1.0 - smoothstep(0.46, 0.97, va.p))
+			swing = lerpf(swing, -sgn_a * va.signo * 0.42, balance)
+			elbow += balance * 0.34
+			abd += sgn_a * balance * 0.09
 		run_arm = maxf(run_arm, run_k)
 		# por delante la mano cruza un poco hacia el centro del pecho (sin pasar de la línea media)
 		arm_t[s] = {"sh": Rbx.ang(swing + 0.06 * run_k, -sgn_a * 0.28 * run_k * maxf(0.0, a_run), abd), "el": Rbx.ang(elbow, 0, 0)}
@@ -4022,14 +4068,18 @@ func update_rig(dt: float) -> void:
 				var desde: Vector3 = anterior.cf.origin if anterior.has("cf") else anterior.pos
 				hand_ik[mano] = {"pos": desde.lerp(contacto, wP), "pole": anterior.pole.lerp(codo, wP), "w": anterior.w}
 			if (right_free if libre == "R" else left_free):
-				arm_t[libre] = {"sh": Rbx.ang(0.35 + 0.3 * va.sv, 0, (0.2 + 1.1 * va.sv) * va.signo), "el": Rbx.ang(0.5, 0, 0)}
+				var equilibrio := smoothstep(0.04, 0.32, p) * (1.0 - smoothstep(0.62, 0.98, p))
+				var hombro := Rbx.ang(0.35 + 0.3 * va.sv, 0, (0.2 + 1.1 * va.sv) * va.signo)
+				arm_t[libre].sh = arm_t[libre].sh.interpolate_with(hombro, equilibrio)
+				arm_t[libre].el = arm_t[libre].el.interpolate_with(Rbx.ang(0.5, 0, 0), equilibrio)
 		else:
 			# encaramarse: las dos manos agarran el borde, tiran y empujan hacia abajo
 			# 1) las manos suben y llegan al borde por ARRIBA (no a través de la pared)
 			# 2) colgado: codos abajo y hacia fuera, tirando
 			# 3) el pecho pasa por encima de las manos: empuja hacia abajo con los codos hacia atrás
 			# 4) suelta y los brazos vuelven a su sitio
-			var reach_k := Rbx.smooth(clampf(p / 0.16, 0, 1))
+			var agarre = L.vault.get("desde_agarre")
+			var reach_k := 1.0 if agarre != null else Rbx.smooth(clampf(p / 0.16, 0, 1))
 			var wG := Rbx.smooth(clampf(p / 0.08, 0, 1)) * (1 - Rbx.smooth(clampf((p - 0.74) / 0.18, 0, 1)))
 			var hand_rot := Basis(rv, -d, rv.cross(-d)).orthonormalized()
 			# al empujar, las manos se apoyan un poco más adentro de la superficie
@@ -4046,7 +4096,13 @@ func update_rig(dt: float) -> void:
 				var pole_hang := (chest_yaw_base * Rbx.cf(sgn * 2.4, -0.5, -0.3)).origin
 				var pole_push := (chest_yaw_base * Rbx.cf(sgn * 0.8, 0.8, 2.2)).origin
 				var ik_m := {"pos": tgt, "pole": pole_hang.lerp(pole_push, push_k), "w": wG, "rot": hand_rot, "rot_w": reach_k}
-				if (s == "L" and left_free) or (s == "R" and right_free):
+				if agarre != null:
+					# Continuar desde las muñecas ya plantadas al desplazarse por el borde.
+					var mano := _muneca_borde(agarre, sgn)
+					ik_m.erase("pos")
+					ik_m.wrist = mano.lerp(gP, smoothstep(0.18, 0.63, p))
+					ik_m.w = 1.0 - smoothstep(0.72, 0.9, p)
+				if agarre != null or (s == "L" and left_free) or (s == "R" and right_free):
 					hand_ik[s] = ik_m
 				elif s == "L" and hand_ik.has("L"):
 					# con arma: la izquierda suelta el arma para agarrarse (la derecha la sujeta)
@@ -4059,19 +4115,12 @@ func update_rig(dt: float) -> void:
 	## ------------------------------------------------ colgado: manos en el borde (mano sobre mano al desplazarse)
 	if hg != null and pb < 0.1:
 		var n_c: Vector3 = hg.n
-		var r_c := (-n_c).cross(Vector3.UP).normalized()
-		var e_c: Vector3 = hg.edge
-		var mv_c: float = hg.mv
-		var ph_c: float = hg.ph
 		# mano plana sobre la parte de arriba (palma abajo, dedos hacia la pared), con la muñeca
 		# justo en el borde: así se ve que se agarra de la cornisa y no del aire
 		for s in ["L", "R"]:
 			var sgn := -1.0 if s == "L" else 1.0
-			var fase := sin(ph_c + (0.0 if s == "L" else PI))
-			var lat_c := sgn * 0.58 + 0.28 * fase * mv_c
-			var alza := maxf(0.0, cos(ph_c + (0.0 if s == "L" else PI))) * 0.22 * absf(mv_c)
 			var n_m := n_c
-			var mu: Vector3 = e_c + r_c * lat_c + n_c * 0.06 + Vector3(0, 0.12 + alza, 0)
+			var mu := _muneca_borde(hg, sgn)
 			if hg.get("manos") != null:
 				# girando en una esquina: cada mano tiene su sitio (y su cara de la pared)
 				mu = hg.manos[s][0]

@@ -23,11 +23,14 @@ func preparar(v: Dictionary, origen: Vector3, velocidad: Vector3) -> void:
 	var carrera := smoothstep(3.0, C.PLAYER.SprintSpeed, avance)
 	var distancia := maxf(0.0, (borde - origen).dot(d))
 	var centro: float = C.STANCE[0].Center
+	# Llegar al punto de batida por la diagonal de entrada. Desviar el
+	# rumbo hacia la normal de la valla a lo largo de todo el acercamiento.
+	var lateral := (borde - origen).slide(Vector3.UP).slide(d)
 	_punto(origen, 0.0, 0.0)
 	if v.get("paso", false):
 		var batida := minf(distancia, 1.05)
 		if distancia > batida + 0.1:
-			_punto(origen + d * (distancia - batida), (distancia - batida) / maxf(5.1, avance), 0.10)
+			_punto(origen + (d * distancia + lateral) * (1.0 - batida / distancia), (distancia - batida) / maxf(5.1, avance), 0.10)
 		var carga := borde - d * batida * 0.58
 		carga.y = origen.y + v.h * 0.19
 		_punto(carga, lerpf(0.21, 0.14, carrera), 0.42)
@@ -41,7 +44,7 @@ func preparar(v: Dictionary, origen: Vector3, velocidad: Vector3) -> void:
 		var impulso := minf(distancia, lerpf(1.25, 2.25, elevacion))
 		if distancia - impulso > 0.22:
 			var carrera_previa := distancia - impulso
-			_punto(origen + d * carrera_previa, carrera_previa / maxf(6.0, avance), 0.09)
+			_punto(origen + (d * distancia + lateral) * (carrera_previa / distancia), carrera_previa / maxf(6.0, avance), 0.09)
 		var cima: Vector3 = borde + d * (v.depth * 0.45)
 		cima.y = maxf(origen.y + 0.4, v.topY + 1.62 + 0.16 * carrera)
 		var subida := lerpf(0.34, 0.24, carrera) + 0.095 * elevacion
@@ -76,7 +79,10 @@ func preparar(v: Dictionary, origen: Vector3, velocidad: Vector3) -> void:
 	# Tangentes acotadas por ambos tramos para no sobrepasar el borde ni
 	# invertir el movimiento al enlazar un apoyo con el siguiente.
 	var inicial := minf(avance, maxf(0.0, (puntos[1] - origen).dot(d)) * 1.6 / tiempos[1])
-	tangentes.append(d * inicial)
+	var entrada := (puntos[1] - origen).slide(Vector3.UP)
+	var transversal := entrada.slide(d)
+	var deriva := clampf(velocidad.dot(transversal.normalized()), 0.0, transversal.length() * 1.6 / tiempos[1])
+	tangentes.append(d * inicial + transversal.normalized() * deriva)
 	for i in range(1, puntos.size() - 1):
 		var antes := (puntos[i] - puntos[i - 1]) / (tiempos[i] - tiempos[i - 1])
 		var despues := (puntos[i + 1] - puntos[i]) / (tiempos[i + 1] - tiempos[i])

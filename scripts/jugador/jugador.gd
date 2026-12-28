@@ -1149,6 +1149,7 @@ func trepar_cornisa() -> void:
 	var feet_y := global_position.y - C.STANCE[0].Center
 	var v := {"kind": "mantle", "edge": Vector3(edge.x, altura_borde, edge.z), "dir": d,
 		"topY": altura_borde, "landY": flo.position.y, "h": altura_borde - feet_y, "feetY": feet_y}
+	v.desde_agarre = L.hang
 	v.pEnd = Vector3(stand.x, flo.position.y + C.STANCE[0].Center, stand.z)
 	if start_vault(v):
 		colgado = null

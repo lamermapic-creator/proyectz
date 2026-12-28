@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Transiciones de parkour. Conservar la componente transversal durante la aproximación diagonal y compartir la posición de muñecas entre suspensión y trepa. La flexión tras aterrizar es visual y no bloquea los controles. La prueba de locomoción incluye entradas diagonales a ambos lados.
+
 - Bancos y barandillas. Mantener una sola colisión para el asiento de tres tablas. Al modificar la geometría sólida regenerar las rutas con `godot --headless -s herramientas/hornear_canal.gd`. Probar `tests/parkour_canal.gd` a 60 Hz en ambas orillas y con el paso libre y cerrado en Jardines del Puerto.
 
 - Movimiento a pie. `Locomocion.avanzar` integra velocidad en studs/s, con aceleraciones en studs/s². La trayectoria de parkour transmite la fase de apoyo a Animador. Mantener las curvas fuente de Blender y la proyección del movimiento sobre paredes. Ejecutar `godot --headless --fixed-fps 60 -s tests/locomocion_parkour.gd -- 60` y repetir con ambos valores en 30 y 120. Verificar también `cornisa_bucle`, `barrio_interiores`, `salto_asd`, `marcha_armada` y `peso_marcha`.

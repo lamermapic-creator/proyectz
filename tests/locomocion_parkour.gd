@@ -47,6 +47,24 @@ func probar() -> void:
 		for i in ceili(hz * 0.16):
 			v = Jugador.Locomocion.avanzar(v, Vector3.ZERO, 0, 1.0 / hz)
 		comprobar(v.is_zero_approx(), "parada a %d Hz" % hz)
+	# En WA/WD la carrera previa debe avanzar en ambos ejes desde la
+	# primera muestra, sin corregir toda la desviación al despegar.
+	for lado in [-1.0, 1.0]:
+		for paso in [true, false]:
+			var origen := Vector3(0, 3.1, 2.8)
+			var borde := Vector3(lado * 2.8, 1.43, 0)
+			var datos := {"kind": "vault", "paso": paso, "edge": borde, "dir": Vector3.FORWARD,
+				"h": 1.43, "topY": 1.43, "depth": 1.42, "landY": 0.0, "pEnd": borde + Vector3(0, 3.1, -0.71)}
+			var recorrido := Jugador.TrayectoriaParkour.new()
+			recorrido.preparar(datos, origen, Vector3(lado, 0, -1) * 6.0)
+			var anterior := origen
+			for i in range(1, 61):
+				var posicion := recorrido.evaluar(datos.dur * i / 60.0, datos)
+				if i == 1:
+					comprobar(posicion.x * lado > 0.01, "inercia lateral al entrar")
+				comprobar((posicion.x - anterior.x) * lado >= -0.001 and posicion.z <= anterior.z + 0.001, "avance diagonal continuo")
+				anterior = posicion
+			comprobar(absf(anterior.x - borde.x) < 0.001, "alineación final")
 	var x := -30.0
 	for altura in [1.6, 2.8, 3.55]:
 		for velocidad in [0.0, 14.9]:

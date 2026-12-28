@@ -1,3 +1,10 @@
+## Continuidad del movimiento en parkour
+
+- El personaje conserva la dirección de entrada al acercarse en diagonal. Al subir un banco, contrapesa la rodilla con el brazo opuesto y mantiene las botas donde terminaron el paso.
+- Al trepar desde una cornisa, las manos conservan el punto de agarre. Al superar vallas, el brazo libre acompaña el giro de forma progresiva.
+- Al aterrizar, las rodillas absorben el peso según el desnivel y la velocidad de entrada. La recuperación del torso continúa mientras se puede caminar.
+- [Banco y valla en cámara lenta](docs/capturas/parkour.mp4). Escena de prueba en Godot con reproducción al 40 % de la velocidad de juego.
+
 ## Parkour en bancos y barandillas
 
 - Al pulsar salto frente a un banco, el personaje sube un pie, carga el peso y recoge el otro. En carrera lo cruza si hay suelo libre al otro lado. Si el paso está cerrado, busca apoyo en el asiento.
