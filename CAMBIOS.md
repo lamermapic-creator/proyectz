@@ -1,3 +1,9 @@
+## Giros con apoyo alterno
+
+- El personaje elige entre cuatro pasos de giro en el sitio según la orientación de cada bota y la velocidad de giro del cuerpo. La pelvis carga el lado de apoyo y la otra bota se adelanta al giro.
+- Al caminar, el pie plantado conserva su orientación hasta que la pierna necesita girar. El siguiente paso espera al contacto del otro pie. La carrera mantiene su fase de vuelo.
+- [Comparación de giros con rifle](docs/capturas/giros-apoyo.mp4) en Godot. Misma secuencia de giros en parado y caminando, a velocidad normal y al 40 %.
+
 ## Arrancadas, frenadas y giros con motion matching
 
 - Añadimos diez animaciones de transición creadas en Blender. El personaje distingue entre salir andando, arrancar en carrera, acelerar, reducir la velocidad y detenerse desde marcha o carrera. Cuatro curvas de giro cubren cambios de 45°, 90°, 135° y 180° a ambos lados.

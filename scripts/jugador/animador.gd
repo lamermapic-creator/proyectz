@@ -72,6 +72,8 @@ var glance_yaw := 0.0
 var glance_at := 0.0
 var fall_max := 0.0
 var idle_t := 0.0
+var _carga_pivote := 0.0
+const EnlaceMarcha := MotionMatching.Enlace
 var feet := {}
 var replant := false
 var _al_aterrizar := false
@@ -579,7 +581,7 @@ func _ready() -> void:
 		var sx := -1.0 if s == "L" else 1.0
 		var p := (root * Rbx.cf(sx * hip_x, 0, -0.18)).origin
 		var gy: float = ground(p)[0]
-		feet[s] = {"pos": Vector3(p.x, gy, p.z), "side": sx, "swing": null, "normal": Vector3.UP}
+		feet[s] = {"pos": Vector3(p.x, gy, p.z), "side": sx, "yaw": prev_yaw, "roll": 0.0, "swing": null, "normal": Vector3.UP}
 	jugador.estado_cambiado.connect(_on_estado)
 
 
@@ -781,13 +783,20 @@ func update_feet(root_cf: Transform3D, vel: Vector3, speed: float, dt: float, gr
 
 	var L: Dictionary = feet.L
 	var R: Dictionary = feet.R
+	_carga_pivote = 0.0
 	# avanzar pasos en curso
 	for f in [L, R]:
 		var sw = f.swing
 		if sw != null and not sw.has("anim"):
 			sw.t += dt
 			var u := clampf(sw.t / sw.dur, 0, 1)
-			var idl := _ideal(frame, f, vel_h, float(sw.get("lead", lead)), sw.dur - sw.t)
+			var pivote: Dictionary = sw.get("pivote", {})
+			var anticipacion := 0.0
+			var destino := frame
+			if not pivote.is_empty():
+				anticipacion = clampf(jugador._vel_giro_cuerpo * 0.065, -0.26, 0.26)
+				destino.basis = destino.basis.rotated(Vector3.UP, anticipacion)
+			var idl := _ideal(destino, f, vel_h, float(sw.get("lead", lead)), sw.dur - sw.t)
 			var to: Vector3 = idl[0]
 			# trayectoria del paso: el pie rodea por su lado, sin pasar por delante de la otra pierna.
 			# Subiendo (escalón, cuesta) el pie gana la altura al principio para librar el borde;
@@ -814,6 +823,11 @@ func update_feet(root_cf: Transform3D, vel: Vector3, speed: float, dt: float, gr
 			if rise < 0.0:
 				kick *= clampf(1.0 + rise * 0.6, 0.15, 1.0)
 				atras *= clampf(1.0 + rise * 0.6, 0.15, 1.0)
+			if not pivote.is_empty():
+				hz = EnlaceMarcha.muestra(pivote.avance, u)
+				alto_w = EnlaceMarcha.muestra(pivote.altura, u)
+				to += frame.basis.x * f.side * EnlaceMarcha.muestra(pivote.arco, u)
+				_carga_pivote = -f.side * EnlaceMarcha.muestra(pivote.carga, u)
 			var p := _keep_side(frame, f, from_v.lerp(to, hz) - Rbx.look(frame) * atras)
 			f.cur = Vector3(p.x, from_v.y + rise * hu + alto_w + kick, p.z)
 			# el pie gira sobre la punta al despegar y sobre el talón al apoyar (curva de Blender), empalmado con el
@@ -823,7 +837,10 @@ func update_feet(root_cf: Transform3D, vel: Vector3, speed: float, dt: float, gr
 			f.u = u
 			# el pie gira en el aire hacia la nueva orientación del cuerpo
 			var fy: float = sw.fromYaw if sw.fromYaw != null else body_yaw
-			f.swingYaw = fy + Rbx.wrap_a(body_yaw - fy) * Rbx.smooth(u)
+			var giro := Rbx.smooth(u) if pivote.is_empty() else EnlaceMarcha.muestra(pivote.rumbo, u)
+			f.swingYaw = fy + Rbx.wrap_a(body_yaw + anticipacion - fy) * giro
+			if not pivote.is_empty():
+				f.roll *= 0.38
 			if u >= 1:
 				# el pie toca el suelo: pisada (ruido que oyen los zombis)
 				if grounded:
@@ -836,7 +853,7 @@ func update_feet(root_cf: Transform3D, vel: Vector3, speed: float, dt: float, gr
 				f.swing = null
 				f.cur = null
 				f.u = null
-				f.yaw = body_yaw
+				f.yaw = f.swingYaw
 				f.swingYaw = null
 	if not grounded:
 		# (en el aire el reloj se para; al aterrizar vuelve a arrancar con el pie que va delante)
@@ -884,12 +901,32 @@ func update_feet(root_cf: Transform3D, vel: Vector3, speed: float, dt: float, gr
 		dL = 0.0
 	if R.swing != null:
 		dR = 0.0
-	# al girar, el pie apoyado pivota un poco sobre la planta (como una persona)
-	for f in [L, R]:
-		if f.swing == null and f.get("yaw") != null:
-			var d := Rbx.wrap_a(body_yaw - f.yaw)
-			if absf(d) > 0.25:
-				f.yaw += clampf(d - signf(d) * 0.25, -6 * dt, 6 * dt)
+	# Abrir la bota del lado del giro y recoger la otra. En parado la
+	# segunda pierna espera el apoyo completo, incluso al invertir el giro.
+	if speed < 0.6 and jugador.stance != 2:
+		var giro := jugador._vel_giro_cuerpo
+		var paso_activo: bool = L.swing != null or R.swing != null
+		if paso_activo:
+			return
+		var pie := ""
+		var mejor := 0.30
+		for k in ["L", "R"]:
+			var f: Dictionary = feet[k]
+			var diferencia := Rbx.wrap_a(body_yaw - float(f.yaw))
+			var previsto := diferencia + giro * 0.10
+			var prioridad := absf(previsto)
+			if previsto * f.side < 0.0:
+				prioridad *= 1.15
+			if prioridad > mejor:
+				mejor = prioridad
+				pie = k
+		if not pie.is_empty():
+			var f: Dictionary = feet[pie]
+			var curva := EnlaceMarcha.pivote(Rbx.wrap_a(body_yaw - float(f.yaw)), giro)
+			f.swing = {"from": f.pos, "fromYaw": f.yaw, "idle": true, "t": 0.0, "dur": curva.dur,
+				"pivote": curva, "roll0": f.roll}
+			_registrar_paso(pie, run01)
+			return
 	# pie apoyado que quedó cruzado (el cuerpo giró o se movió de lado) o muy torcido: dar un paso ya
 	for f in [L, R]:
 		var lp := Rbx.to_obj(frame, f.pos)
@@ -1271,7 +1308,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		var corr := absf(dphi) * clampf(e * 3.0, -0.35, 0.6) if pie_actual.ap_paso else 0.0
 		# pie apoyado que se quedó demasiado atrás (frenada, giro): despega ya
 		var otro: Dictionary = feet.R if k == "L" else feet.L
-		var esperar_apoyo: bool = lateral_armado > 0.5 and not pie_actual.ap_paso and bool(otro.get("ap_paso", false))
+		var esperar_apoyo: bool = (fr <= 0.5 or lateral_armado > 0.5) and not pie_actual.ap_paso and bool(otro.get("ap_paso", false))
 		if esperar_apoyo:
 			pie_actual.ap_x = minf(0.999, float(pie_actual.ap_x) + dphi / (1.0 - fr))
 			continue
@@ -1284,10 +1321,18 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 			alcance = lerpf(alcance, alcance_lateral, lateral_armado)
 			var bajo_cadera := (lk - frame.origin).dot(frame.basis.x) * float(pie_actual.side)
 			var recoge := lateral_armado > 0.55 and bajo_cadera < -0.17 and desfase.dot(vel_dir) < -0.15
-			if recoge or (desfase.length() > alcance and desfase.dot(vel_dir) < 0.0):
+			# Con el peso en el otro pie, descargar la bota antes de que el
+			# giro de cadera agote el margen del tobillo.
+			var torsion := Rbx.wrap_a(body_yaw - float(pie_actual.yaw))
+			var liberar := fr <= 0.5 and absf(torsion) > 0.43 and torsion * jugador._vel_giro_cuerpo > 0.5
+			if liberar or recoge or (desfase.length() > alcance and desfase.dot(vel_dir) < 0.0):
 				pie_actual.ap_paso = true
 				pie_actual.ap_x = 0.0
-		_avanza_pie(pie_actual, dphi + corr, fr)
+		var recupera := 1.0
+		if pie_actual.ap_paso and fr <= 0.5:
+			var giro := smoothstep(1.4, 4.8, absf(jugador._vel_giro_cuerpo))
+			recupera += 0.27 * giro * sin(PI * pie_actual.ap_x)
+		_avanza_pie(pie_actual, (dphi + corr) * recupera, fr)
 	ritmo_periodo = zan / maxf(v_fase, 0.1)
 	reloj_activo = true
 	ultimo_pie = ""
@@ -1329,10 +1374,19 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 		var giro_entrante := -direccion * deg_to_rad(13.0 if f.side * direccion > 0.0 else 7.0) * lateral_armado
 		f.yaw_lateral = Rbx.damp(float(f.get("yaw_lateral", 0.0)), giro_entrante, 10.0, dt)
 		var yaw_pie := body_yaw + float(f.yaw_lateral)
-		# Las botas giran al avanzar, sin pivotar sobre una planta cargada.
-		if lateral_armado > 0.05 and f.get("yaw") != null:
-			var giro := smoothstep(0.0, 0.45, float(pa[4])) if pa[3] else 0.0
-			yaw_pie = lerp_angle(yaw_pie, float(f.yaw), (1.0 - giro) * lateral_armado)
+		if f.get("yaw") != null and esc_fondo <= 0.0:
+			# Abrir la bota en vuelo y reservar un margen de rotación para
+			# que la pierna pueda cargar peso sin arrastrar la planta.
+			var error := Rbx.wrap_a(yaw_pie - float(f.yaw))
+			var velocidad := jugador._vel_giro_cuerpo
+			if pa[3]:
+				var abrir := smoothstep(0.0, 0.24, pa[4])
+				var destino := error + clampf(velocidad * 0.078, -0.32, 0.32)
+				yaw_pie = f.yaw + clampf(destino, -14.0 * dt, 14.0 * dt) * abrir
+			else:
+				var margen := deg_to_rad(34.0)
+				var exceso := error - clampf(error, -margen, margen)
+				yaw_pie = f.yaw + clampf(exceso, -5.3 * dt, 5.3 * dt)
 		var fyaw := Rbx.ang(0, yaw_pie + f.side * -0.1, 0).basis
 		var ank_w := frame * loc
 		var p := ank_w + fyaw * Vector3(0, 0, -0.2)   # centro del pie (el tobillo está 0,2 por detrás)
@@ -2955,7 +3009,8 @@ func update_rig(dt: float) -> void:
 			var enlace := selector.enlace.cuerpo
 			var libre := 0.0 if jugador.aiming or jugador.firing else 1.0
 			crouch += enlace.x
-			cic_x += enlace.w
+			cic_x += enlace.w + _carga_pivote
+			pelvis_roll -= _carga_pivote * 0.34
 			waistP += enlace.y
 			neckP -= 0.58 * enlace.y
 			pelvis_yaw += 0.28 * enlace.z

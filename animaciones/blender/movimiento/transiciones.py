@@ -54,4 +54,22 @@ for nombre, (duracion, *valores) in acciones.items():
         lineas.append(f'\t\t"{canal}": [{muestrear(accion, canal, amplitud, perfil)}],')
     lineas.append("\t},")
 lineas.append("}")
+# Pasos de giro en el sitio. La planta abre antes de recibir el peso.
+lineas.append("const PIVOTES := [")
+for grados, dur, altura, arco, carga in [
+    (22, .215, .085, .024, .032), (40, .19, .135, .048, .050),
+    (65, .165, .185, .080, .068), (95, .148, .225, .105, .077),
+]:
+    accion = bpy.data.actions.new(f"giro_{grados}")
+    lineas.append(f'\t{{"grados": {grados}, "dur": {dur},')
+    for canal, amplitud, perfil in [
+        ("avance", 1, [(0, 0), (.15, .05), (.58, .7), (.92, .99), (1, 1)]),
+        ("rumbo", 1, [(0, 0), (.22, .14), (.70, .9), (1, 1)]),
+        ("altura", altura, [(0, 0), (.24, .65), (.46, 1), (.79, .32), (1, 0)]),
+        ("arco", arco, [(0, 0), (.46, 1), (.80, .32), (1, 0)]),
+        ("carga", carga, [(0, 0), (.19, .8), (.41, 1), (.78, .3), (1, 0)]),
+    ]:
+        lineas.append(f'\t\t"{canal}": [{muestrear(accion, canal, amplitud, perfil)}],')
+    lineas.append("\t},")
+lineas.append("]")
 salida.write_text("\n".join(lineas) + "\n")

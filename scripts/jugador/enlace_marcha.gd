@@ -129,3 +129,22 @@ func actualizar(dt: float, vel: Vector3, meta: Vector3, apoyo: float, peso: floa
 
 static func _valor(curva: Array, i: int, t: float) -> float:
 	return lerpf(curva[i], curva[i + 1], t)
+
+
+## Comparar la orientación de la bota con el giro previsto hasta apoyarla.
+static func pivote(error: float, velocidad: float) -> Dictionary:
+	var mejor := INF
+	var elegido: Dictionary
+	for curva in Banco.PIVOTES:
+		var recorrido := absf(rad_to_deg(error + velocidad * curva.dur * 0.85))
+		var coste := absf(recorrido - curva.grados)
+		if coste < mejor:
+			mejor = coste
+			elegido = curva
+	return elegido
+
+
+static func muestra(curva: Array, u: float) -> float:
+	var punto := u * (curva.size() - 1)
+	var i := mini(floori(punto), curva.size() - 2)
+	return _valor(curva, i, punto - i)
