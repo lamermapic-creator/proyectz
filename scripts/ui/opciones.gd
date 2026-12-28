@@ -57,6 +57,7 @@ static func aplicar(arbol: SceneTree) -> void:
 
 
 static func aplicar_calidad(arbol: SceneTree) -> void:
+	RenderingServer.global_shader_parameter_set("capas_paralaje", [0, 6, 12][calidad])
 	var vp := arbol.root
 	match calidad:
 		0:
@@ -80,6 +81,16 @@ static func aplicar_calidad(arbol: SceneTree) -> void:
 		if env:
 			env.ssao_enabled = calidad >= 2
 			env.glow_enabled = calidad >= 1
+			if n.name == &"Ambiente" and env.background_mode == Environment.BG_SKY:
+				env.adjustment_enabled = true
+				env.adjustment_color_correction = preload("res://escenas/gradacion_exterior.tres")
+				if RenderingServer.get_current_rendering_method() == "forward_plus":
+					env.volumetric_fog_enabled = calidad == 2
+					env.volumetric_fog_length = 115.0
+					env.volumetric_fog_anisotropy = 0.56
+					env.volumetric_fog_sky_affect = 0.12
+					env.volumetric_fog_ambient_inject = 0.15
+					env.volumetric_fog_temporal_reprojection_amount = 0.74
 	for n in escena.find_children("*", "DirectionalLight3D", true, false):
 		var l := n as DirectionalLight3D
 		l.shadow_enabled = true

@@ -324,6 +324,13 @@ func _aplicar() -> void:
 	env.ambient_light_energy = maxf(ambiente_energia, lerpf(0.36, 0.46, noche))
 	env.fog_light_color = (clave.niebla as Color).lerp(Color(0.12, 0.15, 0.20), noche * 0.65)
 	env.fog_density = maxf(float(clave.niebla_densidad), 0.0012)
+	# El sol bajo atraviesa una capa más densa. Atenuar la dispersión lunar.
+	var rasante := 1.0 - smoothstep(0.04, 0.52, absf(sol.y))
+	env.volumetric_fog_density = lerpf(0.00145, 0.00085, noche) + 0.00165 * rasante
+	env.volumetric_fog_albedo = Color(0.83, 0.88, 0.94).lerp(Color(0.54, 0.65, 0.84), noche)
+	_sol.light_volumetric_fog_energy = (1.25 + 0.85 * rasante) * (1.0 - noche)
+	if _luna_luz:
+		_luna_luz.light_volumetric_fog_energy = 0.42
 	if _cielo:
 		_cielo.set_shader_parameter("usar_ciclo", 1.0)
 		_cielo.set_shader_parameter("cenit", clave.cenit)

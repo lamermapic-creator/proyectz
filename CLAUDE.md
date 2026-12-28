@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Calidad de los mapas. `Opciones.aplicar_calidad` controla la gradación exterior, la niebla volumétrica de Forward+ y el máximo de capas de paralaje. Mantener las dimensiones de `fachada_lejana.gdshader` sincronizadas con las ventanas de `_bloque`. La transición usa el centro de cada bloque a 165 studs y un margen de 9. Probar los tres ajustes y los cambios de nivel.
+
 - Texturas PBR. Regenerar con `python herramientas/generar_pbr.py` (NumPy y Pillow). En RigPersonaje, la proyección triplanar local usa la modulación de color en RGB, la rugosidad en alfa y las normales en un segundo mapa. Conservar los atlas originales de las caras y las heridas. El barrio usa mapas lineales con color en R, altura en G y rugosidad en B, con mipmaps. Para actualizar la Faro, ejecutar después el generador de Blender. Godot conserva las texturas de la Faro dentro del GLB.
 
 - Barrio del Canal. Conservar los cuatro primeros índices de `EDIFICIOS` para objetivos y recogibles. Al cambiar los sólidos ejecutar `godot --headless -s herramientas/hornear_canal.gd` y subir `assets/canal/navegacion.res` junto con la geometría. La navegación se comprueba antes de poblar. `tests/recorrido_canal.gd` recorre la ronda, el bulevar en S y los cinco puentes, y comprueba que hay salida del canal por ambas orillas. Verificar además interiores, Sobrevivir, luz y agua. Ver `docs/BARRIO_DEL_CANAL.md`.

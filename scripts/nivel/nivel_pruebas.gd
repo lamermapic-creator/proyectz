@@ -176,6 +176,8 @@ func _construir() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color("a5b2bf")
 	env.fog_density = 0.0015
+	env.volumetric_fog_density = 0.00145
+	sol.light_volumetric_fog_energy = 1.25
 	env.fog_sky_affect = 0.25
 	# Gris suave en la imagen 3D: ambiente apagado sin teñir el HUD.
 	env.adjustment_enabled = true
@@ -319,4 +321,6 @@ func _mat_cuadricula() -> ShaderMaterial:
 	mat.shader = preload("res://scripts/nivel/superficie_barrio.gdshader")
 	mat.set_shader_parameter("color_base", Color("606660"))
 	mat.set_shader_parameter("acabado", 5)
+	mat.set_shader_parameter("usar_pbr", true)
+	mat.set_shader_parameter("mapa_pbr", preload("res://assets/pbr/hormigon.png"))
 	return mat

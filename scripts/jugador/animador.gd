@@ -539,6 +539,8 @@ func _ready() -> void:
 	if jugador == null:
 		jugador = get_parent() as Jugador
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	rig = jugador.rig
 	M = rig.M
 	P = rig.P

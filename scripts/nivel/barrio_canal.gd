@@ -74,6 +74,7 @@ var generar_rutas := false
 var firma_geometria := 0
 var _materiales := {}
 var _lotes := {}
+var _fachada_lejana := ShaderMaterial.new()
 var _cubos := {}
 var _rng := RandomNumberGenerator.new()
 
@@ -144,6 +145,7 @@ func _firmar_solidos() -> void:
 
 
 func _preparar_materiales() -> void:
+	_fachada_lejana.shader = preload("res://scripts/nivel/fachada_lejana.gdshader")
 	for clave in PALETA:
 		var ficha: Array = PALETA[clave]
 		if clave in ["cristal", "luz"]:
@@ -229,6 +231,9 @@ func _publicar_lotes() -> void:
 			if acabado == "luz":
 				dibujo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			sector.add_child(dibujo)
+			if sector is MeshInstance3D:
+				dibujo.visibility_parent = dibujo.get_path_to(sector)
+				dibujo.visibility_range_end = 260.0
 	_lotes.clear()
 	_cubos.clear()
 
@@ -601,11 +606,46 @@ func _puesto(sector: Node3D, pos: Vector3, color: String) -> void:
 			_caja(sector, pos + Vector3(s * (1.4 + j * 0.8), 3.41, 0), Vector3(0.69, 0.42, 2.6), "rojo" if s < 0 else "hojas2")
 
 
+## Un plano por cara sustituye los cristales, repisas y montantes. Godot
+## intercambia el conjunto por distancia con histéresis y por cámara.
+func _fachada(sector: Node3D, base: Vector3, ancho: float, fondo: float, altura: float) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var plantas := range(5, int(altura) - 1, 6).size()
+	for normal in [Vector3.BACK, Vector3.FORWARD, Vector3.LEFT, Vector3.RIGHT]:
+		var largo := ancho if normal.z != 0 else fondo
+		var profundidad := fondo if normal.z != 0 else ancho
+		var paso := largo / maxi(2, int(largo / 6))
+		var eje := Vector3.RIGHT if normal.z != 0 else Vector3.BACK
+		var centro: Vector3 = base + normal * (profundidad * 0.5 + 0.17)
+		var esquinas := [Vector2.ZERO, Vector2(largo, 0), Vector2(largo, altura), Vector2(0, altura)]
+		var indices := [0, 2, 1, 0, 3, 2] if eje.cross(Vector3.UP).dot(normal) > 0 else [0, 1, 2, 0, 2, 3]
+		for indice in indices:
+			var uv: Vector2 = esquinas[indice]
+			st.set_uv(uv)
+			st.set_uv2(Vector2(paso, plantas))
+			st.set_normal(normal)
+			st.add_vertex(centro + eje * (uv.x - largo * 0.5) + Vector3.UP * uv.y)
+	var vista := MeshInstance3D.new()
+	vista.name = "FachadaLejana"
+	vista.mesh = st.commit()
+	vista.material_override = _fachada_lejana
+	vista.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	vista.visibility_range_begin = 165.0
+	vista.visibility_range_begin_margin = 9.0
+	vista.visibility_range_end = 700.0
+	vista.visibility_range_end_margin = 12.0
+	sector.add_child(vista, true)
+	_lotes[vista] = {}
+	return vista
+
+
 func _bloque(sector: Node3D, base: Vector3, ancho: float, fondo: float, altura: float, color: String) -> void:
 	_caja(sector, base + Vector3.UP * altura * 0.5, Vector3(ancho, altura, fondo), color, true)
 	_caja(sector, base + Vector3.UP * (altura + 0.3), Vector3(ancho + 0.93, 0.61, fondo + 0.93), "crema", true)
 	_caja(sector, base + Vector3.UP * (altura + 1.71), Vector3(ancho * 0.5, 2.22, fondo * 0.46), "metal", true)
 	_caja(sector, base + Vector3.UP * 0.64, Vector3(ancho + 0.2, 1.28, fondo + 0.2), "acero")
+	var ventanas := _fachada(sector, base, ancho, fondo, altura)
 	for s in [-1, 1]:
 		# Ventanas a cuatro fachadas. Borde de hormigón y paños verticales de vidrio.
 		for eje in 2:
@@ -621,11 +661,11 @@ func _bloque(sector: Node3D, base: Vector3, ancho: float, fondo: float, altura: 
 				var centro := cara + eje_x * (paso * (k + 0.5) - largo * 0.5)
 				for y in range(5, int(altura) - 1, 6):
 					var v := centro + Vector3.UP * y
-					_caja(sector, v, eje_x * (paso * 0.66) + Vector3.UP * 3.14 + eje_z * 0.16,"cristal")
+					_caja(ventanas, v, eje_x * (paso * 0.66) + Vector3.UP * 3.14 + eje_z * 0.16,"cristal")
 					if y < 13 or k % 3 == 0:
-						_caja(sector, v + normal * 0.12 - Vector3.UP * 1.68, eje_x * (paso * 0.78) + Vector3.UP * 0.23 + eje_z * 0.64,"crema")
+						_caja(ventanas, v + normal * 0.12 - Vector3.UP * 1.68, eje_x * (paso * 0.78) + Vector3.UP * 0.23 + eje_z * 0.64,"crema")
 					if k % 3 == 1:
-						_caja(sector, v + normal * 0.11, eje_x * 0.15 + Vector3.UP * 3.16 + eje_z * 0.12,"metal")
+						_caja(ventanas, v + normal * 0.11, eje_x * 0.15 + Vector3.UP * 3.16 + eje_z * 0.12,"metal")
 		var puerta := base + Vector3(0, 0, s * (fondo * 0.5 + 0.22))
 		_caja(sector, puerta + Vector3.UP * 3.4, Vector3(5.8, 6.8, 0.4), "acero")
 		_caja(sector, puerta + Vector3.UP * 7.1, Vector3(8, 0.42, 3), "metal", true)

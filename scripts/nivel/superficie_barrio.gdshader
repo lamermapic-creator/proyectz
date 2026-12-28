@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode diffuse_burley;
+global uniform int capas_paralaje;
 uniform vec4 color_base : source_color;
 uniform int acabado = 0;
 uniform sampler2D mapa_pbr : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -7,6 +8,7 @@ uniform bool usar_pbr = false;
 uniform float metal_pbr = 0.0;
 uniform bool escala_instancia = false;
 varying vec3 local;
+varying vec3 hacia_camara;
 varying vec3 normal_local;
 
 float hash(vec2 p) {
@@ -21,11 +23,54 @@ float ruido(vec2 p) {
 void vertex() {
 	local = VERTEX;
 	if (escala_instancia) { local *= vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz)); }
+	// Los ejes normalizados eliminan la escala no uniforme de cada caja.
+	mat3 ejes = mat3(normalize(MODELVIEW_MATRIX[0].xyz), normalize(MODELVIEW_MATRIX[1].xyz), normalize(MODELVIEW_MATRIX[2].xyz));
+	hacia_camara = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz * ejes;
 	normal_local = NORMAL;
 }
+// Profundidad desde la cara superior. El mortero queda bajo los ladrillos.
+float profundidad(vec2 p, vec2 dx, vec2 dy) {
+	float altura = textureGrad(mapa_pbr, p * 0.215, dx * 0.215, dy * 0.215).g;
+	if (acabado == 1 || acabado == 2 || acabado == 7) {
+		vec2 paso = acabado == 1 ? vec2(1.55, 0.66) : vec2(acabado == 2 ? 4.0 : 1.56);
+		vec2 celda = p / paso;
+		if (acabado == 1) { celda.x += mod(floor(celda.y), 2.0) * 0.5; }
+		vec2 borde = abs(fract(celda + 0.5) - 0.5) * paso;
+		altura *= smoothstep(0.009, 0.046, min(borde.x, borde.y));
+	}
+	return 1.0 - altura;
+}
+
+vec2 paralaje(vec2 p, vec2 vista, float incidencia, float distancia) {
+	vec2 dx = dFdx(p);
+	vec2 dy = dFdy(p);
+	float fuerza = (1.0 - smoothstep(9.0, 26.0, distancia)) * smoothstep(0.11, 0.32, incidencia);
+	if (!usar_pbr || capas_paralaje == 0 || fuerza <= 0.0 || metal_pbr > 0.0) {
+		return p;
+	}
+	float espesor = acabado == 1 ? 0.058 : 0.026;
+	vec2 rayo = vista * (espesor * fuerza / max(incidencia, 0.22));
+	int capas = max(3, int(mix(float(capas_paralaje), 3.0, incidencia)));
+	float paso = 1.0 / float(capas);
+	float anterior = profundidad(p, dx, dy);
+	for (int i = 1; i <= capas; i++) {
+		float z = float(i) * paso;
+		float resto = profundidad(p - rayo * z, dx, dy) - z;
+		if (resto <= 0.0) {
+			float mezcla = anterior / max(anterior - resto, 0.00001);
+			return p - rayo * (z - paso + paso * mezcla);
+		}
+		anterior = resto;
+	}
+	return p - rayo;
+}
+
 void fragment() {
 	vec3 n = abs(normal_local);
 	vec2 p = n.y > 0.7 ? local.xz : (n.x > 0.7 ? local.zy : local.xy);
+	vec3 local_vista = normalize(hacia_camara);
+	vec2 vista = n.y > 0.7 ? local_vista.xz : (n.x > 0.7 ? local_vista.zy : local_vista.xy);
+	p = paralaje(p, vista, clamp(dot(NORMAL, VIEW), 0.0, 1.0), length(VERTEX));
 	float grano = (ruido(p*6.0)-0.5) * (1.0-smoothstep(0.2,1.0,length(fwidth(p*6.0))));
 	float humedad = ruido(p * 0.16 + vec2(3.0, 9.0));
 	float tono = 0.88 + humedad * 0.20 + grano * 0.16;

@@ -73,6 +73,8 @@ func _ready() -> void:
 
 
 func _soltar_inicial() -> void:
+	if not is_inside_tree():
+		return
 	var p := J.global_position + Vector3(6, 0, -4)
 	var g := J.raycast(p + Vector3(0, 4, 0), Vector3(0, -60, 0))
 	if not g.is_empty():

@@ -1,3 +1,10 @@
+## Luz volumétrica, gradación de color y relieve en los mapas
+
+- En Alta con Forward+, la bruma dispersa la luz del sol y de la luna. En el Canal aumenta al amanecer y al atardecer. Las curvas de color enfrían las sombras y dan calidez a las luces de ambos mapas.
+- El relieve por oclusión de paralaje se desvanece entre 9 y 26 studs. Usa hasta 12 capas en Alta y 6 en Media. En Baja se desactiva.
+- Los bloques residenciales del Canal cambian las ventanas, los marcos y las repisas por impostores a distancia. Cada fachada conserva el número y la posición de sus ventanas.
+- Al cambiar de nivel durante el arranque, el animador y el arsenal cancelan su preparación si el jugador ya salió de la escena.
+
 ## Materiales del superviviente, los zombis y el Canal
 
 - La ropa y la mochila muestran trama de lona. El cuero, la piel, el caucho y el metal tienen relieves propios. Las doce variantes de zombi usan lona desgastada y piel moteada. Los mapas siguen cada pieza al moverse.
