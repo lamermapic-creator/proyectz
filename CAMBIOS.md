@@ -1,3 +1,8 @@
+## Texturas PBR del Barrio del Canal y la Faro
+
+- Asfalto, hormigón, ladrillo, madera, baldosa, metal y tierra tienen mapas repetibles de color, relieve y rugosidad. El pavimento conserva su desgaste y humedad.
+- Los ocho materiales de la Faro usan texturas horneadas de color, normales y rugosidad con valores de metalicidad por acabado.
+
 ## Barrio del Canal en las dos orillas
 
 - El plano nuevo mide 1.020 × 1.040 studs. Cinco puentes comunican el centro con el puerto. La ronda recorre unos 3.593 studs con curvas de 130 studs de radio. En el este, el bulevar del Astillero enlaza dos curvas en S entre los talleres y las grúas.

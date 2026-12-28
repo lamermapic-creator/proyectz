@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Texturas PBR. Regenerar con `python herramientas/generar_pbr.py` (NumPy y Pillow). El barrio usa mapas lineales con color en R, altura en G y rugosidad en B, con mipmaps. Para actualizar la Faro, ejecutar después el generador de Blender. Godot conserva las texturas de la Faro dentro del GLB.
+
 - Barrio del Canal. Conservar los cuatro primeros índices de `EDIFICIOS` para objetivos y recogibles. Al cambiar los sólidos ejecutar `godot --headless -s herramientas/hornear_canal.gd` y subir `assets/canal/navegacion.res` junto con la geometría. La navegación se comprueba antes de poblar. `tests/recorrido_canal.gd` recorre la ronda, el bulevar en S y los cinco puentes, y comprueba que hay salida del canal por ambas orillas. Verificar además interiores, Sobrevivir, luz y agua. Ver `docs/BARRIO_DEL_CANAL.md`.
 
 - Moto Faro. El generador de Blender está en `animaciones/blender/moto/fabricar.py`. Mantener las cinco colecciones de `docs/MODELO_MOTO.md` y los anclajes de `ModeloMoto`. En `Moto`, las cargas de suspensión limitan la tracción, el selector interviene en el empuje y la inclinación del barrido debe coincidir con la presentación. Probar `manejo_moto`, `contactos_moto`, `suspension_dinamica`, `detalles_moto`, `fila`, `choque` y `eyecta`.

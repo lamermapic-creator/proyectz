@@ -2,6 +2,9 @@ shader_type spatial;
 render_mode diffuse_burley;
 uniform vec4 color_base : source_color;
 uniform int acabado = 0;
+uniform sampler2D mapa_pbr : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool usar_pbr = false;
+uniform float metal_pbr = 0.0;
 uniform bool escala_instancia = false;
 varying vec3 local;
 varying vec3 normal_local;
@@ -71,6 +74,13 @@ void fragment() {
 		}
 		rugosidad = mix(0.91, 0.56, float(acabado == 3 || acabado == 7) * junta);
 		if (acabado == 3) { tono += 0.14*(ruido(p*vec2(0.7,13.0))-0.5); }
+	}
+	if (usar_pbr) {
+		vec3 pbr = texture(mapa_pbr, p * 0.29).rgb;
+		tono *= pbr.r * 1.10;
+		relieve += (pbr.g - 0.5) * 0.022;
+		rugosidad = clamp(pbr.b + rugosidad - 0.89, 0.25, 1.0);
+		METALLIC = metal_pbr;
 	}
 	// Derivadas en espacio de vista para que juntas y grietas respondan al sol.
 	vec3 dx = dFdx(VERTEX);

@@ -46,6 +46,15 @@ const EDIFICIOS := [
 	[378, 420, PI, 2, "TERMINAL SUR", "acero"],
 	[-50, 420, 0, 1, "AUXILIO SUR", "verde"]
 ]
+const TEXTURAS_PBR := {
+	"Asphalt": preload("res://assets/pbr/asfalto.png"),
+	"Concrete": preload("res://assets/pbr/hormigon.png"),
+	"Brick": preload("res://assets/pbr/ladrillo.png"),
+	"Wood": preload("res://assets/pbr/madera.png"),
+	"Tile": preload("res://assets/pbr/baldosa.png"),
+	"Metal": preload("res://assets/pbr/metal.png"),
+	"Dirt": preload("res://assets/pbr/tierra.png"),
+}
 const PALETA := {
 	"asfalto": ["333941", 4, "Asphalt"], "acera": ["837e70", 2, "Concrete"],
 	"ladrillo": ["8d503e", 1, "Brick"], "hormigon": ["817d70", 0, "Concrete"],
@@ -152,6 +161,12 @@ func _preparar_materiales() -> void:
 			material.set_shader_parameter("color_base", Color(ficha[0]))
 			material.set_shader_parameter("acabado", ficha[1])
 			material.set_shader_parameter("escala_instancia", true)
+			var textura: Texture2D = TEXTURAS_PBR.get(ficha[2])
+			if textura:
+				material.set_shader_parameter("usar_pbr", true)
+				material.set_shader_parameter("mapa_pbr", textura)
+				# El acero visto es conductor. Puentes y postes pintados son dieléctricos.
+				material.set_shader_parameter("metal_pbr", 0.65 if clave in ["acero", "metal"] else 0.0)
 			_materiales[clave] = material
 
 

@@ -14,7 +14,7 @@ materials = {}
 for name, rgb, metal, rough in [
     ('Petroleo', '146475', .42, .24), ('Marfil', 'ffe6b6', .18, .32),
     ('Ambar', 'ff9a19', .29, .33), ('Cromo', 'c7d1d2', .79, .25),
-    ('Pavonado', '393f42', .65, .36), ('Goma', '18191a', .03, .74),
+    ('Pavonado', '393f42', .65, .36), ('Goma', '18191a', 0, .74),
     ('Cuero', '352e2b', 0, .56), ('Hierro', '777e82', .73, .46)]:
     m = materials[name] = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -22,6 +22,29 @@ for name, rgb, metal, rough in [
     m.diffuse_color = bs.inputs['Base Color'].default_value = [pow(v/255,2.2) for v in bytes.fromhex(rgb)] + [1]
     bs.inputs['Metallic'].default_value = metal
     bs.inputs['Roughness'].default_value = rough
+    family = {
+        'Cromo': 'acero', 'Pavonado': 'acero', 'Hierro': 'acero',
+        'Goma': 'goma', 'Cuero': 'cuero',
+    }.get(name, 'pintura')
+    tree = m.node_tree
+    for suffix, key, space in [
+        ('base', name, 'sRGB'), ('rough', name, 'Non-Color'),
+        ('normal', family, 'Non-Color'),
+    ]:
+        texture = tree.nodes.new('ShaderNodeTexImage')
+        texture.image = bpy.data.images.load(
+            str(base / 'texturas' / f'faro_{key}_{suffix}.png'), check_existing=True)
+        texture.image.colorspace_settings.name = space
+        if not texture.image.packed_file:
+            texture.image.pack()
+        if suffix == 'normal':
+            normal = tree.nodes.new('ShaderNodeNormalMap')
+            normal.inputs['Strength'].default_value = .65
+            tree.links.new(texture.outputs['Color'], normal.inputs['Color'])
+            tree.links.new(normal.outputs['Normal'], bs.inputs['Normal'])
+        else:
+            tree.links.new(texture.outputs['Color'], bs.inputs[
+                'Base Color' if suffix == 'base' else 'Roughness'])
 azul, ivory, ambar, silver, steel, rubber, leather, iron = materials
 cache = {}
 
@@ -82,6 +105,7 @@ def mesh(name, points, faces, c):
     bm = bmesh.new()
     bm.from_mesh(data)
     bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:])
+    bmesh.ops.triangulate(bm, faces=[face for face in bm.faces if len(face.verts) > 4])
     bm.to_mesh(data)
     bm.free()
     data.update()
@@ -214,6 +238,21 @@ for z0,name in [(-2.3,'RadiosDel'),(2.3,'RadiosTras')]:
             axle(s*.202,1+r*.842*cos(a),z0+r*.842*sin(a),.024,.028,steel,6)
             if j%3==0:
                 bolt(s*.232,1+r*.44*cos(a),z0+r*.44*sin(a))
+def project_uv(data):
+    """Proyecta por cara con densidad constante en las piezas de la Faro."""
+    uv = data.uv_layers.active or data.uv_layers.new(name='PBR')
+    for face in data.polygons:
+        normal = face.normal
+        axis = max(range(3), key=lambda i: abs(normal[i]))
+        u, v = ((1, 2), (2, 0), (0, 1))[axis]
+        sign = 1 if normal[axis] >= 0 else -1
+        for index in face.loop_indices:
+            p = data.vertices[data.loops[index].vertex_index].co
+            uv.data[index].uv = (sign * p[u] * 2.0, p[v] * 2.0)
+
+
+for data in bpy.data.meshes:
+    project_uv(data)
 bpy.ops.wm.save_as_mainfile(filepath=str(base/'Faro.blend'),compress=True)
 
 # Evaluar los modificadores sin alterar el fuente. Una malla por mecanismo.
@@ -239,12 +278,14 @@ for col in scene.collection.children:
     data=bpy.data.meshes.new(col.name)
     for m in colors:
         data.materials.append(m)
+    bmesh.ops.triangulate(bm, faces=[face for face in bm.faces if len(face.verts) > 4])
     bm.to_mesh(data)
     bm.free()
     data.update()
+    project_uv(data)
     result=bpy.data.objects.new(col.name,data)
     scene.collection.objects.link(result)
     result.select_set(True)
     print(col.name,len(data.loop_triangles),[m.name for m in colors])
 bpy.ops.export_scene.gltf(filepath=str(base.parents[2]/'assets/moto/faro.glb'),
-    use_selection=True,export_format='GLB',export_cameras=False,export_animations=False)
+    use_selection=True,export_format='GLB',export_tangents=True,export_cameras=False,export_animations=False)
