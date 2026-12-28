@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Moto Faro. El generador de Blender está en `animaciones/blender/moto/fabricar.py`. Mantener las cinco colecciones de `docs/MODELO_MOTO.md` y los anclajes de `ModeloMoto`. En `Moto`, las cargas de suspensión limitan la tracción, el selector interviene en el empuje y la inclinación del barrido debe coincidir con la presentación. Probar `manejo_moto`, `contactos_moto`, `suspension_dinamica`, `detalles_moto`, `fila`, `choque` y `eyecta`.
+
 - Sangre del combate. Mantener separadas la energía de rotura, la salud y la lesión del cuello. `Abanico` usa un MultiMesh compartido para la pulverización y reutiliza el efecto más antiguo cuando se llena el grupo. Las manchas dependen de las gotas físicas. Comprobar la sangre del golpe más reciente en `tests/heridas_zombi.gd` y la pérdida de bloques por arma en `tests/rotura_zombis.gd`.
 
 - Giros y salpicaduras. Conservar los casos de giro con A y D y barrido de la rueda trasera en ambos sentidos de `tests/contactos_moto.gd`. La velocidad local depende del cambio de orientación. En `tests/heridas_zombi.gd` probar la ráfaga con el presupuesto vacío antes de las demás heridas. Las gotas satélite comparten trayectoria y no añaden rayos de física.

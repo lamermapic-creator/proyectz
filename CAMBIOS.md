@@ -1,3 +1,10 @@
+## Moto Faro y conducción
+
+- La Faro sustituye a la Senda en los dos niveles. Tiene carrocería azul petróleo y marfil, maletas rígidas, parrilla de carga, radios en Y, guardamanos y faro rectangular. Blender exporta por separado el bastidor y los cuatro mecanismos móviles.
+- La rueda trasera transmite el par según su carga. La caja automática adelanta los cambios al abrir poco gas. El manillar ajusta el radio de giro a la velocidad. Frenar en curva deja menos agarre lateral. El bloqueo de la rueda trasera produce deriva y al soltar el freno la moto recupera la línea.
+- Un contacto vertical adicional permite retroceder entre bordillos sin hundir la rueda delantera. Las maletas tienen colisión. Al chocar contra un muro el rebote depende del ángulo y de la velocidad de entrada.
+- Se mantienen los controles de teclado y mando. [Modelo, anclajes y conducción](docs/MODELO_MOTO.md).
+
 ## Sangre y destrucción durante el combate
 
 - El rifle, la pistola y el bate ya pueden romper bloques del torso en el primer impacto cercano. Machete, hacha y francotirador abren huecos mayores con bordes irregulares y ensangrentados. Se mantienen el daño a la salud y las condiciones de separación del cuello.

@@ -77,6 +77,7 @@ func frenos() -> void:
 	var p := Node.new()
 	mundo.add_child(p)
 	m.piloto = p
+	probar_transmision(mundo, p)
 	m.aparcada = false
 	m.motor_on = true
 	m.vel_h = m.adelante() * 15.0
@@ -146,3 +147,48 @@ func frenos() -> void:
 			m.paso(1.0 / 60.0, {"freno": 1.0})
 		comprobar(m.velocidad() < -0.8 and not m.caida, "la pendiente no reinicia la espera de marcha atrás")
 	mundo.free()
+
+
+func probar_transmision(mundo: Node3D, piloto: Node) -> void:
+	var m := Moto.new()
+	m.position.x = 64.0
+	mundo.add_child(m)
+	m.piloto = piloto
+	m.motor_on = true
+	m.aparcada = false
+	var dt := 1.0 / 60.0
+	m.gas = 1.0
+	m._transmision(dt, 9.5, 1.0)
+	comprobar(m.marcha == 1, "a plena carga mantiene primera")
+	m.gas = 0.2
+	m._transmision(dt, 9.5, 0.2)
+	comprobar(m.marcha == 2, "con poco gas adelanta el cambio")
+	for i in 5:
+		m._transmision(dt, 25, 0.2)
+	comprobar(m.marcha == 2 and m.selector > 0.7, "la palanca termina un cambio antes de empezar otro")
+	m.en_aire = true
+	for i in 20:
+		m._transmision(dt, 37, 1.0)
+	comprobar(m.marcha == 2 and m.rpm > 0.8, "en vuelo el motor gira libre y conserva la marcha")
+	m.en_aire = false
+	m.marcha = 1
+	m.gas = 1.0
+	var seco := m._traccion(dt, 1.0, 0.0)
+	m.profundidad_agua = 1.5
+	var mojado := m._traccion(dt, 1.0, 0.0)
+	comprobar(seco > mojado and mojado > 0.0, "el agua reduce la tracción disponible")
+	m.profundidad_agua = 0.0
+	m.vel_h = m.adelante() * 25
+	for i in 15:
+		m._conducir(dt, 0.0, 0.0, 1.0)
+	comprobar(absf(m.vel_h.dot(m.derecha())) < 0.001, "sin deriva artificial con adherencia")
+	m._mano = true
+	for i in 12:
+		m._conducir(dt, 0.0, 0.0, 1.0)
+	var deriva := absf(m.vel_h.dot(m.derecha()))
+	comprobar(deriva > 1.0, "el bloqueo trasero separa rumbo y trayectoria")
+	m._mano = false
+	for i in 40:
+		m._conducir(dt, 0.0, 0.0, 0.0)
+	comprobar(absf(m.vel_h.dot(m.derecha())) < 0.01, "recupera la línea al soltar el freno")
+	m.free()

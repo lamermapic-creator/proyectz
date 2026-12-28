@@ -1,5 +1,5 @@
 class_name ModeloMoto
-## Senda. Piezas de Blender y mecanismos paramétricos en studs.
+## Faro. Piezas de Blender y mecanismos paramétricos en studs.
 ## Origen = suelo, en el centro entre las dos ruedas; la moto mira hacia -Z; +Y arriba.
 ##  Cuerpo (se inclina con la moto)
 ##    ├─ chasis, depósito, asiento, motor, escape, basculante, amortiguadores, guardabarros, piloto...
@@ -16,7 +16,7 @@ const ASIENTO := Vector3(0, 2.4, 0.5)
 const PIVOTE_BASC := Vector3(0, 1.2, 0.7)  # eje del basculante
 const ESTRIBO := Vector3(0.62, 1.25, 0.45)  # (x = a cada lado)
 
-const SENDA := preload("res://assets/moto/senda.glb")
+const FARO := preload("res://assets/moto/faro.glb")
 const NEGRO := Color8(22, 22, 24)
 const CAUCHO := Color8(26, 26, 27)
 const CROMO := Color8(200, 202, 206)
@@ -83,7 +83,7 @@ static func tubo(padre: Node3D, nombre: String, a: Vector3, b: Vector3, grosor: 
 
 
 ## rueda: neumático de goma "inflado" (perfil redondeado, se aplasta contra el suelo: ver NEUMATICO_SHADER),
-## llanta de aluminio con perfil, radios cruzados, buje y discos de freno.
+## llanta de aluminio con perfil, radios en Y, buje y discos de freno.
 ## El neumático NO gira (es redondo: no hace falta); su dibujo sí se mueve (parámetro "giro" del shader), así
 ## la deformación del apoyo se queda abajo. Devuelve el nodo que gira (eje X); el neumático queda en
 ## soporte.get_meta("neumatico").
@@ -366,7 +366,7 @@ static func construir(raiz: Node3D) -> Dictionary:
 	# --- guardabarros trasero, piloto y matrícula
 	tubo(cuerpo, "SoportePlaca", Vector3(0, 2.41, 3.03), Vector3(0, 1.95, 3.18), 0.095, NEGRO, "Metal", false)
 	cil(cuerpo, "SoporteIntermitentes", 0.066, 0.7, Vector3(0, 2.3, 2.95), "x", NEGRO, "Metal")
-	var piloto := caja(cuerpo, "Piloto", Vector3(0.32, 0.12, 0.08), Vector3(0, 2.48, 3.1), Z(), Color8(255, 30, 20), "Glow")
+	var piloto := caja(cuerpo, "Piloto", Vector3(0.53, 0.095, 0.08), Vector3(0, 2.45, 3.1), Z(), Color8(255, 30, 20), "Glow")
 	caja(cuerpo, "Matricula", Vector3(0.5, 0.34, 0.03), Vector3(0, 1.95, 3.2), Vector3(-10, 0, 0), Color8(235, 230, 200), "Plastic")
 	caja(cuerpo, "MatriculaNum", Vector3(0.4, 0.1, 0.035), Vector3(0, 1.95, 3.2), Vector3(-10, 0, 0), NEGRO, "Plastic")
 	for lado2 in [-1.0, 1.0]:
@@ -409,8 +409,8 @@ static func construir(raiz: Node3D) -> Dictionary:
 	for lado4 in [-1.0, 1.0]:
 		var n4 := "L" if lado4 < 0 else "R"
 		tubo(giro, "Varilla" + n4, Vector3(0.55 * lado4, 0.45, 0.2), Vector3(0.72 * lado4, 0.85, 0.08), 0.04, CROMO, "Steel")
-		cil(giro, "Espejo" + n4, 0.24, 0.05, Vector3(0.74 * lado4, 0.9, 0.07), "z", NEGRO, "Metal")
-		cil(giro, "Cristal" + n4, 0.2, 0.01, Vector3(0.74 * lado4, 0.9, 0.1), "z", Color8(150, 170, 190), "Glass")
+		caja(giro, "Espejo" + n4, Vector3(.33,.18,.055), Vector3(.79 * lado4, .9, .07), Z(), NEGRO, "Metal")
+		caja(giro, "Cristal" + n4, Vector3(.29,.14,.012), Vector3(.79 * lado4, .9, .1), Z(), Color8(150, 170, 190), "Glass")
 	# relojes
 	tubo(giro, "SoporteReloj", Vector3(0, 0.42, 0.2), Vector3(0, 0.58, 0.05), 0.1, NEGRO, "Metal")
 	cil(giro, "Reloj", 0.36, 0.14, Vector3(0, 0.62, 0.05), "y", NEGRO, "Metal")
@@ -421,12 +421,20 @@ static func construir(raiz: Node3D) -> Dictionary:
 	aguja.position = Vector3(0, 0.714, 0.05)
 	caja(aguja, "Aguja", Vector3(0.016, 0.007, 0.14), Vector3(0, 0, -0.05), Z(), Color8(204, 35, 24), "Plastic")
 	# faro (con luz) y guardabarros delantero
-	var faro := cil(giro, "Faro", 0.55, 0.35, Vector3(0, -0.12, -0.4), "z", NEGRO, "Metal", 0.4)
-	var cristal := cil(giro, "FaroCristal", 0.48, 0.02, Vector3(0, -0.12, -0.6), "z", Color8(255, 245, 210), "Glow")
-	cil(giro, "FaroAro", 0.56, 0.05, Vector3(0, -0.12, -0.57), "z", CROMO, "Steel")
+	var pintura := Color8(20, 100, 117)
+	var faro := caja(giro, "Faro", Vector3(.94,.66,.43), Vector3(0,.02,-.365), Z(), pintura, "Metal")
+	caja(giro, "Marco", Vector3(.82,.39,.062), Vector3(0,.04,-.59), Z(), NEGRO, "Plastic")
+	var cristal := caja(giro, "FaroCristal", Vector3(.72,.28,.025), Vector3(0,.04,-.63), Z(), Color8(255,245,210), "Glow")
+	caja(giro, "Puente", Vector3(.77,.046,.03), Vector3(0,.045,-.65), Z(), ACERO, "Steel")
+	caja(giro, "Visera", Vector3(.97,.062,.29), Vector3(0,.306,-.59), Z(), NEGRO, "Plastic")
+	caja(giro, "Cupula", Vector3(.78,.58,.06), Vector3(0,.606,-.39), Vector3(19,0,0), Color8(38,51,57), "Glass")
+	for s in [-1,1]:
+		caja(giro, "Señal", Vector3(.145,.069,.1), Vector3(s*.548,.02,-.41), Z(), Color8(251,150,35), "Plastic")
+		caja(giro, "Guardamano", Vector3(.47,.147,.073), Vector3(s*.832,.447,-.112), Z(), pintura, "Plastic")
+		tubo(giro, "Pletina", Vector3(s*.968,.42,.2), Vector3(s*1.033,.44,-.11), .047, ACERO, "Steel", false)
 	var luz := SpotLight3D.new()
 	luz.name = "Luz"
-	luz.position = Vector3(0, -0.12, -0.65)
+	luz.position = Vector3(0, 0.04, -0.71)
 	luz.spot_range = 90.0
 	luz.spot_angle = 26.0
 	luz.light_energy = 2.5
@@ -441,7 +449,7 @@ static func construir(raiz: Node3D) -> Dictionary:
 	(rueda_del.get_parent() as Node3D).rotation.x = -horq.rotation.x
 	# Blender exporta las cinco mallas en reposo respecto al centro de la
 	# moto. Cada una hereda únicamente el movimiento de su propio mecanismo.
-	var piezas := SENDA.instantiate()
+	var piezas := FARO.instantiate()
 	for pieza: Node3D in piezas.get_children():
 		var soporte: Node3D = cuerpo
 		var reposo := Transform3D.IDENTITY

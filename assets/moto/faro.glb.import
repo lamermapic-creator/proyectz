@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cnkhvy758ld5v"
-path="res://.godot/imported/senda.glb-4ec55dab6f56bc24fca69067d3a12a10.scn"
+uid="uid://bae54m1q8uibd"
+path="res://.godot/imported/faro.glb-9fa3817ad775a24089aa7604284aa61c.scn"
 
 [deps]
 
-source_file="res://assets/moto/senda.glb"
-dest_files=["res://.godot/imported/senda.glb-4ec55dab6f56bc24fca69067d3a12a10.scn"]
+source_file="res://assets/moto/faro.glb"
+dest_files=["res://.godot/imported/faro.glb-9fa3817ad775a24089aa7604284aa61c.scn"]
 
 [params]
 

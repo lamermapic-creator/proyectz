@@ -1,10 +1,7 @@
 class_name Moto
 extends CharacterBody3D
-## MOTO (v0.4). Física de bicicleta simplificada, hecha a mano (sin RigidBody: así se controla bien y
-## no hace cosas raras): rumbo + velocidad, dirección que se cierra con la velocidad, inclinación en las
-## curvas (la que equilibra la fuerza centrífuga), cambio de marchas, derrape con el freno de mano,
-## saltos (sale despedida de las rampas), caídas y choques. Todo en studs (gravedad 35).
-##
+## Conducción de la Faro. La tracción, el giro y el deslizamiento alimentan
+## el barrido de contactos y la suspensión. Unidades en studs y segundos.
 ## La conduce el Jugador (Jugador.subir_moto): cada fotograma le pasa los mandos con paso(dt, mandos).
 ## Sin piloto se mueve sola (rueda hasta pararse y se cae si nadie la sujeta, o se queda en la pata).
 ## Atropellar: golpea a los "objetivos" (zombis, maniquíes) con su contrato (recibir_danio, derribar).
@@ -17,9 +14,11 @@ const C = preload("res://scripts/config/zconfig.gd")
 const GRUPO := "motos"
 const CAPA_CONTACTO := 1 << 18
 
-## Roblox tenía TopSpeed 72, Accel 19, Brake 48, CrashSpeed 40; a pedido de KangooG (2026-10-24) más lenta
 const VMAX := 50.0             # ~56 km/h
-const ACEL := 19.0             # par: arranca con fuerza en las marchas cortas (ver la curva en paso())
+const MALETAS := Vector3(1.56, 0.78, 1.09)
+const CENTRO_MALETAS := Vector3(0, 2.20, 2.40)
+const DURACION_CAMBIO := 0.19
+const PAR := [0.0, 32.0, 29.0, 24.0, 19.0, 14.0] # fuerza por unidad de masa, por marcha
 const FRENO := 40.0
 const INCL_MAX := 48.0 * PI / 180.0
 const CHOQUE := 30.0           # velocidad de impacto (studs/s) contra una pared que tira al piloto
@@ -33,8 +32,7 @@ const ATRAS := 5.0             # marcha atrás (empujando con los pies)
 const AGARRE_RUEDA := 1.09     # coeficiente de agarre del neumático (acelerando, la rueda de atrás lleva ~80 % del peso)
 const BATALLA := 4.6           # distancia entre ejes
 const GRAV := 35.0
-const FRENO_MANO := 22.0       # desaceleración longitudinal de la rueda trasera en el suelo
-const AGARRE_DERRAPE := 19.0   # con el freno de mano
+const FRENO_MANO := 25.0       # frenada combinada con bloqueo trasero
 const MARCHAS := [0.0, 11.0, 19.0, 28.0, 38.0, 54.0] # velocidad máxima de cada marcha
 const RUIDO_RALENTI := 26.0    # radio del ruido del motor al ralentí (studs)
 const RUIDO_MAX := 95.0        # a tope de vueltas
@@ -165,6 +163,8 @@ func _ready() -> void:
 		cr.position = Vector3(0, ModeloMoto.R_RUEDA, z)
 		add_child(cr)
 		_formas.append([cr, cr.transform])
+	var maletas := _forma_caja(self, MALETAS, CENTRO_MALETAS)
+	_formas.append([maletas, maletas.transform])
 	_audio_motor = _emisor_motor("MotoRalenti", Vector3.UP * 1.2, 14.0)
 	_audio_escape = _emisor_motor("MotoEscape", Vector3(0.55, 1.2, 2.0), 14.0)
 	_audio_neumatico = _emisor_motor("MotoRodadura", Vector3.UP * 0.15, 8.0)
@@ -388,6 +388,13 @@ func levantar() -> void:
 	cabeceo = 0.0
 	cab_suelo = 0.0
 	inclinacion = 0.2
+	gas = 0.0
+	direccion = 0.0
+	yaw_rate = 0.0
+	derrapando = 0.0
+	frenando = 0.0
+	_mano = false
+	_espera_atras = 0.0
 	_eje_vy.clear()
 	_eje_y.clear()
 	sus_d = SUSP_SAG
@@ -494,12 +501,19 @@ func _caida_segun_golpe(b: RigidBody3D) -> void:
 			b.linear_velocity = vh * 0.58 + Vector3.UP * clampf(float(g.impacto) * 0.10, 2.0, 6.0)
 			b.angular_velocity = -der * clampf(vh.length() / BATALLA + float(g.impacto) * 0.075, 2.2, 9.0) + adel * (-caida_lado * 1.3)
 		"choque":
-			# rebota contra la pared y cae de lado, girando
-			var normal_pared: Vector3 = g.normal if (g.normal as Vector3) != Vector3.ZERO else -adel
-			var rebote: Vector3 = vh - normal_pared * vh.dot(normal_pared) * float(azar.call(1.15, 1.35))
-			b.linear_velocity = rebote * azar.call(0.25, 0.45) + Vector3(0, azar.call(1.0, 3.0), 0)
-			b.angular_velocity = adel * (-caida_lado * azar.call(1.5, 3.5)) + der * azar.call(-2.0, 2.0) \
-				+ Vector3(0, azar.call(-2.5, 2.5) * clampf(vh.length() / 30.0, 0.3, 1.0), 0)
+			# El muro absorbe la componente normal y la cubierta devuelve una
+			# parte. La velocidad tangencial y el brazo de la horquilla dan el giro.
+			var pared := Rbx.flat(g.normal).normalized()
+			if pared.is_zero_approx():
+				pared = -vh.normalized()
+			var entrada := maxf(0.0, -vh.dot(pared))
+			var tangente := vh + pared * entrada
+			var rebote := minf(entrada * 0.21, 10.0)
+			b.linear_velocity = tangente * 0.76 + pared * rebote + Vector3.UP * minf(2.6, entrada * 0.05)
+			var torsion := adel.cross(pared).y * entrada / BATALLA
+			var vuelco := caida_lado * clampf(entrada * 0.05, 1.2, 3.1)
+			b.angular_velocity = -adel * vuelco - der * minf(1.45, entrada * 0.027) \
+				+ Vector3.UP * clampf(torsion + yaw_rate, -4.0, 4.0)
 		_:
 			# mal aterrizaje: sigue rodando/deslizando con lo que llevaba y vuelca hacia un lado al azar
 			b.linear_velocity = (g.v as Vector3) * azar.call(0.6, 0.85)
@@ -521,20 +535,7 @@ func paso(dt: float, mandos: Dictionary) -> void:
 	var g_in := clampf(float(mandos.get("gas", 0.0)), 0.0, 1.0)
 	var f_in := clampf(float(mandos.get("freno", 0.0)), 0.0, 1.0)
 	var giro_in := clampf(float(mandos.get("giro", 0.0)), -1.0, 1.0)
-	var mano: bool = mandos.get("freno_mano", false)
-	gas = Rbx.damp(gas, g_in if motor_on and not mano else 0.0, 8.0, dt)
-	_mano = mano
-	frenando = 1.0 if mano else (f_in if _espera_atras <= PAUSA_ATRAS or velocidad() > 0.1 else 0.0)
-	var f := adelante()
-	var r := derecha()
-	var v_f := vel_h.dot(f)
-	var v_l := vel_h.dot(r)
-	var vf_inicial := v_f
-	var cambio_externo := 0.0
-	_acel_long = 0.0
-	var frenaba_avance := f_in > 0.05 and v_f > 0.5
-	if mano or f_in <= 0.05 or g_in > 0.05 or frenaba_avance:
-		_espera_atras = 0.0
+	_mano = mandos.get("freno_mano", false)
 
 	if caida:
 		# tumbada: se arrastra hasta pararse (chispas si va deprisa)
@@ -552,65 +553,7 @@ func paso(dt: float, mandos: Dictionary) -> void:
 		yaw_rate = 0.0
 	else:
 		caida_k = maxf(0.0, caida_k - dt / 0.8)
-		if not en_aire:
-			# --- motor y frenos
-			if g_in > 0.05 and motor_on and not mano:
-				# El motor empuja hacia delante con el par disponible incluso al rodar cuesta abajo.
-				# No clavar la velocidad en cero antes de aplicar gravedad.
-				var k_v := clampf(v_f / VMAX, 0.0, 1.0)
-				var empuje := ACEL * gas * (1.0 - f_in) * (1.6 - 0.9 * k_v) * (1.0 - pow(k_v, 4.0))
-				# Solo la trasera transmite par al suelo.
-				empuje = minf(empuje, AGARRE_RUEDA * GRAV * carga_tras) if _toca_tras else 0.0
-				v_f += empuje * dt
-			if f_in > 0.05:
-				if v_f > 0.5:
-					v_f = maxf(0.0, v_f - FRENO * f_in * dt)
-				elif g_in < 0.05 and not mano:
-					# S no cambia de sentido en el instante de detenerse.
-					if v_f > 0.1:
-						v_f = maxf(0.0, v_f - FRENO * f_in * dt)
-						_espera_atras = 0.0
-					else:
-						v_f = minf(v_f, 0.0) # absorber el pequeño avance numérico del apoyo
-						var anterior := _espera_atras
-						_espera_atras += dt
-						var paso_atras := maxf(0.0, _espera_atras - maxf(anterior, PAUSA_ATRAS))
-						v_f = move_toward(v_f, -ATRAS * f_in, 11.0 * paso_atras)
-			# rozamiento, aire y freno motor
-			var roce := 1.0 + 0.0025 * v_f * v_f + (2.5 if (g_in < 0.05 and motor_on) else 0.0) + (4.0 if not motor_on and piloto == null else 0.0)
-			var antes_roce := v_f
-			v_f = move_toward(v_f, 0.0, roce * dt)
-			# El aire y la gravedad no consumen el agarre lateral del neumático.
-			cambio_externo = signf(v_f - antes_roce) * minf(absf(v_f - antes_roce), 0.0025 * antes_roce * antes_roce * dt)
-			# GRAVEDAD en las cuestas: cuesta arriba frena (y si no aceleras, se va hacia atrás); cuesta abajo empuja
-			# (con una sola rueda, la gravedad ya va en vel_v: ver _mover)
-			if not aparcada:
-				if apoyo == 2:
-					# (empujando hacia atrás con los pies, el piloto aguanta casi todo el peso: si no, con la rueda de
-					# delante metida en un hueco no había forma de sacarla marcha atrás)
-					var empujando_atras := piloto != null and f_in > 0.05 and g_in < 0.05 and v_f <= 0.1
-					var k_g := 0.08 if empujando_atras else 1.0
-					var gravedad := -GRAV * sin(cab_suelo) * dt * k_g
-					v_f += gravedad
-					cambio_externo += gravedad
-					if empujando_atras:
-						v_f = clampf(v_f, -ATRAS, 0.0)
-					if f_in > 0.05 and g_in < 0.05 and _espera_atras > 0.0 and _espera_atras <= PAUSA_ATRAS:
-						# Durante la pausa el freno sujeta la pendiente; no reinicia el temporizador por deriva.
-						v_f = 0.0
-				# parada sin tocar nada con alguien encima: el piloto la sujeta con el freno
-				if piloto != null and g_in < 0.05 and f_in < 0.05 and absf(v_f) < 1.2 and absf(cab_suelo) < deg_to_rad(6.0):
-					v_f = move_toward(v_f, 0.0, 30.0 * dt)
-			if mano:
-				var fuerza_freno := FRENO_MANO * minf(1.0, carga_tras / 0.25) if _toca_tras else 0.0
-				v_f = move_toward(v_f, 0.0, fuerza_freno * dt)
-			_acel_long = (v_f - vf_inicial - cambio_externo) / maxf(dt, 0.0001)
-			_paso_direccion(dt, giro_in, mano and _toca_tras, v_f, v_l, _acel_long)
-		else:
-			yaw_rate = Rbx.damp(yaw_rate, 0.0, 1.5, dt)
-			rumbo = Rbx.wrap_a(rumbo + yaw_rate * dt)
-			vel_h = vel_h.move_toward(Vector3.ZERO, 0.4 * dt)
-			derrapando = 0.0
+		_conducir(dt, g_in, f_in, giro_in)
 
 	if profundidad_agua > 0.10:
 		vel_h *= exp(-3.4 * smoothstep(0.10, 1.5, profundidad_agua) * dt)
@@ -633,7 +576,7 @@ func paso(dt: float, mandos: Dictionary) -> void:
 
 func _inclinacion_siguiente(dt: float, v_now: float) -> float:
 	var incl_obj := 0.0
-	var rate_i := 7.0 if not caida else 5.0
+	var rate_i := 9.0 if not caida else 5.0
 	if caida:
 		incl_obj = lerpf(caida_lado * 1.36, 0.2, Rbx.smooth(lev_k)) if levantando else caida_lado * 1.36
 		if levantando:
@@ -641,58 +584,137 @@ func _inclinacion_siguiente(dt: float, v_now: float) -> float:
 	elif aparcada:
 		incl_obj = 0.2 # apoyada en la pata (lado izquierdo)
 	elif not en_aire:
-		incl_obj = clampf(atan(v_now * yaw_rate / GRAV), -INCL_MAX, INCL_MAX)
-		if derrapando > 0.0:
-			incl_obj = clampf(incl_obj * (1.0 + 0.25 * derrapando), -INCL_MAX, INCL_MAX)
+		# Al perder apoyo lateral, el chasis gira más que la trayectoria.
+		var aceleracion := v_now * yaw_rate * (1.0 - 0.65 * derrapando)
+		incl_obj = clampf(atan2(aceleracion, GRAV), -INCL_MAX, INCL_MAX)
+		rate_i = 12.0 if inclinacion * incl_obj <= 0.0 else 9.0
 	else:
-		incl_obj = inclinacion * 0.98
+		incl_obj = 0.0
+		rate_i = 0.28
 	return Rbx.damp(inclinacion, incl_obj, rate_i, dt)
 
 
-## Dirección progresiva y presupuesto de agarre compartido entre frenada/aceleración y curva.
-## Con agarre se conserva el módulo de velocidad: proyectarla cada fotograma perdía energía según FPS.
+## Cada rueda aporta fuerza según su carga. La suspensión actualiza las cargas
+## después de resolver el terreno. Las fuerzas se integran antes del barrido.
+func _adherencia() -> float:
+	var mojado := smoothstep(0.10, 1.5, profundidad_agua)
+	return AGARRE_RUEDA * GRAV * lerpf(1.0, 0.64, mojado)
+
+
+func _traccion(dt: float, acelerador: float, freno: float) -> float:
+	var v := velocidad()
+	var v0 := v
+	var mu_g := _adherencia()
+	var del := carga_del * mu_g if _toca_del else 0.0
+	var tras := carga_tras * mu_g if _toca_tras else 0.0
+	var gravedad := -GRAV * sin(cab_suelo) if apoyo == 2 and not aparcada else 0.0
+	var quiere_atras := piloto != null and not _mano and freno > 0.05 and acelerador <= 0.05
+	if not quiere_atras or v > 0.1:
+		_espera_atras = 0.0
+	else:
+		# Al detenerse el piloto sostiene la moto antes de empujarla con los pies.
+		_espera_atras += dt
+		if _espera_atras <= PAUSA_ATRAS:
+			_acel_long = 0.0
+			return 0.0
+		frenando = 0.0
+		var objetivo := -ATRAS * freno
+		var paso := minf(dt, _espera_atras - PAUSA_ATRAS)
+		v = move_toward(v, objetivo, 11.0 * paso)
+		_acel_long = (v - v0) / dt
+		return v
+
+	# Rodadura, aire y pendiente. El viento no consume agarre de los neumáticos.
+	v += gravedad * dt
+	var aire := 0.0021 * v * v
+	v = move_toward(v, 0.0, aire * dt)
+	var libre := v
+	var resistencia := 0.94 if piloto != null else 4.5
+	if _mano:
+		# Bloqueo trasero y apoyo del freno delantero. No queda par motor.
+		var bloqueo := tras + minf(del * 0.58, 16.0)
+		resistencia += minf(FRENO_MANO, bloqueo)
+	elif freno > 0.05:
+		# Repartir al eje que todavía tenga adherencia, conservando margen para girar.
+		var pedido := FRENO * pow(freno, 1.15)
+		var frontal := minf(del * 0.94, pedido * 0.72)
+		var posterior := minf(tras * 0.94, pedido - frontal)
+		resistencia += posterior + minf(del * 0.94, pedido - posterior)
+	elif motor_on and acelerador > 0.05:
+		# El desarrollo fija las vueltas. El embrague descarga la transmisión
+		# durante el movimiento de la palanca, sin saltos de velocidad.
+		var vueltas := clampf(maxf(0.0, v) / float(MARCHAS[marcha]), 0.0, 1.0)
+		var curva := 1.0 - 0.26 * pow((vueltas - 0.62) / 0.62, 2.0)
+		var empuje := float(PAR[marcha]) * curva * gas * (1.0 - 0.35 * absf(selector))
+		empuje *= 1.0 - smoothstep(VMAX - 4.0, VMAX + 2.0, v)
+		v += minf(tras, empuje) * dt
+	elif motor_on and v > 0.0:
+		resistencia += minf(tras, 1.6 + 3.2 * v / float(MARCHAS[marcha]))
+	if absf(v) < 1.0 and acelerador <= 0.05 and absf(cab_suelo) < 0.1 and piloto != null:
+		resistencia += 6.0
+	v = move_toward(v, 0.0, resistencia * dt)
+	_acel_long = (v - libre) / dt
+	return v
+
+
+func _conducir(dt: float, acelerador: float, freno: float, giro: float) -> void:
+	var abrir := motor_on and not _mano and freno <= 0.05
+	gas = Rbx.damp(gas, acelerador if abrir else 0.0, 15.0 if abrir else 28.0, dt)
+	frenando = 1.0 if _mano else freno
+	_acel_long = 0.0
+	if en_aire:
+		_espera_atras = 0.0
+		derrapando = 0.0
+		direccion = Rbx.damp(direccion, -giro * 0.22, 6.0, dt)
+		var previo := yaw_rate
+		yaw_rate *= exp(-1.6 * dt)
+		rumbo = Rbx.wrap_a(rumbo + (previo - yaw_rate) / 1.6)
+		vel_h *= exp(-0.012 * dt)
+		return
+	var lateral := vel_h.dot(derecha())
+	var avance := _traccion(dt, acelerador, freno)
+	_paso_direccion(dt, giro, _mano and _toca_tras, avance, lateral, _acel_long)
+
+
+## Integración de la dirección en intervalos de hasta 1/120 s. El manillar
+## define el radio. El chasis puede rotar más que la trayectoria al derrapar.
 func _paso_direccion(dt: float, giro_in: float, mano: bool, v_f: float, v_l: float, acel: float) -> void:
-	var va := absf(v_f)
-	var lim := lerpf(0.62, 0.075, Rbx.smooth(clampf(va / 55.0, 0.0, 1.0)))
-	if va > 1.0:
-		lim = minf(lim, atan(BATALLA * GRAV * tan(INCL_MAX) * 0.92 / (va * va)))
-	if piloto == null:
-		giro_in = 0.0
-	var antes := direccion
-	# Precisión cerca del centro con stick, recorrido completo con A/D.
-	var orden := giro_in * (0.66 + 0.34 * giro_in * giro_in)
-	var respuesta := lerpf(10.0, 6.0, smoothstep(6.0, 45.0, va))
-	if orden * direccion >= 0.0:
-		respuesta *= 1.55 # enderezar y contravirar sin arrastrar la curva previa
-	direccion = Rbx.damp(direccion, -orden * lim, respuesta, dt)
-	# El ángulo medio integra el giro de este paso, en vez de usar solo el valor final.
-	var media := (antes + direccion) * 0.5
-	derrapando = Rbx.damp(derrapando, smoothstep(8.0, 22.0, va) if mano and absf(giro_in) > 0.15 else 0.0, 10.0, dt)
-	var carga := minf(carga_del + carga_tras, maxf(0.2, cos(cab_suelo)))
-	var agarre := AGARRE_RUEDA * GRAV * carga * (1.0 if apoyo == 2 else 0.65)
-	if profundidad_agua > 0.10:
-		agarre *= lerpf(1.0, 0.68, smoothstep(0.10, 1.5, profundidad_agua))
-	var uso_long := minf(absf(acel), agarre * 0.92)
-	var lateral := sqrt(maxf(0.0, agarre * agarre - uso_long * uso_long))
-	var objetivo := v_f * tan(media) / BATALLA * (1.0 + 0.24 * derrapando)
-	if not _toca_del:
-		objetivo = 0.0
-	var max_giro := lateral / maxf(va, 1.0) * (1.0 + 0.10 * derrapando)
-	objetivo = clampf(objetivo, -max_giro, max_giro)
-	var giro_antes := yaw_rate
-	var retorno := absf(objetivo) < absf(yaw_rate) or objetivo * yaw_rate < 0.0
-	yaw_rate = move_toward(yaw_rate, objetivo, (5.4 if retorno else 3.6) * dt)
-	if va < 0.1:
-		yaw_rate = 0.0
-		giro_antes = 0.0
-	# El límite de neumático también se cumple tras un cambio de velocidad o de frenada.
-	yaw_rate = clampf(yaw_rate, -max_giro, max_giro)
-	var delta := (giro_antes + yaw_rate) * 0.5 * dt
-	var vel := adelante() * v_f + derecha() * v_l
-	rumbo = Rbx.wrap_a(rumbo + delta)
-	vel = vel.rotated(Vector3.UP, delta * lerpf(1.0, 0.42, derrapando))
-	var lat := move_toward(vel.dot(derecha()), 0.0, lerpf(lateral, minf(lateral * 0.34, AGARRE_DERRAPE), derrapando) * dt)
-	vel_h = adelante() * vel.dot(adelante()) + derecha() * lat
+	var rapidez := absf(v_f)
+	var mando := giro_in if piloto != null else 0.0
+	var carga := minf(carga_del + carga_tras, maxf(0.0, cos(cab_suelo)))
+	var limite := _adherencia() * carga
+	var lateral := sqrt(maxf(0.0, limite * limite - acel * acel))
+	var radio := maxf(BATALLA / tan(0.63), rapidez * rapidez / (GRAV * tan(INCL_MAX)))
+	var volante := -mando * (0.58 + 0.42 * absf(mando)) * atan(BATALLA / radio)
+	var respuesta := lerpf(15.0, 8.5, smoothstep(5.0, 42.0, rapidez))
+	var patin := smoothstep(4.0, 19.0, rapidez) * smoothstep(0.05, 0.6, absf(mando)) if mano else 0.0
+	var pasos := maxi(1, ceili(dt * 120.0))
+	var h := dt / pasos
+	for i in pasos:
+		var retorno := volante * direccion <= 0.0 or absf(volante) < absf(direccion)
+		direccion = Rbx.damp(direccion, volante, respuesta * (1.65 if retorno else 1.0), h)
+		derrapando = Rbx.damp(derrapando, patin, 12.0 if mano else 6.5, h)
+		var objetivo := v_f * tan(direccion) / BATALLA if _toca_del else 0.0
+		var max_giro := lateral / maxf(rapidez, 0.1)
+		var rodar := clampf(objetivo, -max_giro, max_giro)
+		var previo := yaw_rate
+		var tasa := 18.0 if objetivo * previo <= 0.0 else 12.0
+		yaw_rate = Rbx.damp(previo, rodar * (1.0 + 0.45 * derrapando), tasa, h)
+		var tope := max_giro * (1.0 + 0.45 * derrapando)
+		yaw_rate = clampf(yaw_rate, -tope, tope)
+		if rapidez < 0.03:
+			yaw_rate = 0.0
+			previo = 0.0
+		var arco := (previo + yaw_rate) * h * 0.5
+		rumbo = Rbx.wrap_a(rumbo + arco)
+		# Con la rueda trasera bloqueada, parte del momento sigue en la
+		# dirección de entrada. El agarre restante recupera la línea al soltar.
+		var deriva := arco * derrapando * 0.78
+		var local := Vector2(v_f, v_l).rotated(deriva)
+		v_f = local.x
+		var correccion := maxf(0.0, lateral - absf(yaw_rate * v_f) * 0.72)
+		v_l = move_toward(local.y, 0.0, correccion * (1.0 - 0.89 * derrapando) * h)
+	vel_h = adelante() * v_f + derecha() * v_l
 
 
 ## ---------------------------------------------------------------- suelo, cuestas, saltos y aterrizajes
@@ -821,6 +843,13 @@ func _mover(dt: float) -> void:
 		c_libre = c0 + cab_w * dt
 		fin_d = _eje_de(m_libre, c_libre, true)
 		fin_t = _eje_de(m_libre, c_libre, false)
+	# Un canto vertical puede ocultar el plano de apoyo al barrer el cilindro.
+	# Comprobar el suelo bajo el eje después de recortar el avance contra la pared.
+	if apoyo0 != 0 and absf(vf) < 8.0:
+		if not h_del.has("y"):
+			h_del = _piso_junto_a_pared(fin_d)
+		if not h_tras.has("y"):
+			h_tras = _piso_junto_a_pared(fin_t)
 	# --- ¿qué ruedas tocan? (en el suelo: si el suelo se aparta más deprisa de lo que la gravedad la baja, despega)
 	var tol_d := 0.004 + g2 * 0.3 if _toca_del else 0.0
 	var tol_t := 0.004 + g2 * 0.3 if _toca_tras else 0.0
@@ -1234,6 +1263,16 @@ func _pendiente(nn: Vector3) -> float:
 	return atan2(-nn.dot(adelante()), maxf(0.05, nn.y))
 
 
+func _piso_junto_a_pared(eje: Vector3) -> Dictionary:
+	var pie := eje - Vector3.UP * ModeloMoto.R_RUEDA
+	var q := PhysicsRayQueryParameters3D.create(eje, pie - Vector3.UP * 0.22, 1)
+	q.exclude = _q_rueda.exclude
+	var r := get_world_3d().direct_space_state.intersect_ray(q)
+	if r.is_empty() or r.normal.y < 0.98 or r.position.y - pie.y > 0.18:
+		return {}
+	return {"y": r.position.y + ModeloMoto.R_RUEDA, "pos": r.position, "normal": r.normal}
+
+
 ## dónde se apoya una rueda que va del eje eje0 (donde está) al eje1 (donde estaría sin suelo). Devuelve:
 ##   {"y": altura del eje apoyado, "pos", "normal"} si hay suelo a su alcance,
 ##   {} si no hay suelo debajo (en el aire, o el final de una rampa),
@@ -1455,34 +1494,41 @@ func _poner_en_el_suelo() -> void:
 
 
 ## ---------------------------------------------------------------- motor
+## El piloto estira cada marcha cuando se pide par. Con poco gas sube antes.
+## El retardo del selector impide encadenar cambios en una única sacudida.
+func _transmision(dt: float, avance: float, mando: float) -> void:
+	_tiempo_cambio = maxf(0.0, _tiempo_cambio - dt)
+	var velocidad_motor := maxf(avance, 0.0)
+	if not motor_on:
+		marcha = 1
+		_tiempo_cambio = 0.0
+	elif _tiempo_cambio == 0.0 and _toca_tras and not en_aire:
+		var carga := gas if not _mano and frenando <= 0.05 else 0.0
+		var subir_en := lerpf(0.76, 0.98, carga) * float(MARCHAS[marcha])
+		var bajar_en := lerpf(0.52, 0.68, carga) * float(MARCHAS[marcha - 1])
+		var anterior := marcha
+		if velocidad_motor > subir_en and marcha < MARCHAS.size() - 1 and not _mano:
+			marcha += 1
+		elif velocidad_motor < bajar_en and marcha > 1:
+			marcha -= 1
+		if anterior != marcha and piloto != null:
+			_tiempo_cambio = DURACION_CAMBIO
+			_sentido_cambio = signf(marcha - anterior)
+			Efectos.sonido(self, "BikeSwitch", global_position + Vector3.UP, 0.28, 0.76)
+	var pulso := sin(PI * _tiempo_cambio / DURACION_CAMBIO)
+	selector = _sentido_cambio * pulso * pulso
+	var vueltas := minf(1.0, velocidad_motor / float(MARCHAS[marcha]))
+	var objetivo := maxf(0.15 + gas * 0.19, vueltas) - 0.08 * absf(selector)
+	if not _toca_tras or en_aire:
+		objetivo = lerpf(0.15, 1.0, mando)
+	elif _mano:
+		objetivo = 0.15 # embrague abierto al bloquear la rueda
+	rpm = Rbx.damp(rpm, objetivo if motor_on else 0.0, 9.0 if objetivo>rpm else 5.0, dt)
+
+
 func _paso_motor(dt: float, v_f: float, g_in: float) -> void:
 	var va := absf(v_f)
-	var previa := marcha
-	# cambio automático con histéresis
-	# (sube solo acelerando y baja con margen: girando despacio no está cambiando todo el rato)
-	while marcha < MARCHAS.size() - 1 and va > float(MARCHAS[marcha]) * 0.97 and g_in > 0.05:
-		marcha += 1
-	while marcha > 1 and va < float(MARCHAS[marcha - 1]) * 0.7:
-		marcha -= 1
-	# La misma fase mueve la bota y descarga el escape durante el cambio.
-	if marcha != previa and motor_on and piloto != null and not en_aire:
-		_tiempo_cambio = 0.24
-		_sentido_cambio = signf(marcha - previa)
-		Efectos.sonido(self, "BikeSwitch", global_position + Vector3.UP, 0.28, 0.76)
-	_tiempo_cambio = maxf(0.0, _tiempo_cambio - dt) if motor_on else 0.0
-	var pulso := sin(PI * _tiempo_cambio / 0.24)
-	selector = _sentido_cambio * pulso * pulso
-	var lo := float(MARCHAS[marcha - 1]) * 0.7 if marcha > 1 else 0.0
-	var hi := float(MARCHAS[marcha])
-	var frac := clampf((va - lo) / maxf(1.0, hi - lo), 0.0, 1.0)
-	var rpm_obj := 0.16 + 0.84 * frac
-	if g_in > 0.05 and motor_on and (en_aire or derrapando > 0.3):
-		rpm_obj = 0.95 # acelerando en el aire o derrapando: la rueda gira loca
-	elif g_in < 0.05:
-		rpm_obj = 0.12 + 0.6 * frac
-	if not motor_on:
-		rpm_obj = 0.0
-	rpm = Rbx.damp(rpm, rpm_obj, 5.0 if rpm_obj > rpm else 3.0, dt)
+	_transmision(dt, v_f, g_in)
 	if motor_on:
 		# Dos grabaciones con distinto régimen. El escape toma el relevo al abrir gas.
 		var mezcla := smoothstep(0.13, 0.65, rpm + 0.11 * gas)
@@ -1534,6 +1580,7 @@ var _suena_roce_t := -9.0
 var _entorno_contacto := SphereShape3D.new()
 var _barrido_rueda := BoxShape3D.new()
 var _barrido_chasis := BoxShape3D.new()
+var _barrido_maletas := BoxShape3D.new()
 var _barrido_manillar := BoxShape3D.new()
 var _barrido_piloto := BoxShape3D.new()
 
@@ -1548,7 +1595,8 @@ func _barrer_contacto_objetivo(mov: Vector3, inicio: Basis, fin: Basis, dt: floa
 		_entorno_contacto.radius = 6.5
 		_barrido_rueda.size = Vector3(0.90, 2.14, 2.0)
 		_barrido_chasis.size = Vector3(1.26, 1.90, 3.70)
-		_barrido_manillar.size = Vector3(1.95, 0.30, 0.34)
+		_barrido_maletas.size = MALETAS
+		_barrido_manillar.size = Vector3(2.12, 0.30, 0.42)
 		_barrido_piloto.size = Vector3(1.50, 2.15, 0.95)
 	_consulta_carenado.collision_mask = 4 | Ragdoll.CAPA
 	# La pieza más alejada mide menos de 5.1 desde la raíz. Si el tramo
@@ -1575,7 +1623,7 @@ func _barrer_contacto_objetivo(mov: Vector3, inicio: Basis, fin: Basis, dt: floa
 
 func _barrer_formas(inicio: Basis, medio: Basis, fin: Basis, mov: Vector3) -> Dictionary:
 	var primero := {}
-	for i in (5 if piloto != null else 4):
+	for i in (6 if piloto != null else 5):
 		var forma: BoxShape3D
 		var centro: Vector3
 		match i:
@@ -1589,6 +1637,9 @@ func _barrer_formas(inicio: Basis, medio: Basis, fin: Basis, mov: Vector3) -> Di
 				forma = _barrido_manillar
 				centro = Vector3(0, 3.42, -1.5)
 			4:
+				forma = _barrido_maletas
+				centro = CENTRO_MALETAS
+			5:
 				forma = _barrido_piloto
 				centro = Vector3(0, 3.85, 0.10)
 		var pose := Transform3D(medio, global_position + inicio * centro)
@@ -1904,9 +1955,10 @@ func _formar_chasis(b: PhysicsBody3D) -> void:
 		cs.set_meta("superficie_audio", "Rubber")
 		cs.transform = Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, ModeloMoto.R_RUEDA, z))
 		b.add_child(cs)
+	_forma_caja(b, MALETAS, CENTRO_MALETAS)
 	# El faro y la horquilla reciben el peso si sigue girando sobre el morro.
 	_forma_caja(b, Vector3(0.53, 1.24, 0.70), Vector3(0, 2.28, -2.19))
-	_forma_caja(b, Vector3(0.67, 0.64, 0.54), Vector3(0, 2.77, -2.28))
+	_forma_caja(b, Vector3(0.92, 0.7, 0.56), Vector3(0, 3.08, -2.14))
 	_forma_caja(b, Vector3(1.95, 0.16, 0.3), Vector3(0, 3.42, -1.5))
 	_forma_caja(b, Vector3(1.6, 0.14, 0.3), Vector3(0, ModeloMoto.ESTRIBO.y, ModeloMoto.ESTRIBO.z))
 
