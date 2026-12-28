@@ -268,6 +268,8 @@ for col in scene.collection.children:
         data.transform(ob.matrix_world)
         mapping=[]
         for m in data.materials:
+            # La malla exportada sobrevive a la copia temporal del grafo de Blender.
+            m = m.original
             if m not in colors:
                 colors.append(m)
             mapping.append(colors.index(m))

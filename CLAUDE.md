@@ -1,6 +1,6 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
-- Texturas PBR. Regenerar con `python herramientas/generar_pbr.py` (NumPy y Pillow). El barrio usa mapas lineales con color en R, altura en G y rugosidad en B, con mipmaps. Para actualizar la Faro, ejecutar después el generador de Blender. Godot conserva las texturas de la Faro dentro del GLB.
+- Texturas PBR. Regenerar con `python herramientas/generar_pbr.py` (NumPy y Pillow). En RigPersonaje, la proyección triplanar local usa la modulación de color en RGB, la rugosidad en alfa y las normales en un segundo mapa. Conservar los atlas originales de las caras y las heridas. El barrio usa mapas lineales con color en R, altura en G y rugosidad en B, con mipmaps. Para actualizar la Faro, ejecutar después el generador de Blender. Godot conserva las texturas de la Faro dentro del GLB.
 
 - Barrio del Canal. Conservar los cuatro primeros índices de `EDIFICIOS` para objetivos y recogibles. Al cambiar los sólidos ejecutar `godot --headless -s herramientas/hornear_canal.gd` y subir `assets/canal/navegacion.res` junto con la geometría. La navegación se comprueba antes de poblar. `tests/recorrido_canal.gd` recorre la ronda, el bulevar en S y los cinco puentes, y comprueba que hay salida del canal por ambas orillas. Verificar además interiores, Sobrevivir, luz y agua. Ver `docs/BARRIO_DEL_CANAL.md`.
 

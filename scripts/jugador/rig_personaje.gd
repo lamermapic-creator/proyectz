@@ -190,6 +190,48 @@ func _usa_modelo() -> bool:
 	return not maniqui and MODELOS.has(modelo) and ResourceLoader.exists(MODELOS[modelo])
 
 
+## Los GLB tienen piezas rígidas sin UV. Cada acabado se proyecta en la
+## pieza y comparte los mapas entre todas las instancias del mismo modelo.
+const ACABADOS := {
+	"Fabric": [preload("res://assets/pbr/lona.png"), preload("res://assets/pbr/lona_normal.png")],
+	"Fabric_z": [preload("res://assets/pbr/lona_usada.png"), preload("res://assets/pbr/lona_usada_normal.png")],
+	"Skin": [preload("res://assets/pbr/piel.png"), preload("res://assets/pbr/piel_normal.png")],
+	"Skin_z": [preload("res://assets/pbr/piel_enferma.png"), preload("res://assets/pbr/piel_enferma_normal.png")],
+	"Leather": [preload("res://assets/pbr/cuero.png"), preload("res://assets/pbr/cuero_normal.png")],
+	"Rubber": [preload("res://assets/pbr/caucho.png"), preload("res://assets/pbr/caucho_normal.png")],
+	"Metal": [preload("res://assets/pbr/cepillado.png"), preload("res://assets/pbr/cepillado_normal.png")],
+	"Plastic": [preload("res://assets/pbr/caucho.png"), preload("res://assets/pbr/caucho_normal.png")],
+}
+static var _acabados := {}
+
+
+func _texturizar(mi: MeshInstance3D) -> void:
+	for i in mi.mesh.get_surface_count():
+		var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
+		if base == null or base.albedo_texture != null:
+			continue
+		var tipo := base.resource_name.get_slice("_", 0)
+		if tipo in ["Fabric", "Skin"] and modelo.begins_with("zombi_"):
+			tipo += "_z"
+		if not ACABADOS.has(tipo):
+			continue
+		var clave := modelo + "/" + base.resource_name
+		if not _acabados.has(clave):
+			var mat := base.duplicate() as StandardMaterial3D
+			var mapas: Array = ACABADOS[tipo]
+			mat.uv1_triplanar = true
+			mat.uv1_triplanar_sharpness = 6.0
+			mat.uv1_scale = Vector3.ONE * 0.86
+			mat.albedo_texture = mapas[0]
+			mat.roughness_texture = mapas[0]
+			mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_ALPHA
+			mat.normal_enabled = true
+			mat.normal_texture = mapas[1]
+			mat.normal_scale = 0.65
+			_acabados[clave] = mat
+		mi.set_surface_override_material(i, _acabados[clave])
+
+
 ## mete las mallas del modelo de Blender en las piezas: en el .glb, cada pieza es un nodo con el nombre de la pieza
 ## (en su centro de reposo) y sus mallas cuelgan de él, una por material
 func _cargar_modelo() -> void:
@@ -205,6 +247,7 @@ func _cargar_modelo() -> void:
 			if not (c is MeshInstance3D):
 				continue
 			var mi := c as MeshInstance3D
+			_texturizar(mi)
 			var t := mi.transform
 			src.remove_child(mi)
 			mi.owner = null

@@ -31,6 +31,7 @@ void fragment() {
 	float tono = 0.88 + humedad * 0.20 + grano * 0.16;
 	float relieve = grano * 0.008;
 	float rugosidad = 0.89;
+	float mezcla_junta = 0.0;
 	if (acabado == 5) {
 		// Cuadrícula métrica de la zona de pruebas con juntas de hormigón.
 		vec2 cuadricula = p * 0.31;
@@ -61,6 +62,7 @@ void fragment() {
 		if (acabado != 2 && acabado != 7) { celda.x += mod(floor(celda.y),2.0)*0.5; }
 		vec2 borde = min(fract(celda),1.0-fract(celda))*paso;
 		float junta = smoothstep(0.012,0.04+max(fwidth(p.x),fwidth(p.y)),min(borde.x,borde.y));
+		mezcla_junta = 1.0 - junta;
 		float variacion = hash(floor(celda));
 		tono *= mix(0.66, 0.88 + 0.25 * variacion, junta);
 		relieve += junta * (0.013 + variacion * 0.014);
@@ -76,10 +78,17 @@ void fragment() {
 		if (acabado == 3) { tono += 0.14*(ruido(p*vec2(0.7,13.0))-0.5); }
 	}
 	if (usar_pbr) {
-		vec3 pbr = texture(mapa_pbr, p * 0.29).rgb;
+		vec2 uv = p * 0.215;
+		vec3 pbr = texture(mapa_pbr, uv).rgb;
+		if (acabado == 4 || acabado == 2) {
+			// Otra orientación y escala disimulan la repetición en superficies extensas.
+			vec2 segundo = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv * 0.57;
+			pbr = mix(pbr, texture(mapa_pbr, segundo).rgb, 0.17 + 0.55 * humedad);
+		}
 		tono *= pbr.r * 1.10;
 		relieve += (pbr.g - 0.5) * 0.022;
-		rugosidad = clamp(pbr.b + rugosidad - 0.89, 0.25, 1.0);
+		float ajuste = acabado == 4 ? rugosidad - 0.92 : 0.0;
+		rugosidad = mix(clamp(pbr.b + ajuste, 0.25, 1.0), 0.94, mezcla_junta);
 		METALLIC = metal_pbr;
 	}
 	// Derivadas en espacio de vista para que juntas y grietas respondan al sol.

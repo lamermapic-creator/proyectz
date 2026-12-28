@@ -1,3 +1,9 @@
+## Materiales del superviviente, los zombis y el Canal
+
+- La ropa y la mochila muestran trama de lona. El cuero, la piel, el caucho y el metal tienen relieves propios. Las doce variantes de zombi usan lona desgastada y piel moteada. Los mapas siguen cada pieza al moverse.
+- El asfalto muestra áridos a dos escalas, el hormigón y el ladrillo tienen poros y la madera tiene vetas. El mortero conserva un acabado mate entre las baldosas.
+- La Faro tiene pintura satinada, acero cepillado y cuero granulado. La exportación de Blender usa materiales originales para evitar el cierre al liberar las mallas temporales.
+
 ## Texturas PBR del Barrio del Canal y la Faro
 
 - Asfalto, hormigón, ladrillo, madera, baldosa, metal y tierra tienen mapas repetibles de color, relieve y rugosidad. El pavimento conserva su desgaste y humedad.
