@@ -659,7 +659,17 @@ func _andar() -> void:
 		await process_frame
 	_tecla(KEY_W, false)
 	var d := Vector2(J.global_position.x - p0.x, J.global_position.z - p0.z).length()
-	_comprobar(absf(d - 19.21) < 0.1, "marcha de 4 s desde parado (%.2f studs, previsto 19.21)" % d)
+	# Misma ventana de 4 s a 60 Hz: Accel (studs/s²) hasta WalkSpeed.
+	var walk := float(ZConfig.PLAYER.WalkSpeed)
+	var accel := float(ZConfig.PLAYER.Accel)
+	var rapidez := 0.0
+	var previsto := 0.0
+	var t := 0.0
+	while t < 4.0:
+		rapidez = minf(rapidez + accel / 60.0, walk)
+		previsto += rapidez / 60.0
+		t += 1.0 / 60.0
+	_comprobar(absf(d - previsto) < 0.1, "marcha de 4 s desde parado (%.2f studs, previsto %.2f)" % [d, previsto])
 	_comprobar(absf(Rbx.flat(J.vel_real).length() - 5.1) < 0.04, "velocidad de marcha estabilizada")
 
 
