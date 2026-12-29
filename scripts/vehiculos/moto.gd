@@ -830,7 +830,17 @@ func _mover(dt: float) -> void:
 		vh_f = plano.dot(f)
 		vl = plano.dot(r)
 		vf = vh_f / maxf(0.2, k_f) if apoyo0 == 2 else vh_f
+		# Hasta el contacto se recorta el avance; el resto se desliza por la tangente.
+		# Escalar d entero anulaba también el roce paralelo y dejaba velocidad fantasma.
 		var d2 := d * frac
+		var resto := d - d2
+		var n_desliza := Rbx.flat(n_rueda)
+		if n_desliza.length_squared() > 1e-8:
+			n_desliza = n_desliza.normalized()
+			var entra := resto.dot(-n_desliza)
+			if entra > 0.0:
+				resto += n_desliza * entra
+		d2 += resto
 		fin_d += d2 - d
 		fin_t = e_t0 + d2 + Vector3(0, wt * dt - g2, 0)
 		d = d2
