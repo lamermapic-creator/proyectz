@@ -7,6 +7,8 @@ instance uniform float semilla = 0.0;
 instance uniform float duracion = 0.5;
 instance uniform float apertura = 0.8;
 instance uniform float densidad = 1.0;
+instance uniform vec4 cauce;
+instance uniform float nivel;
 varying float matiz;
 
 // El MultiMesh guarda ruido base. Cada golpe redistribuye los grupos,
@@ -35,7 +37,7 @@ void vertex() {
 	vec3 gravedad = transpose(mat3(MODEL_MATRIX)) * vec3(0.0, -35.0, 0.0);
 	vec3 centro = eje * 0.065 + velocidad * t * arrastre + gravedad * (0.5 * t * t);
 	vec3 frente = normalize(velocidad * arrastre * arrastre + gravedad * t);
-	vec3 lado = normalize(cross(frente, vec3(0.0, 1.0, 0.0)));
+	vec3 lado = normalize(cross(frente, abs(frente.y) < 0.98 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
 	mat3 giro = mat3(lado, cross(frente, lado), frente);
 	float ancho = niebla ? 0.012 + 0.024 * r.y : 0.032 + 0.061 * r.x * r.x;
 	float escala = ancho * sqrt(potencia) * (1.0 - smoothstep(0.47, 1.0, k));
@@ -43,14 +45,19 @@ void vertex() {
 	if (edad < retraso || fract(r.x * 9.1 + r.y) > densidad) {
 		escala = 0.0;
 	}
+	// El aerosol se apaga en la lámina. Solo las gotas físicas aportan tinte.
+	vec3 mundo = (MODEL_MATRIX * vec4(centro, 1.0)).xyz;
+	if (all(lessThan(abs(mundo.xz - cauce.xy), cauce.zw))) {
+		escala *= smoothstep(0.015, 0.14, mundo.y - nivel);
+	}
 	VERTEX.xy *= 0.82 + VERTEX.z * 0.36;
 	VERTEX = centro + giro * (VERTEX * vec3(escala, escala, escala * largo));
-	NORMAL = giro * NORMAL;
+	NORMAL = giro * normalize(vec3(NORMAL.xy, NORMAL.z / largo));
 	matiz = fract(r.w + r.x * 0.43);
 }
 
 void fragment() {
-	ALBEDO = mix(vec3(0.063, 0.0004, 0.002), vec3(0.48, 0.005, 0.014), matiz);
+	ALBEDO = mix(vec3(0.063, 0.0004, 0.002), vec3(0.35, 0.003, 0.009), matiz);
 	ROUGHNESS = 0.32;
 	SPECULAR = 0.23;
 }

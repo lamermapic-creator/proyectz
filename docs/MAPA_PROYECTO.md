@@ -1,5 +1,7 @@
 # Mapa de Proyecto Z
 
+- `scripts/fisica/particulas_liquidas.gd` gestiona los lotes visuales de sangre y agua. `scripts/armas/efectos.gd` resuelve las gotas que manchan o entran en el agua. `scripts/nivel/agua_canal.gd` calcula la mezcla y la corriente para el canal y la piscina. `scripts/nivel/gotas_canal.gd` integra el vuelo y retorno de las gotas grandes. Prueba en `tests/particulas_liquidas.gd`.
+
 - El bodegón se construye en `scripts/ui/mesa_menu.gd`. La veta y el acabado húmedo están en `scripts/ui/tablero_menu.gdshader` y la cubierta ilustrada en `assets/menu/cuaderno.png`.
 
 - Menú: los casquillos quedan tumbados al ras del tablero y su sombra de contacto permanece bajo cada uno.

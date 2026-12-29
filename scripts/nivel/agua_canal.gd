@@ -44,6 +44,7 @@ var _actualizar_rastros := true
 var _calidad := -1
 var _proxima_salpicadura := 0.0
 var _proximo_retorno := 0.0
+var _proximo_rebote_sangre := 0.0
 var _entradas := {}
 var _gotas: GotasCanal
 var _material: ShaderMaterial
@@ -145,7 +146,8 @@ func entrada_gota(desde: Vector3, hasta: Vector3) -> float:
 	var centro := global_position
 	var margen := Vector3(ancho_agua * 0.5, 0.0, largo_agua * 0.5)
 	var minimo := centro - margen + Vector3.DOWN * 1.8
-	var maximo := centro + margen + Vector3.UP * 0.061
+	# Incluir las crestas locales además de las cuatro ondas ambientales.
+	var maximo := centro + margen + Vector3.UP * (0.061 * amplitud_agua + 0.18)
 	var entrada := 0.0
 	var salida := 1.0
 	for eje in 3:
@@ -202,7 +204,7 @@ func impacto_agua(punto: Vector3, velocidad: Vector3, intensidad: float, ancho :
 	_proxima_salpicadura = _t + 0.04
 	Efectos.sonido.call_deferred(self, "Splash", punto, intensidad * 0.68, lerpf(1.48, 0.86, intensidad))
 	var volumen := minf(1.0, intensidad * (1.22 if volumen_superficial else 1.0))
-	_gotas.emitir(punto, velocidad, volumen, ancho)
+	_salpicar(punto, velocidad, volumen, ancho)
 
 
 func paso_en_agua(punto: Vector3, velocidad: Vector3, peso: float) -> bool:
@@ -226,9 +228,36 @@ func paso_en_agua(punto: Vector3, velocidad: Vector3, peso: float) -> bool:
 		_proxima_salpicadura = _t + 0.045
 		if profundidad < 1.61 and marcha > 1.7:
 			var espuma := fuerza * lerpf(0.57, 0.22, smoothstep(0.34, 1.61, profundidad))
-			_gotas.emitir(punto, velocidad * 0.55, espuma, 0.18)
+			_salpicar(punto, velocidad * 0.55, espuma, 0.18)
 		Efectos.sonido.call_deferred(self, "Splash", punto, peso * 0.19, 1.22 - profundidad * 0.12)
 	return true
+
+
+func _salpicar(punto: Vector3, velocidad: Vector3, fuerza: float, ancho: float) -> void:
+	var tinte := concentracion_en(punto)
+	# Muestrear una vez en el centro y en los cuatro extremos. Las gotas
+	# que nacen en agua limpia conservan su color incluso al lado de una herida.
+	var periferia := Vector4.ZERO
+	if not _tintes.is_empty():
+		periferia = Vector4(concentracion_en(punto + Vector3.RIGHT * ancho),
+			concentracion_en(punto + Vector3.LEFT * ancho), concentracion_en(punto + Vector3.BACK * ancho),
+			concentracion_en(punto + Vector3.FORWARD * ancho))
+	_gotas.emitir(punto, velocidad, fuerza, ancho, tinte, periferia)
+	ParticulasLiquidas.salpicar(self, punto, velocidad, fuerza, ancho, tinte, periferia)
+
+
+func recibir_gota_sangre(punto: Vector3, diametro: float, velocidad: Vector3, desde_aire: bool) -> void:
+	# Cada gota transfiere su masa una sola vez. El rocío de retorno es visual
+	# y no vuelve a alimentar la nube ni a generar impactos en cadena.
+	disolver_sangre(punto, pow(diametro, 3.0) * 13.0)
+	if not desde_aire or velocidad.y >= -2.0 or _t < _proximo_rebote_sangre:
+		return
+	var fuerza := clampf(-velocidad.y * diametro * 0.17, 0.0, 0.38)
+	if fuerza < 0.08 or absf(punto.y - altura_en(punto)) > 0.08:
+		return
+	_proximo_rebote_sangre = _t + 0.07
+	retorno_gota(punto, velocidad.y, diametro)
+	ParticulasLiquidas.salpicar(self, punto, velocidad, fuerza, diametro, minf(0.88, 0.48 + fuerza))
 
 
 func retorno_gota(punto: Vector3, velocidad: float, radio: float) -> void:
@@ -283,21 +312,44 @@ func _actualizar_vista_sumergida(dt: float) -> void:
 		_material_sumergido.set_shader_parameter("inmersion", _mezcla_sumergida)
 
 
+## La publicación al shader y las salpicaduras consultan la misma nube.
+func _centro_tinte(pluma: Vector4, edad: float) -> Vector3:
+	var centro := Vector3(pluma.x, pluma.y, pluma.z) + _corriente_mundo * edad * 0.86
+	centro.x = clampf(centro.x, global_position.x - ancho_agua * 0.5 + 0.2, global_position.x + ancho_agua * 0.5 - 0.2)
+	centro.z = clampf(centro.z, global_position.z - largo_agua * 0.5 + 0.2, global_position.z + largo_agua * 0.5 - 0.2)
+	centro.y = maxf(global_position.y - 1.34, centro.y - minf(0.26, edad * 0.052))
+	return centro
+
+
+func _forma_tinte(i: int, edad: float) -> Vector4:
+	var radio := 0.26 + 0.29 * sqrt(edad) + 0.055 * edad
+	var dilucion := 1.0 - smoothstep(3.0, VIDA_TINTE, edad)
+	var densidad := _masas_tinte[i] * dilucion / (0.50 + 1.35 * radio * radio)
+	return Vector4(radio, densidad, edad * 0.88 + _tintes[i].w, 1.0 + minf(0.80, edad * 0.11))
+
+
+func concentracion_en(punto: Vector3) -> float:
+	if not contiene_xz(punto):
+		return 0.0
+	var masa := 0.0
+	for i in _tintes.size():
+		var pluma := _tintes[i]
+		var edad := maxf(0.0, _t - pluma.w)
+		var forma := _forma_tinte(i, edad)
+		var local := (punto - _centro_tinte(pluma, edad)) / (Vector3(1.0, 0.59, forma.w) * forma.x)
+		masa += forma.y * exp(-local.length_squared() * 1.55)
+	return 1.0 - exp(-masa * 2.4)
+
+
 func _publicar_tintes(reloj_visual: float) -> void:
 	var centros := PackedVector4Array()
 	var parametros := PackedVector4Array()
 	for i in _tintes.size():
 		var pluma := _tintes[i]
 		var edad := maxf(0.0, reloj_visual - pluma.w)
-		var radio := 0.26 + 0.29 * sqrt(edad) + 0.055 * edad
-		var dilucion := 1.0 - smoothstep(3.0, VIDA_TINTE, edad)
-		var densidad := _masas_tinte[i] * dilucion / (0.50 + 1.35 * radio * radio)
-		var centro := Vector3(pluma.x, pluma.y, pluma.z) + _corriente_mundo * edad * 0.86
-		centro.x = clampf(centro.x, global_position.x - ancho_agua * 0.5 + 0.2, global_position.x + ancho_agua * 0.5 - 0.2)
-		centro.z = clampf(centro.z, global_position.z - largo_agua * 0.5 + 0.2, global_position.z + largo_agua * 0.5 - 0.2)
-		centro.y = maxf(global_position.y - 1.34, centro.y - minf(0.26, edad * 0.052))
+		var centro := _centro_tinte(pluma, edad)
 		centros.append(Vector4(centro.x, centro.y, centro.z, 0.0))
-		parametros.append(Vector4(radio, densidad, edad * 0.88 + pluma.w, 1.0 + minf(0.80, edad * 0.11)))
+		parametros.append(_forma_tinte(i, edad))
 	var cuenta := centros.size()
 	centros.resize(MAX_TINTES)
 	parametros.resize(MAX_TINTES)

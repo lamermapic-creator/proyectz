@@ -648,7 +648,7 @@ class GotaSangre extends MeshInstance3D:
 			var agua_primero := entrada >= 0.0 and (golpe.is_empty() or
 				desde.distance_squared_to(agua_pos) <= desde.distance_squared_to(golpe.position))
 			if agua_primero:
-				agua.call("disolver_sangre", agua_pos, pow(diametro, 3.0) * 13.0)
+				agua.call("recibir_gota_sangre", agua_pos, diametro, velocidad, entrada > 0.0)
 				queue_free()
 				return
 			if golpe.is_empty():
@@ -707,83 +707,12 @@ static func _iniciar_reguero(ctx: Node, suelo: StaticBody3D, pos: Vector3, norma
 	reguero.iniciar(pos)
 
 
-## Una sola llamada de dibujo por abanico. Las partículas finas no ocupan
-## ninguna de las trayectorias físicas que dejan manchas en el escenario.
-class Abanico extends MultiMeshInstance3D:
-	const GRUPO := &"abanicos_impacto"
-	const MAXIMOS := 10
-	static var contador := 0
-	var azar := RandomNumberGenerator.new()
-	var orden := 0
-	var semilla := 0.0
-	var duracion := 0.0
-	var edad := 0.0
-
-	func _process(dt: float) -> void:
-		edad += dt
-		if edad >= duracion:
-			remove_from_group(GRUPO)
-			queue_free()
-			return
-		set_instance_shader_parameter("edad", edad)
+## Los dos líquidos comparten la generación de lotes y la calidad por distancia.
+const Abanico := preload("res://scripts/fisica/particulas_liquidas.gd")
 
 
 static func _abanico(ctx: Node, pos: Vector3, salida: Vector3, fuerza: float, apertura: float, densidad: float) -> void:
-	var arbol := ctx.get_tree()
-	var cam := ctx.get_viewport().get_camera_3d()
-	var distancia := cam.global_position.distance_to(pos) if cam != null else 0.0
-	if distancia > 65.0:
-		return
-	var cantidad := 640 if distancia < 24.0 else (320 if distancia < 42.0 else 128)
-	var clave := "abanico_%d" % cantidad
-	_vigilar()
-	if not _mat_cache.has(clave):
-		var malla := BoxMesh.new()
-		malla.size = Vector3.ONE
-		var mat := ShaderMaterial.new()
-		mat.shader = preload("res://scripts/armas/abanico_sangre.gdshader")
-		malla.material = mat
-		var grupo := MultiMesh.new()
-		grupo.transform_format = MultiMesh.TRANSFORM_3D
-		grupo.use_custom_data = true
-		grupo.mesh = malla
-		grupo.instance_count = cantidad
-		grupo.custom_aabb = AABB(Vector3(-14, -14, -14), Vector3.ONE * 28.0)
-		var azar := RandomNumberGenerator.new()
-		azar.seed = 974
-		for i in cantidad:
-			grupo.set_instance_transform(i, Transform3D.IDENTITY)
-			grupo.set_instance_custom_data(i, Color(azar.randf(), azar.randf(), azar.randf(), azar.randf()))
-		_mat_cache[clave] = grupo
-	# En ráfagas reutilizar el más antiguo para que no desaparezca el
-	# impacto nuevo cuando ya están ocupadas las trayectorias físicas.
-	var nube: Abanico
-	if arbol.get_node_count_in_group(Abanico.GRUPO) >= Abanico.MAXIMOS:
-		for activo: Abanico in arbol.get_nodes_in_group(Abanico.GRUPO):
-			if nube == null or activo.orden < nube.orden:
-				nube = activo
-		nube.edad = 0.0
-		nube.set_instance_shader_parameter("edad", 0.0)
-	else:
-		nube = Abanico.new()
-		nube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		nube.add_to_group(Abanico.GRUPO)
-		var escena := arbol.current_scene
-		(escena if escena != null else _raiz(ctx)).add_child(nube)
-	nube.multimesh = _mat_cache[clave]
-	Abanico.contador += 1
-	nube.orden = Abanico.contador
-	var eje := salida if not salida.is_zero_approx() else Vector3.UP
-	var base := Basis.looking_at(eje, Vector3.RIGHT if absf(eje.y) > 0.97 else Vector3.UP)
-	nube.global_transform = Transform3D(base.rotated(eje, fposmod(nube.orden * 2.39996, TAU)), pos)
-	nube.semilla = nube.azar.randf_range(0.0, 1.0)
-	nube.duracion = nube.azar.randf_range(0.38, 0.54)
-	nube.set_instance_shader_parameter("semilla", nube.semilla)
-	nube.set_instance_shader_parameter("duracion", nube.duracion)
-	nube.set_instance_shader_parameter("apertura", clampf(apertura * nube.azar.randf_range(0.73, 1.4), 0.32, 1.55))
-	nube.set_instance_shader_parameter("densidad", clampf(densidad * 0.92, 0.18, 1.0))
-	nube.set_instance_shader_parameter("potencia", clampf(fuerza, 0.72, 1.85))
-	nube.reset_physics_interpolation()
+	Abanico.sangre(ctx, pos, salida, fuerza, apertura, densidad)
 
 
 static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, densidad := 1.0, apertura := 0.58) -> void:

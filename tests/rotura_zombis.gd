@@ -120,6 +120,12 @@ func probar_arma(mundo: Node3D, arma: String, x: float) -> bool:
 		var miembro: Node3D = j.rig.P.RightHand if arma == "puno" else j.rig.P.RightFoot
 		miembro.global_position = blanco
 		var danio: float = {"puno": 10.0, "patada": 15.0, "pisoton": 30.0}[arma]
+		# El pisotón exige un objetivo caído. Comprobar ambas posturas con
+		# el mismo contacto para aislar la emisión de sangre del movimiento.
+		if arma == "pisoton":
+			if j.arsenal._cc_impacto(arma, {"danio": danio, "alcance": 4.0}) or z.health != 100.0:
+				return false
+			z.derribar(Vector3.ZERO, 2.0)
 		var contacto := j.arsenal._cc_impacto(arma, {"danio": danio, "alcance": 4.0})
 		var visible := get_nodes_in_group(Efectos.Abanico.GRUPO).any(func(n): return n.global_position.distance_to(blanco) < 1.0)
 		print("IMPACTO ", arma, " contacto=", contacto, " sangre=", visible, " salud=", z.health)

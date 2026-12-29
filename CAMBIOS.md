@@ -1,3 +1,10 @@
+## Partículas de sangre y agua
+
+- Las pisadas, los saltos, los disparos y los cuerpos que entran al agua generan un rocío fino que sigue la dirección del movimiento. La cantidad de partículas depende de la intensidad, la distancia y la calidad gráfica.
+- Las gotas de sangre que caen al agua se disuelven. Si golpean la superficie con fuerza, levantan pequeñas salpicaduras teñidas. Al pasar por esa zona, las gotas recogen más color cerca del centro de la mancha. La corriente arrastra el tinte mientras se diluye.
+- Las gotas visibles se interpolan por separado para evitar tirones cuando otra gota vuelve al agua. La sangre y el agua tienen límites independientes para que ambas se vean durante el combate.
+- [Prueba en la piscina con agua limpia a la izquierda y teñida a la derecha](docs/capturas/particulas-liquidas.png).
+
 ## Combate cuerpo a cuerpo con fijación de rival
 
 - Mantén **clic derecho** o **LT/L2** con los puños o un arma blanca para fijar un rival visible. Un aro marca su pecho. Usa la rueda o la cruceta izquierda y derecha para cambiar de rival. Con A/D rodeas al rival y con W/S controlas la distancia. Las armas de fuego mantienen la puntería manual.

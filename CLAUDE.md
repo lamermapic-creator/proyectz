@@ -1,5 +1,8 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Partículas de líquidos. `scripts/fisica/particulas_liquidas.gd` comparte los lotes de pulverización entre impactos del mismo tipo y nivel de detalle. Hay hasta diez emisores de sangre y seis de agua. Solo las gotas físicas transfieren masa al canal. `Agua.concentracion_en` usa la misma corriente y dilución que el shader. `GotasCanal` interpola por gota porque los índices cambian al compactar el lote.
+- Ejecutar `godot --headless --fixed-fps 60 -s tests/particulas_liquidas.gd` y las pruebas de agua, piscina, heridas, rotura y balística. En `rotura_zombis` el pisotón se prueba primero contra un rival de pie y luego contra el mismo rival derribado.
+
 - En combate cercano, `scripts/jugador/duelo.gd` fija un objetivo visible al mantener guardia sin arma de fuego. Busca hasta 9 studs y conserva el rival hasta 11 mientras siga visible y en pie. La rueda o la cruceta cambian de rival por orden angular. `ImpactoCC` conserva el blanco y el rumbo de cada golpe desde la preparación. `Arsenal` exige contacto físico y la parada permite responder contra el atacante durante 0,86 s.
 - Ejecutar `godot --headless --fixed-fps 60 -s tests/duelo.gd -- 60` y repetir a 30 y 120 Hz cambiando ambos números. Probar también `escena_suelo_cc.tscn -- --golpe=puno --grupo` y el mismo caso con `--mira_abajo`.
 

@@ -7,10 +7,12 @@ var _gotas: Array[Gota] = []
 
 class Gota:
 	var posicion: Vector3
+	var anterior: Vector3
 	var velocidad: Vector3
 	var radio: float
 	var vida := 0.0
 	var alargamiento := 1.0
+	var tinte := 0.0
 	var ropa := false
 	var origen_rid := RID()
 	var nivel := 0.0
@@ -18,6 +20,9 @@ class Gota:
 
 
 func _ready() -> void:
+	# Al volver al agua cambia el índice de las demás gotas. Interpolar por
+	# identidad evita unir dos trayectorias que ocuparon el mismo hueco.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	top_level = true
 	global_transform = Transform3D.IDENTITY
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -38,7 +43,7 @@ func _ready() -> void:
 	multimesh.visible_instance_count = 0
 
 
-func emitir(punto: Vector3, entrada: Vector3, intensidad: float, ancho: float) -> void:
+func emitir(punto: Vector3, entrada: Vector3, intensidad: float, ancho: float, tinte := 0.0, periferia := Vector4.ZERO) -> void:
 	var cantidad := mini(roundi(10 + 62.0 * intensidad), LIMITE - _gotas.size())
 	if cantidad <= 0:
 		return
@@ -53,7 +58,13 @@ func emitir(punto: Vector3, entrada: Vector3, intensidad: float, ancho: float) -
 		if chorro:
 			radial = Vector3(cos(angulo + 0.12), 0.0, sin(angulo + 0.12))
 		var gota := Gota.new()
-		gota.posicion = punto + radial * ancho * randf_range(0.18, 0.89) + Vector3.UP * randf_range(0.035, 0.105)
+		var distancia := randf_range(0.18, 0.89)
+		gota.posicion = punto + radial * ancho * distancia + Vector3.UP * randf_range(0.035, 0.105)
+		gota.anterior = gota.posicion
+		var borde_x := periferia.x if radial.x > 0.0 else periferia.y
+		var borde_z := periferia.z if radial.z > 0.0 else periferia.w
+		var borde := lerpf(borde_z, borde_x, radial.x * radial.x)
+		gota.tinte = lerpf(tinte, borde, distancia)
 		gota.nivel = punto.y
 		gota.sobre_agua = true
 		gota.velocidad = lateral * randf_range(0.10, 0.36)
@@ -71,6 +82,7 @@ func gotear(punto: Vector3, impulso: Vector3, humedad: float, origen: RID) -> vo
 		return
 	var gota := Gota.new()
 	gota.posicion = punto
+	gota.anterior = punto
 	gota.velocidad = impulso.limit_length(10.0) * 0.28 + Vector3(randf_range(-0.23, 0.23), -0.52, randf_range(-0.23, 0.23))
 	gota.radio = lerpf(0.034, 0.069, humedad) * randf_range(0.76, 1.12)
 	gota.alargamiento = 1.50
@@ -84,7 +96,7 @@ func avanzar(dt: float, agua: Node) -> void:
 	for i in range(_gotas.size() - 1, -1, -1):
 		var gota := _gotas[i]
 		gota.vida += dt
-		var anterior := gota.posicion
+		gota.anterior = gota.posicion
 		gota.posicion += (gota.velocidad + 0.5 * g * dt) * dt
 		gota.velocidad = (gota.velocidad + g * dt) * exp(-dt * 0.94)
 		var dentro: bool = agua.contiene_xz(gota.posicion)
@@ -92,7 +104,7 @@ func avanzar(dt: float, agua: Node) -> void:
 			_gotas.remove_at(i)
 			continue
 		if gota.ropa:
-			var rayo := PhysicsRayQueryParameters3D.create(anterior, gota.posicion, 1, [gota.origen_rid])
+			var rayo := PhysicsRayQueryParameters3D.create(gota.anterior, gota.posicion, 1, [gota.origen_rid])
 			if not get_world_3d().direct_space_state.intersect_ray(rayo).is_empty():
 				_gotas.remove_at(i)
 				continue
@@ -112,12 +124,15 @@ func dibujar(inmersion := 0.0) -> void:
 		return
 	if multimesh.visible_instance_count != _gotas.size():
 		multimesh.visible_instance_count = _gotas.size()
+	var fraccion := Engine.get_physics_interpolation_fraction() if get_tree().physics_interpolation else 1.0
 	for i in _gotas.size():
 		var gota := _gotas[i]
-		var direccion := gota.velocidad.normalized()
+		var direccion := gota.velocidad.normalized() if not gota.velocidad.is_zero_approx() else Vector3.DOWN
 		var eje := Basis.looking_at(direccion, Vector3.RIGHT if absf(direccion.y) > 0.95 else Vector3.UP)
 		var estiramiento := clampf(gota.velocidad.length() * 0.23, 1.0, 3.1)
 		estiramiento *= lerpf(gota.alargamiento, 1.0, smoothstep(0.09, 0.42, gota.vida))
-		var escala := Vector3(0.91, 0.89, estiramiento) * gota.radio
-		multimesh.set_instance_transform(i, Transform3D(eje.scaled_local(escala), gota.posicion))
-		multimesh.set_instance_custom_data(i, Color(gota.nivel, float(gota.sobre_agua), 0.0, 0.0))
+		var ancho := gota.radio * (0.66 if gota.alargamiento > 1.6 else 0.86)
+		var escala := Vector3(ancho, ancho, minf(0.39, estiramiento * ancho))
+		var posicion := gota.anterior.lerp(gota.posicion, fraccion)
+		multimesh.set_instance_transform(i, Transform3D(eje.scaled_local(escala), posicion))
+		multimesh.set_instance_custom_data(i, Color(gota.nivel, float(gota.sobre_agua), gota.tinte, 0.0))
