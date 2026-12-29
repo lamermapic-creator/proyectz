@@ -134,6 +134,7 @@ const EstadoHUD := preload("res://scripts/ui/hud_estado.gd")
 var _hud: Dictionary = {}
 var _medidor_ruido: MedidorRuido
 var arsenal: Arsenal
+var duelo := preload("res://scripts/jugador/duelo.gd").new()
 var empuje := Vector3.ZERO
 var _notif_hasta := 0.0
 
@@ -410,7 +411,7 @@ func _update_hud() -> void:
 			+ "C · Agacharse       Z · Tumbarse       Q/E · Asomarse       V · Hombro\n"
 			+ "Clic der/izq · Apuntar o guardia / atacar       G · Patada       R · Recargar\n"
 			+ "Tab · Rueda       I · Inventario       F · Interactuar       X · Apoyar arma\n"
-			+ "Guardia + Espacio · Bloquear (doble: empujar)       Esc · Pausa\n"
+			+ "Guardia + Espacio · Bloqueo / empujón      T o RB/R1 sin apuntar · Esquiva      Esc · Pausa\n"
 			+ "Colgado: A/D · Moverse, Espacio · Subir, S · Soltarse       Rueda del ratón · Cámara"
 			+ ("\nF1 · Trucos       F4/F5 · Estamina/balas infinitas       F6–F8 · Ruido/oído/vista" if OS.is_debug_build() else ""))
 
@@ -437,7 +438,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var botones := {JOY_BUTTON_A: KEY_SPACE, JOY_BUTTON_B: KEY_C, JOY_BUTTON_Y: KEY_F,
-		JOY_BUTTON_DPAD_UP: KEY_Z, JOY_BUTTON_RIGHT_STICK: KEY_G, JOY_BUTTON_RIGHT_SHOULDER: KEY_V}
+		JOY_BUTTON_DPAD_UP: KEY_Z, JOY_BUTTON_RIGHT_STICK: KEY_G, JOY_BUTTON_RIGHT_SHOULDER: KEY_V if aiming else KEY_T}
 	if moto != null:
 		botones[JOY_BUTTON_RIGHT_STICK] = KEY_L
 		botones.erase(JOY_BUTTON_RIGHT_SHOULDER)
@@ -445,7 +446,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	if arsenal.interfaz.abierto() or not arsenal.cambio_mochila.is_empty():
 		return
 	if e is InputEventMouseButton:
-		if e.button_index == MOUSE_BUTTON_RIGHT:
+		if e.button_index == MOUSE_BUTTON_XBUTTON1 and e.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			duelo.esquivar(self, _leer_movimiento())
+		elif e.button_index == MOUSE_BUTTON_RIGHT:
 			_apuntar_pedido = e.pressed
 			if e.pressed and L.sprinting:
 				_carrera_hasta = ahora() + PAUSA_TRAS_CARRERA
@@ -476,6 +479,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			return
 		if e.pressed:
 			match k:
+				KEY_T:
+					duelo.esquivar(self, _leer_movimiento())
 				KEY_F:
 					# subir a una moto cercana (o levantarla si está tirada); si no, F es recoger (Arsenal)
 					var mc := moto_cercana()
@@ -926,6 +931,8 @@ func _rumbo_guardia() -> float:
 
 
 func jump_or_vault() -> void:
+	if duelo.activo(reloj):
+		return
 	if health <= 0 or vaulting != null or L.knocked or L.gettingUp:
 		return
 	if stance != 0 or levantando_moto != null or ahora() - jump_prep_t < 0.3 or colgado != null or moto != null or ragdoll != null:
@@ -1387,6 +1394,7 @@ func _physics_process(dt: float) -> void:
 		_consumir_giro(0.0)
 	_gatillos_mando()
 	reloj += dt
+	duelo.paso(self)
 	if moto != null or ragdoll != null or health <= 0 or stance != 0 or levantando_moto != null:
 		_cancelar_salto()
 	if ragdoll != null:
@@ -1443,6 +1451,8 @@ var invencible := false # truco: no recibe daño
 
 ## pone al jugador de pie en "pies" (studs) mirando hacia "giro"; suelta la cornisa o el salto en curso
 func teletransportar(pies: Vector3, giro: float) -> void:
+	duelo.direccion = Vector3.ZERO
+	duelo.rival = null
 	_cancelar_levantar_moto()
 	if ragdoll != null:
 		ragdoll.terminar(0.0)
@@ -1890,6 +1900,17 @@ func update_character(dt: float) -> void:
 				var lado_m := 0.35 if arsenal.recogiendo.mano == "R" else -0.35
 				var ty := atan2(-dv.x, -dv.z) + lado_m
 				rotation = Vector3(0, cy + Rbx.wrap_a(ty - cy) * minf(1, dt * 8), 0)
+		elif duelo.activo(reloj) or arsenal.cc.accion != null:
+			# El paso conserva el frente. Al atacar, corregir solo durante la preparación.
+			var objetivo := arsenal.impacto.rumbo_preparacion(reloj)
+			if duelo.activo(reloj) and not aiming and not firing and duelo.vulnerable(duelo.rival, reloj):
+				var hacia := Rbx.flat(duelo.rival.global_position - global_position)
+				if hacia.normalized().dot(Rbx.look(root_cf())) > 0.25:
+					objetivo = atan2(-hacia.x, -hacia.z)
+			if is_finite(objetivo):
+				_girar_cuerpo_hacia(objetivo, dt, 16.0)
+			else:
+				_vel_giro_cuerpo = 0.0
 		elif (not sprinting or _salto_recto) and (aiming or arsenal.armado()):
 			# Con el arma en mano, el torso sigue la mira también durante el salto.
 			var yaw_apuntado := _rumbo_guardia()
@@ -2027,7 +2048,11 @@ func humanoid_step(dt: float) -> void:
 	var v := velocity
 	var mov: Vector3 = move_direction if _move_override == null else _move_override
 	var horiz := mov * walk_speed
-	if estado == "Running" and _move_override == null and vaulting == null and colgado == null:
+	if duelo.activo(reloj) and estado == "Running":
+		horiz = duelo.velocidad(reloj, dt, horiz)
+		_vel_inercia = horiz
+		cur_move = horiz.length()
+	elif estado == "Running" and _move_override == null and vaulting == null and colgado == null:
 		# Solo frenar la componente que entra en la pared. Permite deslizarse
 		# junto a una fachada manteniendo la velocidad paralela al muro.
 		if horiz.length_squared() > 0.01 and stance != 2:
@@ -2045,7 +2070,7 @@ func humanoid_step(dt: float) -> void:
 		_vel_inercia = Rbx.flat(vel_real)
 	# empujón propio (acometida de un golpe): se suma y se apaga enseguida
 	if en_suelo:
-		horiz += empuje
+		horiz += empuje + arsenal.paso_puno
 	empuje = empuje.lerp(Vector3.ZERO, 1.0 - exp(-9.0 * dt))
 	var pos := global_position
 	if estado == "Running":

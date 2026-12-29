@@ -722,6 +722,9 @@ func accion_primaria(presionada: bool) -> void:
 	if J.health <= 0.0 or J.ragdoll != null or interfaz.abierto() or not cambio_mochila.is_empty():
 		return
 	var w := cfg()
+	if J.duelo.activo(ahora()) and not es_arma_fuego():
+		J.duelo.reservar(J, "golpe")
+		return
 	if w.is_empty():
 		punetazo()
 	elif w.Kind == "Gun":
@@ -1293,7 +1296,7 @@ func cancelar_pedidos() -> void:
 
 
 func melee() -> void:
-	if _esperar_frenada("arma"):
+	if J.duelo.activo(ahora()) or _esperar_frenada("arma"):
 		return
 	if recogiendo != null:
 		return
@@ -1318,7 +1321,6 @@ func melee() -> void:
 		return
 	last_melee = now
 	J.stamina = maxf(0.0, J.stamina - w.Stamina)
-	Ruido.emitir(J, J.global_position, C.RUIDO.GolpeAire, Ruido.GOLPE, J)
 	var base_g := Armas.base(equipado)
 	var nuevos: Array = CombateCC.GOLPES.get(base_g, [])
 	if J.moto == null and not nuevos.is_empty() and cc_puede():
@@ -1333,7 +1335,9 @@ func melee() -> void:
 		cc_golpes.append([now + dur_g * float(ag.golpe), "golpe", {"arma": equipado}])
 		J.shake = minf(1.0, J.shake + 0.15)
 		impacto.preparar(cc.accion, ag)
+		_anunciar_ataque()
 		return
+	Ruido.emitir(J, J.global_position, C.RUIDO.GolpeAire, Ruido.GOLPE, J)
 	anim.on_melee(equipado)
 	# el impacto llega en el punto de golpe de la animación
 	# (en la moto el golpe llega antes: a esa velocidad el blanco se queda atrás enseguida)
@@ -1393,7 +1397,9 @@ func _resolver_golpe(arma: String) -> bool:
 func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary, barrido := Vector3.ZERO) -> void:
 	var look := Rbx.look(J.root_cf())
 	var crit := pieza == "Head"
-	var bonus := 1.0
+	var contra := J.moto == null and J.duelo.consumir(man, ahora())
+	var sorpresa := _emboscada(man)
+	var bonus := 1.75 if sorpresa else (1.55 if contra else 1.0)
 	if J.moto != null:
 		bonus += clampf(absf(J.moto.velocidad()) / 60.0, 0.0, 0.7)
 	var dmg: float = w.Damage * (w.HeadMult if crit else 1.0) * bonus
@@ -1417,7 +1423,12 @@ func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary, ba
 	_confirmar(killed, crit)
 	if not killed and man.en_pie():
 		var p_derribo := float(w.get("Derriba", 0.0))
-		if p_derribo > 0.0 and (crit or randf() < p_derribo):
+		var rompe := false
+		if man is Zombi and J.moto == null:
+			rompe = man.ceder_equilibrio(0.35 + p_derribo * 0.6 + (0.32 if crit else 0.0), sorpresa or contra or (crit and p_derribo > 0.0))
+		else:
+			rompe = p_derribo > 0.0 and (crit or randf() < p_derribo)
+		if rompe:
 			# batazo: lo derriba y luego se levanta
 			man.derribar(look * 38 + Vector3(0, 12, 0), 2.2)
 		else:
@@ -1450,6 +1461,7 @@ const CC_PISOTON := {"estamina": 12.0, "espera": 0.85, "alcance": 4.2, "cabeza":
 const CC_PUNO := {"estamina": 4.0, "espera": 0.08, "alcance": 3.4, "seguido": 1.0}
 const CC_ACERCA := 0.7            # studs: si el blanco está algo más lejos, el cuerpo avanza algo más para llegar
 const CC_CONO := 0.45             # coseno: lo que está delante (unos 63° a cada lado)
+var paso_puno := Vector3.ZERO
 var cc := {"guardia": false, "bloqueo": false, "bloqueo_t0": -9.0, "accion": null}
 var _cc_espacio := false          # Espacio mantenido (con el clic derecho)
 var _cc_espacio_t := -9.0         # última pulsación de Espacio
@@ -1541,6 +1553,8 @@ func _cc_variante(tipo: String, n: int) -> int:
 
 
 func _cc_empezar(_tipo: String, coste: float, espera: float) -> bool:
+	if J.duelo.activo(ahora()):
+		return false
 	var now := ahora()
 	if now < _cc_listo_t or cc.accion != null or now - last_melee < 0.35:
 		return false
@@ -1581,6 +1595,9 @@ func _blanco_caido() -> bool:
 
 
 func patada() -> void:
+	if J.duelo.activo(ahora()):
+		J.duelo.reservar(J, "patada")
+		return
 	# Comprobar también la entrada actual: G puede llegar antes de actualizar L.sprinting.
 	if J.L.sprinting or ((Input.is_physical_key_pressed(KEY_SHIFT) or J._correr_mando) and J._leer_movimiento().length() > 0.1 and not J.aiming and not J.firing and not J.exhausted):
 		return
@@ -1619,7 +1636,7 @@ func pisoton() -> void:
 ## SIN ARMA, clic izquierdo: puñetazos encadenados (directo, cruzado, gancho, gancho de abajo; si pasa un rato, vuelve
 ## a empezar por el directo)
 func punetazo() -> void:
-	if _esperar_frenada("puno"):
+	if J.duelo.activo(ahora()) or _esperar_frenada("puno"):
 		return
 	if equipado != "" or not cc_puede():
 		return
@@ -1651,14 +1668,28 @@ func punetazo() -> void:
 	var bajo := _blanco_caido()
 	var a: Dictionary = CombateCC.SUELO if bajo else CombateCC.PUNOS[v]
 	cc.accion = {"tipo": "puno", "clase": "manos", "bajo": bajo, "var": v, "t0": now, "dur": float(a.dur), "avance_prev": 0.0,
-		"extra": _cc_extra(float(CC_PUNO.alcance)) * 0.5}
+		"extra": _cc_extra(float(CC_PUNO.alcance)) * 0.5 if bajo else 0.0}
 	var d := a.duplicate()
 	d["alcance"] = CC_PUNO.alcance
 	cc_golpes.append([now + float(a.dur) * float(a.golpe), "puno", d])
 	impacto.preparar(cc.accion, a)
 	last_melee = now
 	Efectos.sonido(J, "Swing", J.global_position, 0.5, 1.1 + randf() * 0.2)
+	_anunciar_ataque()
+
+
+func _anunciar_ataque() -> void:
+	# Comprobar la espalda antes de emitir el ruido que alerta al objetivo.
+	var objetivo = impacto.blanco_de_pie()
+	if objetivo is Zombi and objetivo.espalda_expuesta(J):
+		cc.accion.emboscada = objetivo.get_instance_id()
+		return
 	Ruido.emitir(J, J.global_position, C.RUIDO.GolpeAire, Ruido.GOLPE, J)
+
+
+func _emboscada(man) -> bool:
+	return cc.accion != null and cc.accion.get("emboscada", 0) == man.get_instance_id() \
+		and man is Zombi and man.espalda_expuesta(J)
 
 
 ## si hay un blanco delante un poco más lejos de lo que llega la animación, el cuerpo avanzará lo que falte
@@ -1671,11 +1702,12 @@ func _cc_extra(alcance: float) -> float:
 
 ## la animación de la acción en curso (Animador): avance del cuerpo y fin
 func _cc_paso(dt: float) -> void:
+	paso_puno = Vector3.ZERO
 	var now := ahora()
 	_cc_seguir_miembros(dt)
 	# (sin arma, después de un puñetazo se queda un momento en guardia: los puños no bajan entre golpe y golpe)
 	cc.guardia = (J.aiming or (equipado == "" and now - _puno_t < 1.3)) and cc_clase() in ["manos", "corta", "larga"] and cc_puede()
-	cc.bloqueo = J.aiming and _cc_espacio and cc_puede() and now >= _cc_roto_t and cc.accion == null \
+	cc.bloqueo = not J.duelo.activo(now) and J.aiming and _cc_espacio and cc_puede() and now >= _cc_roto_t and cc.accion == null \
 		and now - last_melee > 0.3 and (J.stamina > 0.5 or J.estamina_infinita)
 	if not cc.bloqueo and not _cc_espacio:
 		cc.bloqueo_t0 = -9.0
@@ -1699,9 +1731,13 @@ func _cc_paso(dt: float) -> void:
 			if c.has("avance"):
 				# (más avance si el blanco está algo más lejos: el extra se reparte hasta el impacto)
 				var av := CombateCC._abierta(c.avance, u) + float(ac.extra) * Rbx.smooth(u / maxf(0.05, float(a.golpe)))
+				# La detención del impacto puede atrasar el reloj de la pose.
+				# No volver a aplicar distancia ya recorrida al reanudarla.
 				var dv := av - float(ac.avance_prev)
-				ac.avance_prev = av
-				if dv > 0.0:
+				ac.avance_prev = maxf(float(ac.avance_prev), av)
+				if dv > 0.0 and ac.has("rumbo_paso"):
+					paso_puno = ac.rumbo_paso * (dv / maxf(dt, 1e-3))
+				elif dv > 0.0:
 					# (se fija la velocidad hacia delante, no se acumula: J.empuje se gasta y se apaga cada fotograma)
 					var lk := Rbx.flat(Rbx.look(J.root_cf())).normalized()
 					J.empuje += lk * (dv / maxf(dt, 1e-3) - J.empuje.dot(lk))
@@ -1765,6 +1801,9 @@ func cc_blanco(alcance: float) -> Array:
 	if mira_abajo and not caidos.is_empty():
 		return caidos[0]
 	if not de_pie.is_empty():
+		for b in de_pie:
+			if J.duelo.vulnerable(b[1], ahora()):
+				return b
 		return de_pie[0]
 	return caidos[0]
 
@@ -1833,6 +1872,36 @@ func _cc_vel_miembro(n: String, dir: Vector3) -> float:
 	return mx
 
 
+## Buscar contacto a lo largo del barrido. Intersectar solo la
+## caja aumentada pierde contactos en las esquinas y con pasos físicos largos.
+static func _contacto_miembro(desde: Vector3, hasta: Vector3, mitad: Vector3, radio: float) -> Vector3:
+	var radio2 := radio * radio
+	var piel := hasta.clamp(-mitad, mitad)
+	if hasta.distance_squared_to(piel) <= radio2:
+		return hasta
+	var tramo := hasta - desde
+	if tramo.is_zero_approx():
+		return Vector3.INF
+	var caja := AABB(-mitad, mitad * 2.0).grow(radio)
+	if not caja.has_point(desde) and caja.intersects_segment(desde, hasta) == null:
+		return Vector3.INF
+	# La distancia al cuadrado es convexa. El signo de su derivada indica
+	# en qué mitad queda el punto más cercano.
+	var izq := 0.0
+	var der := 1.0
+	for i in 10:
+		var t := (izq + der) * 0.5
+		var punto := desde + tramo * t
+		var fuera := punto - punto.clamp(-mitad, mitad)
+		if fuera.length_squared() <= radio2:
+			return punto
+		if fuera.dot(tramo) > 0.0:
+			der = t
+		else:
+			izq = t
+	return Vector3.INF
+
+
 func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 	var look := Rbx.flat(Rbx.look(J.root_cf())).normalized()
 	# qué golpea: el pie de la patada; si no, la mano (o el arma) más adelantada
@@ -1879,15 +1948,11 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 			var nd: Node3D = o.rig.P[pn]
 			var sz: Vector3 = nd.get_meta("size", Vector3.ONE)
 			var inversa := nd.global_transform.affine_inverse()
-			var lp := inversa * punto
-			var previo := inversa * anterior
-			var caja := AABB(-sz * 0.5, sz).grow(dist)
-			if not previo.is_equal_approx(lp):
-				var cruce = previo if caja.has_point(previo) else caja.intersects_segment(previo, lp)
-				if cruce != null:
-					lp = cruce
-			var fuera := Vector3(maxf(absf(lp.x) - sz.x * 0.5, 0.0), maxf(absf(lp.y) - sz.y * 0.5, 0.0), maxf(absf(lp.z) - sz.z * 0.5, 0.0))
-			var dd := fuera.length()
+			var mitad := sz * 0.5
+			var lp := _contacto_miembro(inversa * anterior, inversa * punto, mitad, dist)
+			if not lp.is_finite():
+				continue
+			var dd := lp.distance_to(lp.clamp(-mitad, mitad))
 			var candidato := nd.to_global(lp)
 			if dd <= dist and J.raycast(origen, candidato - origen).is_empty():
 				dist = dd
@@ -1910,6 +1975,10 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 	var clave := "empujon_arma" if (tipo == "empujon" and float(d.get("danio", 0.0)) > 0.0) else tipo
 	v_golpe = minf(v_golpe, float(CC_VEL_MAX.get(clave, 20.0)))
 	var dv := clampf(float(CC_MASA_GOLPE.get(clave, 0.3)) * CC_MASA_JUGADOR * (v_golpe + v_suya) / CC_MASA_BLANCO, 0.0, 20.0)
+	var sorpresa := tipo == "puno" and _emboscada(man)
+	var contra := sorpresa or (tipo != "pisoton" and J.duelo.consumir(man, ahora()))
+	if contra:
+		dv = clampf(dv * 1.32, 10.0, 22.0)
 	var ppos: Vector3 = (man.rig.P[pieza] as Node3D).global_position
 	# la sensación del golpe: parón, el miembro se detiene y rebota, la pieza se hunde, cámara (ImpactoCC)
 	var dir_imp := (look * 0.35 + Vector3.DOWN).normalized() if tipo == "pisoton" else look
@@ -1920,7 +1989,7 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 	# retroceso para el jugador (empujar a alguien también te echa un poco atrás)
 	J.empuje -= look * minf(dv * CC_MASA_BLANCO / CC_MASA_JUGADOR * 0.12, 2.5)
 	# daño (patadas, puñetazos, empujón con el arma)
-	var danio := float(d.get("danio", 0.0))
+	var danio := float(d.get("danio", 0.0)) * (1.65 if contra else 1.0)
 	if tipo == "pisoton" and pieza == "Head":
 		danio *= float(CC_PISOTON.cabeza)
 	if danio > 0.0:
@@ -1950,14 +2019,21 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 	# ¿pierde el equilibrio?
 	var id: int = man.get_instance_id()
 	var now := ahora()
-	var tambaleando: bool = now < float(_cc_desequilibrio.get(id, -9.0))
-	var p_caer := clampf((dv - CC_CAIDA_UMBRAL) / CC_CAIDA_RANGO, 0.0, 1.0) * CC_CAIDA_MAX * float(CC_ALTURA_CAIDA.get(pieza, 1.0))
-	if tipo == "patada":
-		p_caer *= float(d.get("derribo", 0.3)) / 0.3
-	if tambaleando:
-		p_caer += 0.3
-	p_caer = clampf(p_caer, 0.0, 0.9)
-	var cae := randf() < p_caer
+	var cae: bool
+	var p_caer := 0.0
+	if man is Zombi:
+		var carga := 0.22 if tipo == "puno" else (0.42 if tipo == "patada" else 0.32)
+		cae = man.ceder_equilibrio(carga + dv * 0.014, contra)
+		p_caer = 1.0 if cae else 0.0
+	else:
+		# Los objetivos de práctica conservan la caída probabilística.
+		p_caer = clampf((dv - CC_CAIDA_UMBRAL) / CC_CAIDA_RANGO, 0.0, 1.0) * CC_CAIDA_MAX * float(CC_ALTURA_CAIDA.get(pieza, 1.0))
+		if tipo == "patada":
+			p_caer *= float(d.get("derribo", 0.3)) / 0.3
+		if now < float(_cc_desequilibrio.get(id, -9.0)):
+			p_caer += 0.3
+		p_caer = clampf(p_caer, 0.0, 0.9)
+		cae = randf() < p_caer
 	if cae:
 		# cae con el impulso del golpe (el ragdoll sale desde la pieza golpeada)
 		man.derribar((look * dv + Vector3(0, 1.5 + dv * 0.08, 0)) / 0.3, 1.6 + dv * 0.03)
@@ -1966,8 +2042,10 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 		# se echa hacia atrás y retrocede tambaleándose (lo que dure depende de lo fuerte que haya sido)
 		var tambaleo := 0.35 + dv * 0.06
 		man.empujar(look * dv * float(CC_TROPIEZO.get(clave, 0.3)) * CC_FRENADO, tambaleo)
-		_cc_desequilibrio[id] = now + tambaleo + 0.6
-	cc_ultimo_impacto = {"tipo": tipo, "dv": dv, "pieza": pieza, "cae": cae, "p": p_caer, "v_golpe": v_golpe, "t": now}
+		if not man is Zombi:
+			_cc_desequilibrio[id] = now + tambaleo + 0.6
+	cc_ultimo_impacto = {"tipo": tipo, "dv": dv, "pieza": pieza, "cae": cae, "p": p_caer, "v_golpe": v_golpe,
+		"danio": danio, "emboscada": sorpresa, "contraataque": contra and not sorpresa, "t": now}
 	return true
 
 
@@ -1985,7 +2063,9 @@ func cc_bloquear(cantidad: float, desde: Vector3) -> float:
 		J.notify("¡Parada!")
 		Efectos.sonido(J, "Block", J.global_position + Vector3(0, 1.5, 0), 0.9, 1.25)
 		if atacante != null:
-			atacante.empujar(-a_mi.normalized() * 26.0, 1.4)
+			atacante.empujar(-a_mi.normalized() * (5.0 if atacante is Zombi else 26.0), 1.1)
+			if atacante is Zombi:
+				J.duelo.abrir(J, atacante)
 		cc.bloqueo_t0 = -9.0
 		return 0.0
 	var gasto := cantidad * CC_BLOQUEO_GASTO

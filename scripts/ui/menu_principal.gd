@@ -289,6 +289,7 @@ func _panel_controles() -> PanelContainer:
 		["Tab / I", "Rueda de armas / inventario"],
 		["F", "Recoger arma"], ["Clic derecho", "Apuntar o ponerse en guardia"],
 		["Clic izquierdo", "Disparar o golpear"], ["G", "Patada; pisotón al enemigo caído"],
+		["T / Ratón 4", "Esquivar · RB/R1 sin apuntar"],
 		["Clic derecho + Espacio", "Bloquear; doble Espacio: empujón"],
 		["R / X", "Recargar / apoyar el arma"], ["V / rueda", "Cambiar de hombro / acercar cámara"],
 		["Colgado", "A/D moverse · Espacio subir · S soltarse"], ["Esc", "Pausa"],

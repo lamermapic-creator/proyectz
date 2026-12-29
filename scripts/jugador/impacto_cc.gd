@@ -92,8 +92,42 @@ func preparar(ac: Dictionary, a: Dictionary) -> void:
 	if _caido and tipo == "empujon":
 		return # (a uno en el suelo no se le empuja)
 	_blanco = o
+	if tipo == "puno" and not _caido:
+		_preparar_paso(ac, o)
 	_pieza = _elegir_pieza(tipo, a)
 	_actualizar_punto()
+
+
+## La mano llega hasta la extensión de la pose. Acortar la distancia restante
+## con un paso físico en la dirección inicial, sin perseguir a quien se aparte.
+func _preparar_paso(ac: Dictionary, objetivo: Node3D) -> void:
+	var delta := Rbx.flat(objetivo.global_position - J.global_position)
+	var frente := Rbx.flat(Rbx.look(J.root_cf())).normalized()
+	var distancia := delta.length()
+	if distancia > 4.1 or delta.normalized().dot(frente) < 0.53:
+		return
+	var direccion := delta.normalized()
+	# Profundidad del torso y margen del puño en el contacto.
+	var alcance := absf(_punto_golpe().z) + _av_golpe + 0.42
+	var marcha := maxf(0.0, J.vel_real.dot(direccion)) * float(ac.dur) * _golpe_u
+	ac.extra = clampf(distancia - alcance - marcha, 0.0, 0.91)
+	ac.rumbo_paso = direccion
+
+
+func blanco_de_pie():
+	if _caido or not is_instance_valid(_blanco) or not is_same(_ac, ar.cc.accion):
+		return null
+	return _blanco
+
+
+func rumbo_preparacion(t: float) -> float:
+	if _ac == null or not is_same(_ac, ar.cc.accion) or _caido or not is_instance_valid(_blanco) \
+			or t >= float(_ac.t0) + float(_ac.dur) * _golpe_u or not _blanco.en_pie():
+		return INF
+	var delta: Vector3 = Rbx.flat(_blanco.global_position - J.global_position)
+	if delta.length_squared() > 23.04 or delta.normalized().dot(Rbx.look(J.root_cf())) < 0.34:
+		return INF
+	return atan2(-delta.x, -delta.z)
 
 
 func _elegir_pieza(tipo: String, a: Dictionary) -> String:

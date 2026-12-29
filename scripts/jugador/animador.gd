@@ -3514,6 +3514,16 @@ func update_rig(dt: float) -> void:
 			or rec != null or not cambio_mochila.is_empty() or absf(ln) > 0.1:
 		marcha_lateral = 0.0
 	_torso_lateral = Rbx.damp(_torso_lateral, smoothstep(0.18, 0.62, marcha_lateral), 15.0, dt)
+	# Inclinar antes de calcular el pecho y resolver las manos sobre el arma.
+	if J.duelo.activo(J.reloj):
+		var esquiva := J.duelo.inclinacion(J)
+		waistP += esquiva.x
+		waistY += esquiva.y
+		waistR += esquiva.z
+		neckP -= esquiva.x * 0.55
+		neckY -= esquiva.y * 0.66
+		neckR -= esquiva.z * 0.62
+		_torso_lateral *= 1.0 - smoothstep(0.0, 0.16, esquiva.length())
 	var torso_erguido := yaw_cf.basis * Rbx.ang(-0.022 + breath * 0.60, 0.0, -0.02 * _transferencia_lateral).basis
 	var Mw: RigPersonaje.Motor = M.Waist
 	var pose_torso := Rbx.ang(0, waistY, 0) * Rbx.ang(waistP + breath, 0, waistR)

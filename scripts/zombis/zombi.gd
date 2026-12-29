@@ -83,6 +83,13 @@ var _vel := 0.0                 # velocidad deseada
 var _empuje := Vector3.ZERO
 var _tambaleo_hasta := 0.0
 var _golpe_hecho := false
+var _eje_ataque := Vector3.ZERO
+var _presion_cc := 0.0
+var _ultimo_cc := -10.0
+var _choque_hasta := -10.0
+var _retroceso_cc := Vector3.ZERO
+var _reaccion_cc := Vector3.ZERO
+var _reaccion_t := -10.0
 var _grunido_t := -99.0
 var _gemido_t := 0.0
 var _caida := 0.0               # 0 de pie .. 1 en el suelo
@@ -267,6 +274,14 @@ func recibir_disparo(cantidad: float, pieza: String, impulso: Vector3, punto: Ve
 		_reaccion_balas.registrar(rig, pieza, impulso, punto)
 	var muerto := recibir_danio(cantidad, pieza, impulso)
 	_bala = {}
+	if not muerto and en_pie() and cantidad >= 8.0:
+		# Un disparo a la extremidad corta el ataque. La herida en la pierna
+		# deja al blanco inestable para un golpe posterior.
+		var pierna := "Leg" in pieza or "Foot" in pieza
+		if pierna or "Arm" in pieza or "Hand" in pieza:
+			empujar(Rbx.flat(impulso).normalized() * 2.5, 0.55 if pierna else 0.38)
+			if pierna and ceder_equilibrio(clampf(cantidad / 40.0, 0.25, 0.65), false):
+				derribar(impulso, 1.5)
 	return muerto
 
 
@@ -341,7 +356,18 @@ func recibir_danio(cantidad: float, pieza: String, impulso: Vector3) -> bool:
 	_notar_golpe(impulso)
 	if en_pie():
 		_empuje += dir * (minf(impulso.length() * 0.1, 6.0) if _bala.is_empty() else 0.0)
-		_tambaleo_hasta = reloj + 0.25
+		_tambaleo_hasta = maxf(_tambaleo_hasta, reloj + 0.25)
+	return false
+
+
+## El equilibrio se recupera si el jugador rompe la cadena de contactos.
+func ceder_equilibrio(carga: float, contra: bool) -> bool:
+	_presion_cc = maxf(0.0, _presion_cc - maxf(0.0, reloj - _ultimo_cc - 0.80) * 0.92)
+	_ultimo_cc = reloj
+	_presion_cc += carga
+	if contra or _presion_cc >= 1.0:
+		_presion_cc = 0.0
+		return true
 	return false
 
 
@@ -349,7 +375,15 @@ func empujar(vel: Vector3, dur: float) -> void:
 	if not en_pie():
 		return
 	_empuje += Rbx.flat(vel)
-	_tambaleo_hasta = reloj + dur
+	_tambaleo_hasta = maxf(_tambaleo_hasta, reloj + dur)
+	if estado == Estado.ATACAR and not _golpe_hecho:
+		_golpe_hecho = true
+		_cambiar(Estado.PERSEGUIR)
+	_reaccion_t = reloj
+	_reaccion_cc = Rbx.flat(vel).limit_length(24.0) / 24.0
+	if vel.length_squared() >= 100.0:
+		_choque_hasta = reloj + 0.46
+		_retroceso_cc = Rbx.flat(vel).normalized()
 	# (2026-11-08, Claude de KangooG: combate cuerpo a cuerpo) el cuerpo se echa hacia atrás según lo fuerte que le
 	# empujan, con los mismos muelles que al recibir un golpe
 	var f := Rbx.flat(vel)
@@ -392,6 +426,7 @@ func reaccion_golpe(pieza: String, dir: Vector3, fuerza: float) -> void:
 func derribar(impulso: Vector3, dur: float) -> void:
 	if not en_pie():
 		return
+	_presion_cc = 0.0
 	_impulso_golpe = impulso
 	_caer(Rbx.flat(impulso), dur)
 	_cambiar(Estado.CAIDO)
@@ -561,12 +596,22 @@ func _notar_golpe(impulso: Vector3) -> void:
 		_alertar_herida_cercana(de)
 
 
-## pegado al jugador lo nota aunque no haga ruido (lo roza, lo huele), salvo que haya una pared en medio
+## La aproximación por detrás exige avanzar agachado y sin haber alertado al objetivo.
+func espalda_expuesta(j: Node3D) -> bool:
+	if not j is Jugador or j.stance != 1 or alerta >= 0.3 or not en_pie():
+		return false
+	var hacia := Rbx.flat(j.global_position - global_position)
+	return hacia.normalized().dot(Rbx.look(global_transform)) < -0.60
+
+
 func _sentir_contacto() -> void:
 	var j := _jugador()
 	if j == null or float(j.get("health")) <= 0.0:
 		return
-	if _dist_h(j.global_position) < float(C.ZOMBI.Contacto) and absf(j.global_position.y - global_position.y) < 4.0 \
+	var distancia := _dist_h(j.global_position)
+	if distancia >= float(C.ZOMBI.Contacto) or (distancia > 1.85 and espalda_expuesta(j)):
+		return
+	if absf(j.global_position.y - global_position.y) < 4.0 \
 			and _alcanzable(j):
 		_percibir(j.global_position, 1.0, true)
 
@@ -872,6 +917,7 @@ func _cambiar(nuevo: Estado) -> void:
 		Estado.ATACAR:
 			_destino = null
 			_golpe_hecho = false
+			_eje_ataque = Vector3.ZERO
 	estado_cambiado.emit(nuevo)
 
 
@@ -1037,25 +1083,35 @@ func _reaccionando() -> bool:
 func _paso_atacar() -> void:
 	var j := _jugador()
 	var t := reloj - _estado_t
-	if j:
-		_mirar_hacia(j.global_position, 10.0)
-	if not _golpe_hecho and t >= float(C.ZOMBI.PreparaGolpe):
+	var prepara := float(C.ZOMBI.PreparaGolpe)
+	# Una vez lanzado el brazo ya no se corrige el rumbo para seguir al jugador.
+	if j and _eje_ataque.is_zero_approx():
+		_mirar_hacia(j.global_position, 14.0)
+		if t >= prepara * 0.44:
+			_eje_ataque = Rbx.flat(Rbx.look(global_transform)).normalized()
+	if not _golpe_hecho and t >= prepara:
 		_golpe_hecho = true
-		if j and float(j.get("health")) > 0.0 and _dist_h(j.global_position) <= float(C.ZOMBI.Alcance) + 0.8 \
-				and _alcanzable(j): # (si se ha metido tras una pared mientras levantaba los brazos, falla)
-			var al := Rbx.flat(j.global_position - global_position).normalized()
-			if al.dot(Rbx.look(global_transform)) > 0.2 and j.has_method("recibir_danio"):
+		if j and float(j.get("health")) > 0.0 and absf(j.global_position.y - global_position.y) < 4.0 \
+				and _dist_h(j.global_position) <= 6.5 and _alcanzable(j):
+			var delta := Rbx.flat(j.global_position - global_position)
+			var fondo := delta.dot(_eje_ataque)
+			var lateral := delta.slide(_eje_ataque).length()
+			if fondo > 0.0 and lateral <= 1.17 and delta.length() <= float(C.ZOMBI.Alcance) + 0.55 and j.has_method("recibir_impacto_local"):
 				var mano_l: Node3D = rig.P.LeftHand
 				var mano_r: Node3D = rig.P.RightHand
 				var objetivo: Vector3 = j.global_position
 				var mano := mano_l if mano_l.global_position.distance_squared_to(objetivo) < mano_r.global_position.distance_squared_to(objetivo) else mano_r
 				j.call("recibir_impacto_local", float(C.ZOMBI.Danio) * (1.0 - _danio_brazo * 0.006), global_position, mano.global_position)
+			elif j is Jugador and j.duelo.activo(j.reloj) and j.reloj - j.duelo.inicio >= 0.09:
+				j.duelo.abrir(j, self)
 	if t >= float(C.ZOMBI.Cadencia):
 		var vivo_j := j != null and float(j.get("health")) > 0.0
 		_cambiar(Estado.PERSEGUIR if (vivo_j and pista != null) else Estado.BUSCAR)
 
 
 func _quiere_atacar() -> bool:
+	if reloj < _tambaleo_hasta:
+		return false
 	var j := _jugador()
 	if j == null or float(j.get("health")) <= 0.0 or alerta < 0.3:
 		return false
@@ -1085,8 +1141,29 @@ func _mover(dt: float) -> void:
 		v.y -= float(C.WORLD.Gravity) * dt
 	velocity = Vector3(h.x, v.y, h.z)
 	move_and_slide()
+	if reloj <= _choque_hasta:
+		_resolver_pared(h)
 	if _dir.length() > 0.1 and estado != Estado.ATACAR:
 		_mirar_hacia(global_position + _dir, float(C.ZOMBI.Giro))
+
+
+## Solo cuenta la velocidad contra una superficie sólida, nunca un roce o el suelo.
+func _resolver_pared(horizontal: Vector3) -> void:
+	for i in get_slide_collision_count():
+		var choque := get_slide_collision(i)
+		var n := choque.get_normal()
+		if absf(n.y) > 0.3 or not choque.get_collider() is StaticBody3D or _retroceso_cc.dot(n) > -0.65:
+			continue
+		# Si ya estaba pegado a la pared el impulso no llega a convertirse en velocidad.
+		var rapidez := maxf(-horizontal.dot(n), -_empuje.dot(n) * 0.33)
+		if rapidez < 4.0:
+			continue
+		_choque_hasta = -10.0
+		_empuje = _empuje.slide(n) + n * 2.0
+		_tambaleo_hasta = maxf(_tambaleo_hasta, reloj + 0.92)
+		Efectos.sonido(self, "Stomp", choque.get_position(), clampf(rapidez / 10.0, 0.5, 1.0), 0.78)
+		recibir_danio(clampf(rapidez * 1.45, 5.0, 23.0), "UpperTorso", n * rapidez)
+		return
 
 
 func _mirar_hacia(p: Vector3, rapidez: float) -> void:
@@ -1564,6 +1641,13 @@ func _process(dt: float) -> void:
 	# tronco encorvado, balanceándose
 	(M.Waist as RigPersonaje.Motor).transform = Rbx.ang(0, -s * 0.14 * amp + hy * 0.16 + gesto.y, 0) \
 		* Rbx.ang(-0.3 + hp * 0.16 + atk * 0.25 - lanza * 0.35 + gesto.x + sin(t * 0.9) * 0.03, 0, sin(t * 0.5) * 0.05 + hr * 0.12 + gesto.z)
+	# La dirección del empujón queda en el mundo aunque el zombi gire al reaccionar.
+	var desde_golpe := reloj - _reaccion_t
+	if desde_golpe < 0.52:
+		var peso := smoothstep(0.0, 0.105, desde_golpe) * (1.0 - smoothstep(0.105, 0.52, desde_golpe))
+		var local := global_basis.inverse() * _reaccion_cc * peso
+		var tronco: RigPersonaje.Motor = M.Waist
+		tronco.transform *= Rbx.ang(local.z * 0.34, 0.0, -local.x * 0.32)
 	# cabeza: cae hacia un lado y se bambolea; buscando, mira a todas partes
 	var mira := lerpf(sin(t * 0.6) * 0.25, sin(t * 1.2) * 0.6, _buscando) * (1.0 - 0.8 * atk)
 	(M.Neck as RigPersonaje.Motor).transform = Rbx.ang(0, mira, 0) * Rbx.ang(0.22 + hh * 0.14 + sin(t * 1.3) * 0.05, 0, 0.22 * _sesgo + sin(t * 0.7) * 0.09)

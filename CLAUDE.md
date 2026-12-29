@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Combate cercano. `scripts/jugador/duelo.gd` gestiona la esquiva, la reserva de una acción y la oportunidad de contraatacar al rival que falló o recibió la parada. La velocidad del paso se integra en `Jugador.humanoid_step` con la cápsula habitual. `ImpactoCC` ajusta la zancada y `Arsenal` exige contacto físico. El zombi conserva su equilibrio y la dirección comprometida del ataque. Ejecutar `godot --headless --fixed-fps 60 -s tests/duelo.gd -- 60` y repetir a 30 y 120 Hz cambiando ambos números. Probar también `escena_suelo_cc.tscn -- --golpe=puno --grupo` y el mismo caso con `--mira_abajo`.
+
 - Sangre procedural. `Efectos.Abanico` comparte los MultiMesh de 640, 320 y 128 partículas según distancia, con diez efectos simultáneos. `ChorroSangre` reinicia el pulso en cada impacto y comparte el límite de 128 gotas físicas. Probar `heridas_zombi`, `rotura_zombis`, `balistica` y `agua_canal` a 60 Hz.
 
 - Giros en el sitio. `EnlaceMarcha.pivote` compara el giro previsto con las cuatro curvas de `PIVOTES`. Conservar el apoyo alterno al caminar sin bloquear el vuelo de carrera. Ejecutar `godot --headless --fixed-fps 60 -s tests/pivotes.gd -- 60` y repetir con ambos valores en 30 y 120. La prueba mide los desplazamientos horizontales de las botas dibujadas en contactos consecutivos, el giro de las plantas y los cuadros sin apoyo.
