@@ -298,7 +298,7 @@ func _paso_cc(a: Arsenal, dt: float) -> void:
 			a.cc_espacio(false)
 			print("CC t=%.2f empujon 2 var=%s" % [t, str(a.cc.accion["var"]) if a.cc.accion else "-"])
 	if quiere == "golpes":
-		# clic izquierdo cada 0,9 s (sin arma: puñetazos; con arma blanca: sus golpes, el de siempre y los nuevos)
+		# Clic izquierdo con puños y con cada una de las cinco armas blancas.
 		if t < 9.3:
 			cc_res["vida_min"] = minf(float(cc_res.get("vida_min", 100.0)), man.health)
 		if _una("muneco_duro", t > 1.5) and a.equipado != "":
@@ -314,7 +314,7 @@ func _paso_cc(a: Arsenal, dt: float) -> void:
 			else:
 				a.melee()
 			var ac = a.cc.accion
-			var tipo: String = (str(ac.tipo) + str(ac["var"])) if ac != null else ("clasico" if an.melee_st != null else "-")
+			var tipo: String = (str(ac.tipo) + str(ac["var"])) if ac != null else "-"
 			if ac != null and ac.get("bajo", false):
 				tipo = "suelo_" + str(ac.tipo)
 			cc_res["vistos"] = cc_res.get("vistos", {})

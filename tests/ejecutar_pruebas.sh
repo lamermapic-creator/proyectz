@@ -140,8 +140,8 @@ if [ ${#SOLO[@]} -eq 0 ]; then
 		else [ -n "$errores" ] && echo "$errores" | head -10; fallos=$((fallos + 1)); resumen+=("FALLO $e"); fi
 	done
 	# combate cuerpo a cuerpo (2026-11-08, tests/combate.gd --cc=todo): guardia, patada, empujón, parada y bloqueo
-	# y golpes variados (--cc=golpes: puñetazos sin arma, golpes de siempre y nuevos con armas blancas)
-	for prueba in todo:manos todo:Cuchillo todo:Bate todo:Pistola todo:Rifle golpes:manos golpes:Cuchillo golpes:Machete golpes:Bate; do
+	# y golpes variados (--cc=golpes: puñetazos sin arma, tres arcos por arma blanca)
+	for prueba in todo:manos todo:Cuchillo todo:Bate todo:Pistola todo:Rifle golpes:manos golpes:Cuchillo golpes:Machete golpes:Bate golpes:Hacha golpes:Palanca; do
 		acc="${prueba%%:*}"; w="${prueba##*:}"
 		arg=""
 		[ "$w" != "manos" ] && arg="--arma=$w"

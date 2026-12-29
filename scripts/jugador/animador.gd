@@ -1825,29 +1825,6 @@ func _fase_marcha(speed: float, dt: float) -> void:
 	gait_amp = Rbx.damp(gait_amp, clampf(speed / 3.0, 0.0, 1.0) if speed > 0.6 else 0.0, 4, dt)
 
 
-## Curva de golpe: posiciones por Catmull-Rom (el arma sigue un arco continuo, sin pararse en cada
-## clave) y giro por slerp lineal entre claves.
-static func _muestra_golpe(keys: Array, t: float) -> Transform3D:
-	var n := keys.size()
-	if t <= keys[0][0]:
-		return keys[0][1]
-	if t >= keys[n - 1][0]:
-		return keys[n - 1][1]
-	var i := 0
-	while i < n - 2 and t > keys[i + 1][0]:
-		i += 1
-	var t0: float = keys[i][0]
-	var t1: float = keys[i + 1][0]
-	var u := clampf((t - t0) / maxf(1e-4, t1 - t0), 0.0, 1.0)
-	var a: Transform3D = keys[i][1]
-	var b: Transform3D = keys[i + 1][1]
-	var p0: Vector3 = (keys[i - 1][1] as Transform3D).origin if i > 0 else a.origin
-	var p3: Vector3 = (keys[i + 2][1] as Transform3D).origin if i + 2 < n else b.origin
-	var pos := a.origin.cubic_interpolate(b.origin, p0, p3, u)
-	var q := Quaternion(a.basis.orthonormalized()).slerp(Quaternion(b.basis.orthonormalized()), u)
-	return Transform3D(Basis(q), pos)
-
-
 ## Empuja el arma (sin girarla) lo justo para que ningún punto de la hoja o el mango quede dentro de
 ## las piezas del propio cuerpo. Se prueban puntos a lo largo del arma (-Z del Handle).
 const LARGO_ARMA := {"Bate": 2.28, "Machete": 1.67, "Cuchillo": 0.98, "Hacha": 2.0, "Palanca": 1.75}
@@ -2079,7 +2056,7 @@ func _paso_cc(now: float, dt: float) -> void:
 	if ac == null:
 		ar.impacto.sumar_cuerpo(cc_pose) # (lo que quede del ajuste al blanco, volviendo suave)
 		return
-	var u := clampf((now - float(ac.t0)) / float(ac.dur), 0.0, 1.0)
+	var u := minf(ImpactoCC.fase(ac, now), 1.0)
 	var a: Dictionary = ar.cc_anim(ac)
 	var pose_golpe := CombateCC.pose(a, u)
 	var e := _cc_env(u)
@@ -2200,7 +2177,7 @@ func on_reload(w: String, dur: float, cartuchos := 0) -> void:
 
 
 func on_melee(w: String) -> void:
-	if not Armas.golpe(w).is_empty():
+	if Armas.en_moto(w):
 		melee_st = {"w": w, "start": ahora(), "dur": float(Armas.WEAPONS[w].Cooldown)}
 
 
@@ -2608,18 +2585,12 @@ func update_rig(dt: float) -> void:
 	if rec != null:
 		rec_p = clampf((now - float(rec.t0)) / float(rec.dur), 0.0, 1.0)
 		rec_sq = Rbx.smooth(rec_p / 0.38) * (1.0 - Rbx.smooth((rec_p - 0.52) / 0.4))
-	# golpe cuerpo a cuerpo en curso: giro de hombros, inclinación y acometida del cuerpo
-	var mel_twist := 0.0
-	var mel_lean := 0.0
-	var mel_lunge := 0.0
+	# A pie, toda la pose procede del clip. Sobre la moto queda libre una mano.
 	var mel_t := -1.0
-	var mel_keys := {}
-	if melee_st != null and now - float(melee_st.start) < float(melee_st.dur) and J.arsenal.equipado == melee_st.w:
-		mel_keys = Armas.golpe(melee_st.w)
-		mel_t = (now - float(melee_st.start)) * (float(mel_keys.dur) / float(melee_st.dur))
-		mel_twist = Rbx.sample(mel_keys.twist, mel_t)
-		mel_lean = Rbx.sample(mel_keys.lean, mel_t)
-		mel_lunge = Rbx.sample(mel_keys.lunge, mel_t)
+	if melee_st != null and J.moto != null and J.arsenal.equipado == melee_st.w and now - float(melee_st.start) < float(melee_st.dur):
+		mel_t = maxf(float(melee_st.get("contacto_u", 0.0)), (now - float(melee_st.start)) / float(melee_st.dur))
+	else:
+		melee_st = null
 	_paso_cc(now, dt)
 	if L.jumpPrep != null and grounded:
 		var k: float = (now - L.jumpPrep) / maxf(0.01, jugador._despegue - L.jumpPrep)
@@ -3224,9 +3195,9 @@ func update_rig(dt: float) -> void:
 		# acometida del golpe: la cadera avanza, baja un poco y gira con los hombros
 		# combate cuerpo a cuerpo (CombateCC): la cadera baja en guardia, avanza al empujar y patear
 		var ccp := cc_pose
-		Mr.transform = Rbx.cf(-ln * 0.14 + cic_x + float(ccp.get("cad_x", 0.0)), -pelvis_drop + bob - crouch - absf(ln) * 0.06 - mel_lunge * 0.22 + float(ccp.get("cad_y", 0.0)),
-			-mel_lunge * 0.35 + cic_z + float(ccp.get("cad_z", 0.0))) \
-			* Rbx.ang(pelvis_pitch + cic_p + float(ccp.get("pel_p", 0.0)), pelvis_yaw + mel_twist * 0.35 + cic_y + float(ccp.get("pel_y", 0.0)), pelvis_roll + leanR * 0.3 + cic_r + float(ccp.get("pel_r", 0.0)))
+		Mr.transform = Rbx.cf(-ln * 0.14 + cic_x + float(ccp.get("cad_x", 0.0)), -pelvis_drop + bob - crouch - absf(ln) * 0.06 + float(ccp.get("cad_y", 0.0)),
+			cic_z + float(ccp.get("cad_z", 0.0))) \
+			* Rbx.ang(pelvis_pitch + cic_p + float(ccp.get("pel_p", 0.0)), pelvis_yaw + cic_y + float(ccp.get("pel_y", 0.0)), pelvis_roll + leanR * 0.3 + cic_r + float(ccp.get("pel_r", 0.0)))
 		smooth_j(Mr, "Root", 16, dt)
 		pelvis_cf = fk(root_cf, Mr)
 		# con la pelvis ya colocada (con su inercia), el pie apoyado rueda lo justo para que la
@@ -3514,16 +3485,6 @@ func update_rig(dt: float) -> void:
 			or rec != null or not cambio_mochila.is_empty() or absf(ln) > 0.1:
 		marcha_lateral = 0.0
 	_torso_lateral = Rbx.damp(_torso_lateral, smoothstep(0.18, 0.62, marcha_lateral), 15.0, dt)
-	# Inclinar antes de calcular el pecho y resolver las manos sobre el arma.
-	if J.duelo.activo(J.reloj):
-		var esquiva := J.duelo.inclinacion(J)
-		waistP += esquiva.x
-		waistY += esquiva.y
-		waistR += esquiva.z
-		neckP -= esquiva.x * 0.55
-		neckY -= esquiva.y * 0.66
-		neckR -= esquiva.z * 0.62
-		_torso_lateral *= 1.0 - smoothstep(0.0, 0.16, esquiva.length())
 	var torso_erguido := yaw_cf.basis * Rbx.ang(-0.022 + breath * 0.60, 0.0, -0.02 * _transferencia_lateral).basis
 	var Mw: RigPersonaje.Motor = M.Waist
 	var pose_torso := Rbx.ang(0, waistY, 0) * Rbx.ang(waistP + breath, 0, waistR)
@@ -3749,7 +3710,6 @@ func update_rig(dt: float) -> void:
 			draw_st = {"t0": now, "tool": tool, "start": null}
 	var kick: float = S.kick.step(dt)
 	var kick_rot: float = S.kickRot.step(dt)
-	var melee_lean := 0.0
 	correr_libre = false
 	tool_shown = true
 	if tool == "" or w_cfg.get("Kind", "") != "Gun":
@@ -3849,13 +3809,7 @@ func update_rig(dt: float) -> void:
 			if reload_st != null and not reloading:
 				cancelar_recarga()
 		else:
-			if mel_t >= 0.0:
-				# el arma va con el pecho girado (si no, al girar los hombros el brazo se quedaría atrás)
-				target_rel = Rbx.ang(0, mel_twist * 0.9, 0) * _muestra_golpe(mel_keys.pose, mel_t)
-				speed_pose = 60.0
-				waistY += mel_twist
-				melee_lean = mel_lean
-			elif sprinting:
+			if sprinting:
 				target_rel = Armas.pose(tool, "SPRINT")
 				speed_pose = 8.0
 			else:
@@ -4082,12 +4036,12 @@ func update_rig(dt: float) -> void:
 		# Desde el asiento, el brazo derecho describe un arco exterior.
 		# Entrar y salir por la pose normal, sin soltar el manillar izquierdo.
 		if mt != null and mel_t >= 0.0 and kind == "Melee":
-			var fase := (now - float(melee_st.start)) / float(melee_st.dur)
-			var peso := smoothstep(0.0, 0.20, fase) * (1.0 - smoothstep(0.34, 0.68, fase))
-			var barrido := smoothstep(0.10, 0.44, fase)
-			var giro := lerpf(-0.86, -2.22, barrido)
-			var mano := Vector3(2.45, lerpf(0.58, -0.84, barrido), lerpf(-1.35, 0.4, barrido))
-			var arco := chest_yaw_base * Rbx.cfp(mano) * Rbx.ang(-0.3, giro, 0)
+			var contacto := float(Armas.WEAPONS[tool].HitTime) * 0.6 / float(melee_st.dur)
+			var peso := smoothstep(0.0, contacto, mel_t) * (1.0 - smoothstep(contacto + 0.09, 0.85, mel_t))
+			var barrido := smoothstep(0.0, contacto * 2.0, mel_t)
+			var giro := lerpf(-0.63, -2.48, barrido)
+			var mano := Vector3(1.65 + 0.79 * sin(PI * barrido), lerpf(0.85, -0.88, barrido), lerpf(-1.48, 0.74, barrido))
+			var arco := chest_yaw_base * Rbx.cfp(mano) * Rbx.ang(0.15 - barrido * 0.68, giro, -0.12)
 			handle_cf = handle_cf.interpolate_with(arco, peso)
 		# mano derecha: la que sostiene el arma
 		var hand_cf: Transform3D = handle_cf * Armas.grip(tool) * Armas.grip_att().affine_inverse()
@@ -4188,7 +4142,6 @@ func update_rig(dt: float) -> void:
 			blade = Rbx.damp(blade, 0.0, 8, dt)
 		waistY -= blade
 		neckY += blade * 0.9
-	waistP += melee_lean
 	# SIN ARMA en guardia / bloqueando / empujando / pateando: los dos brazos con las poses de Blender (CombateCC)
 	if tool == "" and cc_w > 0.001 and cc_pose.has("mr_x") and va == null and pb < 0.5 and mt == null:
 		hand_ik.R = _cc_mano("mr_", "pr_", chest_yaw_base, cc_w)

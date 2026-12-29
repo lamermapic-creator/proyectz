@@ -1,10 +1,18 @@
-## Combate cercano, esquiva y contraataque
+## Combate cuerpo a cuerpo con fijación de rival
+
+- Mantén **clic derecho** o **LT/L2** con los puños o un arma blanca para fijar un rival visible. Un aro marca su pecho. Usa la rueda o la cruceta izquierda y derecha para cambiar de rival. Con A/D rodeas al rival y con W/S controlas la distancia. Las armas de fuego mantienen la puntería manual.
+- **Clic izquierdo** o **RT/R2** encadena golpes. El personaje alterna manos y elige la trayectoria según la distancia y el lado del rival. Cambiar de objetivo durante el golpe se aplica al siguiente ataque. El daño sigue exigiendo contacto.
+- Se eliminó la esquiva. **RB/R1** vuelve a cambiar el hombro a pie. Se conservan la guardia, el bloqueo, la parada, el contraataque, los empujones y las patadas.
+- Se reemplazaron las animaciones por 37 acciones de Blender. Hay seis puñetazos, quince ataques con armas blancas, diez empujones, cuatro patadas, un remate y un pisotón. La pausa de impacto mantiene la pose sin rebobinarla.
+- [Combinación de puños y patada en Godot](docs/capturas/combate-anclado.mp4) a velocidad normal y al 40 %.
+
+## Versión anterior del combate cercano con esquiva y contraataque
 
 - Pulsa **T** o el **botón lateral 4** del ratón y elige dirección con WASD. Con mando, usa **RB/R1** sin apuntar y la palanca izquierda. Sin dirección das un paso atrás. Al apuntar, RB/R1 sigue cambiando el hombro.
 - Cuando el zombi prepara un golpe, fija la dirección antes de lanzarlo. Si te apartas a tiempo o haces una parada con guardia y Espacio, tienes 0,86 s para devolver el golpe a ese rival. Puedes pedir el ataque o la patada durante la segunda parte del paso. Si te quedas contra una pared, el golpe todavía puede alcanzarte.
 - Los puñetazos ajustan el paso a la distancia y al movimiento. La mano tiene que tocar al enemigo. Encadenar impactos rompe el equilibrio y empujar a un zombi contra una pared puede hacerle daño.
 - Un disparo con suficiente fuerza a un brazo o una pierna interrumpe el ataque. Una pierna herida facilita el derribo. También puedes acercarte agachado por la espalda de un zombi desprevenido y derribarlo con un golpe. El ruido del impacto puede atraer a otros.
-- [Esquiva y contraataque en Godot](docs/capturas/duelo.mp4) a velocidad normal y al 40 %.
+- [Esquiva y contraataque en Godot](https://github.com/lamermapic-creator/proyectz/blob/0558520b1d094da8d042e38b09f2a7cad3c438d7/docs/capturas/duelo.mp4) a velocidad normal y al 40 %.
 
 ## Chorros de sangre procedurales
 

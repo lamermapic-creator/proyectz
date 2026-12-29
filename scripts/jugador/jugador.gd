@@ -411,7 +411,7 @@ func _update_hud() -> void:
 			+ "C · Agacharse       Z · Tumbarse       Q/E · Asomarse       V · Hombro\n"
 			+ "Clic der/izq · Apuntar o guardia / atacar       G · Patada       R · Recargar\n"
 			+ "Tab · Rueda       I · Inventario       F · Interactuar       X · Apoyar arma\n"
-			+ "Guardia + Espacio · Bloqueo / empujón      T o RB/R1 sin apuntar · Esquiva      Esc · Pausa\n"
+			+ "Guardia + Espacio · Bloqueo / empujón      Guardia + rueda o ←/→ del mando · Cambiar rival      Esc · Pausa\n"
 			+ "Colgado: A/D · Moverse, Espacio · Subir, S · Soltarse       Rueda del ratón · Cámara"
 			+ ("\nF1 · Trucos       F4/F5 · Estamina/balas infinitas       F6–F8 · Ruido/oído/vista" if OS.is_debug_build() else ""))
 
@@ -437,8 +437,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		_correr_mando = not _correr_mando
 		get_viewport().set_input_as_handled()
 		return
+	if e is InputEventJoypadButton and e.pressed and duelo.anclado() and not arsenal.interfaz.abierto() \
+			and e.button_index in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+		duelo.cambiar(1 if e.button_index == JOY_BUTTON_DPAD_RIGHT else -1)
+		get_viewport().set_input_as_handled()
+		return
 	var botones := {JOY_BUTTON_A: KEY_SPACE, JOY_BUTTON_B: KEY_C, JOY_BUTTON_Y: KEY_F,
-		JOY_BUTTON_DPAD_UP: KEY_Z, JOY_BUTTON_RIGHT_STICK: KEY_G, JOY_BUTTON_RIGHT_SHOULDER: KEY_V if aiming else KEY_T}
+		JOY_BUTTON_DPAD_UP: KEY_Z, JOY_BUTTON_RIGHT_STICK: KEY_G, JOY_BUTTON_RIGHT_SHOULDER: KEY_V}
 	if moto != null:
 		botones[JOY_BUTTON_RIGHT_STICK] = KEY_L
 		botones.erase(JOY_BUTTON_RIGHT_SHOULDER)
@@ -446,14 +451,17 @@ func _unhandled_input(e: InputEvent) -> void:
 	if arsenal.interfaz.abierto() or not arsenal.cambio_mochila.is_empty():
 		return
 	if e is InputEventMouseButton:
-		if e.button_index == MOUSE_BUTTON_XBUTTON1 and e.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			duelo.esquivar(self, _leer_movimiento())
-		elif e.button_index == MOUSE_BUTTON_RIGHT:
+		if e.button_index == MOUSE_BUTTON_RIGHT:
 			_apuntar_pedido = e.pressed
 			if e.pressed and L.sprinting:
 				_carrera_hasta = ahora() + PAUSA_TRAS_CARRERA
 			aiming = e.pressed and _puede_apuntar()
-		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and not free_mouse:
+			if duelo.anclado():
+				duelo.cambiar(1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+				return
+			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+				return
 			# rueda: acercar / alejar la cámara (no cambia la distancia al apuntar)
 			var paso := -ZOOM_PASO if e.button_index == MOUSE_BUTTON_WHEEL_UP else ZOOM_PASO
 			zoom_cam = clampf(zoom_cam + paso, ZOOM_MIN, ZOOM_MAX)
@@ -479,8 +487,6 @@ func _unhandled_input(e: InputEvent) -> void:
 			return
 		if e.pressed:
 			match k:
-				KEY_T:
-					duelo.esquivar(self, _leer_movimiento())
 				KEY_F:
 					# subir a una moto cercana (o levantarla si está tirada); si no, F es recoger (Arsenal)
 					var mc := moto_cercana()
@@ -931,8 +937,6 @@ func _rumbo_guardia() -> float:
 
 
 func jump_or_vault() -> void:
-	if duelo.activo(reloj):
-		return
 	if health <= 0 or vaulting != null or L.knocked or L.gettingUp:
 		return
 	if stance != 0 or levantando_moto != null or ahora() - jump_prep_t < 0.3 or colgado != null or moto != null or ragdoll != null:
@@ -1410,6 +1414,8 @@ func _physics_process(dt: float) -> void:
 			_paso_salud(dt)
 			return
 	move_direction = _leer_movimiento() if health > 0 else Vector3.ZERO
+	if duelo.anclado():
+		move_direction = duelo.desplazar(self, move_direction)
 	if health > 0:
 		_corregir_postura_agua()
 	if levantando_moto != null:
@@ -1451,8 +1457,7 @@ var invencible := false # truco: no recibe daño
 
 ## pone al jugador de pie en "pies" (studs) mirando hacia "giro"; suelta la cornisa o el salto en curso
 func teletransportar(pies: Vector3, giro: float) -> void:
-	duelo.direccion = Vector3.ZERO
-	duelo.rival = null
+	duelo.soltar()
 	_cancelar_levantar_moto()
 	if ragdoll != null:
 		ragdoll.terminar(0.0)
@@ -1668,7 +1673,10 @@ func update_character(dt: float) -> void:
 	# estamina y velocidad
 	var moving := move_direction.length() > 0.1
 	if _apuntar_pedido:
-		aiming = _puede_apuntar() and (arsenal.cfg().get("Kind", "") == "Gun" or Rbx.flat(vel_real).length() <= C.PLAYER.WalkSpeed * 1.1)
+		# La zancada del golpe puede superar momentáneamente el paso normal.
+		# No confundir ese impulso con una carrera y perder al rival.
+		aiming = _puede_apuntar() and (arsenal.cc.accion != null or arsenal.es_arma_fuego() \
+			or Rbx.flat(vel_real).length() <= C.PLAYER.WalkSpeed * 1.1)
 	var want_sprint: bool = (Input.is_physical_key_pressed(KEY_SHIFT) or _correr_mando) and moving and not aiming and not _apuntar_pedido and ahora() >= _frenar_combate_hasta and (not firing or arsenal.cfg().get("Slot", "") == "Corta")
 	if arsenal.cc.accion != null and arsenal.cc.accion.tipo in ["patada", "pisoton"]:
 		want_sprint = false
@@ -1768,8 +1776,8 @@ func update_character(dt: float) -> void:
 	# una pared en ese lado limita cuánto te puedes asomar
 	var lean_in := 0.0
 	if stance != 2 and not sprinting and not L.knocked and not free_mouse:
-		if Input.is_physical_key_pressed(KEY_Q) or Mando.pulsado(JOY_BUTTON_DPAD_LEFT): lean_in -= 1
-		if Input.is_physical_key_pressed(KEY_E) or Mando.pulsado(JOY_BUTTON_DPAD_RIGHT): lean_in += 1
+		if Input.is_physical_key_pressed(KEY_Q) or (not duelo.anclado() and Mando.pulsado(JOY_BUTTON_DPAD_LEFT)): lean_in -= 1
+		if Input.is_physical_key_pressed(KEY_E) or (not duelo.anclado() and Mando.pulsado(JOY_BUTTON_DPAD_RIGHT)): lean_in += 1
 	if lean_in != 0:
 		var chest := global_position + Vector3(0, 1.2, 0)
 		var dir_r := Rbx.right(Rbx.ang(0, yaw, 0)) * lean_in
@@ -1900,17 +1908,15 @@ func update_character(dt: float) -> void:
 				var lado_m := 0.35 if arsenal.recogiendo.mano == "R" else -0.35
 				var ty := atan2(-dv.x, -dv.z) + lado_m
 				rotation = Vector3(0, cy + Rbx.wrap_a(ty - cy) * minf(1, dt * 8), 0)
-		elif duelo.activo(reloj) or arsenal.cc.accion != null:
-			# El paso conserva el frente. Al atacar, corregir solo durante la preparación.
+		elif arsenal.cc.accion != null:
+			# No redirigir un puño que ya salió, aunque se cambie de rival.
 			var objetivo := arsenal.impacto.rumbo_preparacion(reloj)
-			if duelo.activo(reloj) and not aiming and not firing and duelo.vulnerable(duelo.rival, reloj):
-				var hacia := Rbx.flat(duelo.rival.global_position - global_position)
-				if hacia.normalized().dot(Rbx.look(root_cf())) > 0.25:
-					objetivo = atan2(-hacia.x, -hacia.z)
 			if is_finite(objetivo):
 				_girar_cuerpo_hacia(objetivo, dt, 16.0)
 			else:
 				_vel_giro_cuerpo = 0.0
+		elif duelo.anclado():
+			_girar_cuerpo_hacia(duelo.rumbo(self), dt, 10.0)
 		elif (not sprinting or _salto_recto) and (aiming or arsenal.armado()):
 			# Con el arma en mano, el torso sigue la mira también durante el salto.
 			var yaw_apuntado := _rumbo_guardia()
@@ -1937,7 +1943,7 @@ func update_character(dt: float) -> void:
 	L.stanceT = stance_change_t
 	L.stanceFrom = stance_from
 	L.proneP = prone_p
-	L.yaw = rotation.y if sprinting and not firing else yaw
+	L.yaw = rotation.y if duelo.anclado() or (sprinting and not firing) else yaw
 	L.supine = supine
 	if L.levanta_arriba != null and (stance == 2 or prone_p <= 0.001):
 		L.levanta_arriba = null
@@ -2048,11 +2054,7 @@ func humanoid_step(dt: float) -> void:
 	var v := velocity
 	var mov: Vector3 = move_direction if _move_override == null else _move_override
 	var horiz := mov * walk_speed
-	if duelo.activo(reloj) and estado == "Running":
-		horiz = duelo.velocidad(reloj, dt, horiz)
-		_vel_inercia = horiz
-		cur_move = horiz.length()
-	elif estado == "Running" and _move_override == null and vaulting == null and colgado == null:
+	if estado == "Running" and _move_override == null and vaulting == null and colgado == null:
 		# Solo frenar la componente que entra en la pared. Permite deslizarse
 		# junto a una fachada manteniendo la velocidad paralela al muro.
 		if horiz.length_squared() > 0.01 and stance != 2:
@@ -2198,8 +2200,11 @@ func _consumir_giro(dt: float) -> void:
 			rapidez *= cam_fov / 62.0
 		_mouse_delta += giro * Vector2(1.0, 0.78) * rapidez * dt
 	if _mouse_delta.length() > 0.0005:
-		_moto_raton_t = now_t
+		_ultimo_giro_manual = now_t
 	if alive and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if duelo.anclado() and now_t - _ultimo_giro_manual > 0.28:
+			var diferencia := Rbx.wrap_a(duelo.rumbo(self) - yaw)
+			yaw += clampf(diferencia * (1.0 - exp(-4.5 * dt)), -1.8 * dt, 1.8 * dt)
 		yaw -= _mouse_delta.x
 		pitch = clampf(pitch - _mouse_delta.y, -1.35, 1.2)
 		# tumbado boca abajo no puedes mirar muy arriba (si insistes, el personaje rueda boca arriba)
@@ -2224,7 +2229,7 @@ func update_camera(dt: float) -> void:
 	# en la moto: si no tocas el ratón, la cámara vuelve sola detrás de la moto (como en un vehículo)
 	var en_moto := moto != null
 	var v_moto := absf(moto.velocidad()) if en_moto else 0.0
-	if en_moto and alive and not aiming and not firing and now_t - _moto_raton_t > 0.9 and v_moto > 0.5:
+	if en_moto and alive and not aiming and not firing and now_t - _ultimo_giro_manual > 0.9 and v_moto > 0.5:
 		# (entra poco a poco con la velocidad: sin saltos al arrancar o casi parado)
 		var k_c := (1.0 - exp(-dt * clampf(v_moto / 8.0, 1.6, 3.2))) * clampf((v_moto - 0.5) / 4.0, 0.0, 1.0)
 		yaw = yaw + Rbx.wrap_a(moto.rumbo - yaw) * k_c
@@ -2262,7 +2267,7 @@ func update_camera(dt: float) -> void:
 	# contra una pared con Shift pulsado el personaje se para y la cámara también
 	var vel_h := Vector2(vel_real.x, vel_real.z).length()
 	var sprinting: bool = walk_speed > C.PLAYER.WalkSpeed + 1 and vel_h > C.PLAYER.WalkSpeed + 1 and not en_moto
-	var dist := 5.2 if aiming else (9.5 if sprinting else 8.5)
+	var dist := 7.7 if duelo.anclado() else (5.2 if aiming else (9.5 if sprinting else 8.5))
 	if en_moto:
 		# más lejos y más campo de visión cuanto más deprisa (sensación de velocidad)
 		dist = 6.0 if aiming else 8.5 + clampf(v_moto / 72.0, 0.0, 1.0) * 2.5
@@ -2275,7 +2280,7 @@ func update_camera(dt: float) -> void:
 	rest_cam = Rbx.damp(rest_cam, 1.0 if (arsenal.rest != null and alive and not en_moto) else 0.0, 6.0, dt)
 	if rest_cam > 0.001:
 		dist = lerpf(dist, REST_CAM_DIST_TUMBADO if stance == 2 else REST_CAM_DIST, rest_cam)
-	var fov := (62.0 if aiming else (76.0 if sprinting else 70.0)) + (Opciones.fov - 70.0)
+	var fov := (69.0 if duelo.anclado() else (62.0 if aiming else (76.0 if sprinting else 70.0))) + (Opciones.fov - 70.0)
 	if rest_cam > 0.001:
 		fov = lerpf(fov, REST_CAM_FOV + (Opciones.fov - 70.0), rest_cam)
 	if en_moto and not aiming:
@@ -2453,7 +2458,7 @@ func update_camera(dt: float) -> void:
 var moto: Moto = null
 var _moto_t0 := -9.0
 var _moto_desde := Transform3D.IDENTITY
-var _moto_raton_t := -9.0
+var _ultimo_giro_manual := -9.0
 var _moto_v_prev := 0.0
 var _moto_acel := 0.0
 var _cam_roll_moto := 0.0
@@ -2543,7 +2548,7 @@ func subir_moto(m: Moto, desde_f := false) -> void:
 	_moto_acel = 0.0
 	_moto_v_prev = m.velocidad()
 	_moto_parada = absf(_moto_v_prev) < 1.4
-	_moto_raton_t = -9.0
+	_ultimo_giro_manual = -9.0
 	_vel_inercia = Vector3.ZERO
 	velocity = Vector3.ZERO
 	L.moto = _estado_moto(0.0)

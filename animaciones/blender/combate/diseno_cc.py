@@ -71,408 +71,252 @@ def une(*ds):
 	return r
 
 
-# palma hacia delante (empujar): dedos arriba, dorso hacia el cuerpo
-PALMA_D, PALMA_B = (0.0, 1.0, -0.15), (0.0, 0.15, 1.0)
-# antebrazo de lado delante de la cara (bloquear con el brazo): dedos hacia el otro lado, dorso hacia delante
-BARRA_L_D, BARRA_L_B = (1.0, 0.15, 0.0), (0.0, 0.1, -1.0)
-
-# ---------------------------------------------------------------- GUARDIA (clic derecho con arma blanca o sin arma)
-# Puños delante de la cara, el izquierdo adelantado (guardia de boxeo), hombros algo girados, rodillas flexionadas.
-GUARDIA = {
-	"manos": une(
-		mano("R", (0.42, 0.62, -1.5), (1.4, -1.5, 0.0)),
-		mano("L", (-0.3, 0.7, -1.85), (-1.3, -1.5, -0.3)),
-		cuerpo(cin=(-0.22, -0.08, 0), cue=(0.2, 0.1, 0), cad=(0, -0.24, 0.06))),
-	# cuchillo adelante a la altura del pecho, la izquierda guardando la cara
-	"corta": une(
-		arma((0.5, 0.32, -1.22), (-0.08, 0.35, -0.93), (0, 0.93, 0.35), (1.8, -1.2, 0.4)),
-		mano("L", (-0.3, 0.8, -1.55), (-1.4, -1.3, -0.5)),
-		cuerpo(cin=(-0.2, -0.1, 0), cue=(0.18, 0.1, 0), cad=(0, -0.32, 0))),
-	# arma larga levantada delante del hombro derecho, lista para golpear o parar (la izquierda en el arma si es
-	# de dos manos; si no, guardando)
-	"larga": une(
-		arma((0.55, 0.42, -0.98), (-0.25, 0.85, -0.45), (0.1, 0.45, 0.88), (1.8, -1.0, 0.5)),
-		mano("L", (-0.34, 0.78, -1.45), (-1.4, -1.3, -0.5)),
-		cuerpo(cin=(-0.15, -0.06, 0), cue=(0.13, 0.06, 0), cad=(0, -0.26, 0))),
-}
-
-# ---------------------------------------------------------------- BLOQUEO (clic derecho + Espacio mantenido)
-BLOQUEO = {
-	# antebrazos delante de la cara, codos juntos y abajo, el cuerpo encogido
-	"manos": une(
-		mano("R", (0.26, 1.12, -1.02), (0.8, -1.4, -1.3)),
-		mano("L", (-0.26, 1.14, -1.06), (-0.8, -1.4, -1.3)),
-		cuerpo(cin=(-0.08, -0.16, 0), cue=(0.06, 0.02, 0), cad=(0, -0.38, 0))),
-	# el cuchillo en alto delante (la hoja hacia delante) y el antebrazo izquierdo cubriendo la cara
-	"corta": une(
-		arma((0.42, 0.98, -0.9), (-0.15, 0.25, -0.96), (0, 0.97, 0.25), (1.5, -0.6, -0.3)),
-		mano("L", (-0.26, 1.14, -1.06), (-0.8, -1.4, -1.3)),
-		cuerpo(cin=(-0.1, -0.15, 0), cue=(0.08, 0.03, 0), cad=(0, -0.38, 0))),
-	# el arma atravesada en alto, a dos manos (para el golpe con el mango / la hoja de plano)
-	"larga": une(
-		arma((0.62, 1.05, -1.02), (-1.0, 0.12, -0.05), (0.12, 1.0, 0.0), (1.5, -0.8, 0.3)),
-		{"pl_x": -1.5, "pl_y": -0.8, "pl_z": 0.3},
-		cuerpo(cin=(-0.05, -0.12, 0), cue=(0.04, 0.02, 0), cad=(0, -0.36, 0))),
-	# pistola recogida junto al pecho (apuntando delante, no se la quitan) y el antebrazo izquierdo de través
-	"fuego_corta": une(
-		arma((0.48, 0.05, -0.72), (0, -0.15, -0.99), (0, 0.99, -0.15), (1.7, -1.0, 0.6)),
-		mano("L", (0.05, 1.12, -1.0), (-1.7, 0.5, -0.1), BARRA_L_D, BARRA_L_B, 0.8),
-		cuerpo(cin=(-0.12, -0.14, 0), cue=(0.1, 0.04, 0), cad=(0, -0.36, 0))),
-	# el arma larga atravesada en alto delante de la cara (para el golpe con el arma)
-	"fuego_larga": une(
-		arma((0.75, 1.0, -1.08), (-1.0, 0.06, 0.0), (0.06, 1.0, 0.0), (1.5, -0.9, 0.3)),
-		{"pl_x": -1.5, "pl_y": -0.9, "pl_z": 0.3},
-		cuerpo(cin=(-0.05, -0.12, 0), cue=(0.04, 0.02, 0), cad=(0, -0.36, 0))),
-}
-
-# ---------------------------------------------------------------- acciones por claves
-# Cada acción: dur (s), golpe (fracción en que llega el impacto), claves [(t, {canales}), ...] con t de 0 a 1.
-# La primera y la última clave son la pose de partida (guardia o arma lista): el juego mezcla con la pose de verdad
-# al empezar y al terminar. Los canales que no están en una clave siguen como en la anterior.
-
-
-def _accion(dur, golpe, claves, **extra):
-	d = {"dur": dur, "golpe": golpe, "claves": claves}
-	d.update(extra)
-	return d
-
-
-G = GUARDIA
-B = BLOQUEO
-
-EMPUJON = {
-	"manos": [
-		# (2026-11-08, 2: más agresivos) 1) a dos manos al pecho: carga con los codos atrás y el cuerpo encogido y sale
-		# de golpe con todo el peso (las manos, el tronco y la cadera a la vez)
-		_accion(0.55, 0.38, [
-			(0.0, G["manos"]),
-			(0.26, une(mano("R", (0.46, 0.34, -0.6), (1.4, -1.0, 1.0), PALMA_D, PALMA_B), mano("L", (-0.46, 0.34, -0.62), (-1.4, -1.0, 1.0), PALMA_D, PALMA_B),
-				cuerpo(cin=(0, 0.06, 0), cue=(0, -0.02, 0), cad=(0, -0.34, 0.12)), {"avance": 0.0})),
-			(0.38, une(mano("R", (0.32, 0.42, -2.06), (1.3, -0.7, 0.0), PALMA_D, PALMA_B), mano("L", (-0.32, 0.42, -2.06), (-1.3, -0.7, 0.0), PALMA_D, PALMA_B),
-				cuerpo(cin=(0, -0.4, 0), cue=(0, 0.32, 0), cad=(0, -0.2, -0.55)), {"avance": 0.4})),
-			(0.56, une(mano("R", (0.34, 0.44, -1.96), (1.3, -0.7, 0.0), PALMA_D, PALMA_B), mano("L", (-0.34, 0.44, -1.96), (-1.3, -0.7, 0.0), PALMA_D, PALMA_B),
-				cuerpo(cin=(0, -0.32, 0), cue=(0, 0.26, 0), cad=(0, -0.2, -0.45)), {"avance": 0.45})),
-			(1.0, une(G["manos"], {"avance": 0.45})),
-		]),
-		# 2) con el hombro: carga girando el tronco y revienta con el hombro y la palma derecha
-		_accion(0.55, 0.38, [
-			(0.0, G["manos"]),
-			(0.26, une(mano("R", (0.66, 0.4, -0.38), (1.6, -1.1, 0.8), PALMA_D, PALMA_B), mano("L", (-0.3, 0.78, -1.25), (-1.4, -1.3, -0.5)),
-				cuerpo(cin=(-0.58, 0.02, 0), cue=(0.5, 0.0, 0), cad=(0, -0.36, 0.1), pel=(0, -0.2, 0)), {"avance": 0.0})),
-			(0.38, une(mano("R", (0.08, 0.46, -2.08), (1.2, -0.6, -0.1), PALMA_D, PALMA_B), mano("L", (-0.44, 0.48, -1.7), (-1.4, -0.8, 0.0), PALMA_D, PALMA_B),
-				cuerpo(cin=(0.48, -0.32, 0), cue=(-0.42, 0.26, 0), cad=(0, -0.2, -0.52), pel=(0, 0.2, 0)), {"avance": 0.4})),
-			(0.56, une(mano("R", (0.14, 0.46, -1.96), (1.2, -0.6, -0.1), PALMA_D, PALMA_B), cuerpo(cin=(0.38, -0.26, 0), cue=(-0.33, 0.21, 0), cad=(0, -0.2, -0.42), pel=(0, 0.15, 0)), {"avance": 0.45})),
-			(1.0, une(G["manos"], {"avance": 0.45})),
-		]),
-		# 3) de abajo arriba: baja las manos, se agacha y empuja hacia arriba y adelante (levanta al otro)
-		_accion(0.58, 0.4, [
-			(0.0, G["manos"]),
-			(0.26, une(mano("R", (0.42, -0.05, -0.75), (1.4, -1.2, 0.6), PALMA_D, PALMA_B), mano("L", (-0.42, -0.05, -0.75), (-1.4, -1.2, 0.6), PALMA_D, PALMA_B),
-				cuerpo(cin=(0, -0.12, 0), cue=(0, 0.1, 0), cad=(0, -0.55, 0.05)), {"avance": 0.0})),
-			(0.4, une(mano("R", (0.3, 0.66, -1.98), (1.3, -0.9, 0.0), PALMA_D, PALMA_B), mano("L", (-0.3, 0.66, -1.98), (-1.3, -0.9, 0.0), PALMA_D, PALMA_B),
-				cuerpo(cin=(0, -0.26, 0), cue=(0, 0.2, 0), cad=(0, -0.08, -0.5)), {"avance": 0.42})),
-			(0.58, une(mano("R", (0.32, 0.7, -1.88), (1.3, -0.9, 0.0), PALMA_D, PALMA_B), mano("L", (-0.32, 0.7, -1.88), (-1.3, -0.9, 0.0), PALMA_D, PALMA_B),
-				cuerpo(cin=(0, -0.2, 0), cue=(0, 0.16, 0), cad=(0, -0.1, -0.42)), {"avance": 0.48})),
-			(1.0, une(G["manos"], {"avance": 0.48})),
-		]),
-	],
-	"corta": [
-		# 1) palma izquierda al pecho del otro, el cuchillo recogido y listo
-		_accion(0.58, 0.42, [
-			(0.0, G["corta"]),
-			(0.24, une(arma((0.58, 0.22, -0.78), (-0.05, 0.25, -0.97), (0, 0.97, 0.25), (1.8, -1.2, 0.6)),
-				mano("L", (-0.36, 0.58, -0.72), (-1.5, -1.2, 0.3), PALMA_D, PALMA_B),
-				cuerpo(cin=(0.12, -0.03, 0), cue=(-0.1, 0.04, 0), cad=(0, -0.3, 0.05)), {"avance": 0.0})),
-			(0.42, une(arma((0.6, 0.25, -0.82), (-0.05, 0.25, -0.97), (0, 0.97, 0.25)),
-				mano("L", (-0.18, 0.48, -2.0), (-1.4, -0.8, 0.1), PALMA_D, PALMA_B),
-				cuerpo(cin=(-0.36, -0.22, 0), cue=(0.32, 0.18, 0), cad=(0, -0.22, -0.42)), {"avance": 0.425})),
-			(0.6, une(mano("L", (-0.2, 0.48, -1.88), (-1.4, -0.8, 0.1), PALMA_D, PALMA_B), cuerpo(cin=(-0.3, -0.18, 0), cue=(0.26, 0.15, 0), cad=(0, -0.22, -0.34)), {"avance": 0.475})),
-			(1.0, une(G["corta"], {"avance": 0.475})),
-		]),
-		# 2) a dos manos: el puño del cuchillo y la palma izquierda a la vez
-		_accion(0.62, 0.44, [
-			(0.0, G["corta"]),
-			(0.24, une(arma((0.42, 0.48, -0.74), (0, 0.55, -0.83), (0, 0.83, 0.55), (1.6, -1.2, 0.4)),
-				mano("L", (-0.42, 0.56, -0.8), (-1.5, -1.2, 0.3), PALMA_D, PALMA_B),
-				cuerpo(cin=(0, -0.02, 0), cue=(0, 0.04, 0), cad=(0, -0.3, 0.05)), {"avance": 0.0})),
-			(0.44, une(arma((0.38, 0.55, -1.9), (0, 0.4, -0.92), (0, 0.92, 0.4), (1.4, -0.8, 0.2)),
-				mano("L", (-0.34, 0.44, -1.96), (-1.4, -0.8, 0.2), PALMA_D, PALMA_B),
-				cuerpo(cin=(0, -0.26, 0), cue=(0, 0.22, 0), cad=(0, -0.22, -0.45)), {"avance": 0.45})),
-			(0.6, une(arma((0.4, 0.56, -1.8), (0, 0.4, -0.92), (0, 0.92, 0.4)), cuerpo(cin=(0, -0.2, 0), cue=(0, 0.17, 0), cad=(0, -0.22, -0.35)), {"avance": 0.5})),
-			(1.0, une(G["corta"], {"avance": 0.5})),
-		]),
-	],
-	"larga": [
-		# 1) con el mango atravesado a dos manos, de frente (como una barra)
-		_accion(0.64, 0.44, [
-			(0.0, G["larga"]),
-			(0.24, une(arma((0.72, 0.5, -0.66), (-1.0, 0.08, 0.02), (0.08, 1.0, 0.0), (1.6, -1.1, 0.5)), {"pl_x": -1.6, "pl_y": -1.1, "pl_z": 0.5},
-				cuerpo(cin=(0, -0.02, 0), cue=(0, 0.04, 0), cad=(0, -0.3, 0.05)), {"avance": 0.0})),
-			(0.44, une(arma((0.72, 0.58, -1.78), (-1.0, 0.06, -0.04), (0.06, 1.0, 0.0), (1.4, -0.8, 0.2)), {"pl_x": -1.4, "pl_y": -0.8, "pl_z": 0.2},
-				cuerpo(cin=(0, -0.26, 0), cue=(0, 0.22, 0), cad=(0, -0.22, -0.45)), {"avance": 0.45})),
-			(0.6, une(arma((0.72, 0.58, -1.68), (-1.0, 0.06, -0.04), (0.06, 1.0, 0.0)), cuerpo(cin=(0, -0.2, 0), cue=(0, 0.17, 0), cad=(0, -0.22, -0.35)), {"avance": 0.5})),
-			(1.0, une(G["larga"], {"avance": 0.5})),
-		]),
-		# 2) golpe seco con el extremo del mango (el pomo) hacia delante
-		_accion(0.6, 0.42, [
-			(0.0, G["larga"]),
-			(0.24, une(arma((0.6, 0.32, -0.55), (-0.2, 0.96, 0.18), (0, -0.18, 0.98), (1.7, -1.2, 0.6)), {"pl_x": -1.6, "pl_y": -1.1, "pl_z": 0.4},
-				cuerpo(cin=(-0.2, -0.02, 0), cue=(0.18, 0.04, 0), cad=(0, -0.3, 0.05)), {"avance": 0.0})),
-			(0.42, une(arma((0.32, 0.42, -1.72), (-0.22, 0.9, 0.38), (0, -0.39, 0.92), (1.4, -0.8, 0.1)), {"pl_x": -1.4, "pl_y": -0.8, "pl_z": 0.1},
-				cuerpo(cin=(0.2, -0.24, 0), cue=(-0.18, 0.2, 0), cad=(0, -0.22, -0.42)), {"avance": 0.425})),
-			(0.6, une(arma((0.36, 0.42, -1.6), (-0.22, 0.9, 0.38), (0, -0.39, 0.92)), cuerpo(cin=(0.15, -0.18, 0), cue=(-0.13, 0.15, 0), cad=(0, -0.22, -0.33)), {"avance": 0.475})),
-			(1.0, une(G["larga"], {"avance": 0.475})),
-		]),
-	],
-	"fuego_corta": [
-		# 1) la pistola recogida junto al pecho y la palma izquierda empuja
-		_accion(0.58, 0.42, [
-			(0.0, {}),
-			(0.24, une(arma((0.5, 0.05, -0.7), (0, -0.15, -0.99), (0, 0.99, -0.15), (1.7, -1.1, 0.6)),
-				mano("L", (-0.36, 0.58, -0.72), (-1.5, -1.2, 0.3), PALMA_D, PALMA_B),
-				cuerpo(cin=(0.12, -0.03, 0), cue=(-0.1, 0.04, 0), cad=(0, -0.3, 0.05)), {"avance": 0.0})),
-			(0.42, une(arma((0.52, 0.06, -0.74), (0, -0.15, -0.99), (0, 0.99, -0.15)),
-				mano("L", (-0.18, 0.48, -2.0), (-1.4, -0.8, 0.1), PALMA_D, PALMA_B),
-				cuerpo(cin=(-0.36, -0.22, 0), cue=(0.32, 0.18, 0), cad=(0, -0.22, -0.42)), {"avance": 0.425})),
-			(0.6, une(mano("L", (-0.2, 0.48, -1.88), (-1.4, -0.8, 0.1), PALMA_D, PALMA_B), cuerpo(cin=(-0.3, -0.18, 0), cue=(0.26, 0.15, 0), cad=(0, -0.22, -0.34)), {"avance": 0.475})),
-			(1.0, {"avance": 0.475}),
-		]),
-		# 2) con el antebrazo izquierdo de través (como una barra), la pistola recogida
-		_accion(0.6, 0.42, [
-			(0.0, {}),
-			(0.24, une(arma((0.5, 0.05, -0.7), (0, -0.15, -0.99), (0, 0.99, -0.15), (1.7, -1.1, 0.6)),
-				mano("L", (0.1, 0.72, -0.7), (-1.6, 0.4, 0.2), BARRA_L_D, BARRA_L_B, 0.8),
-				cuerpo(cin=(0.2, -0.03, 0), cue=(-0.18, 0.04, 0), cad=(0, -0.3, 0.05)), {"avance": 0.0})),
-			(0.42, une(arma((0.52, 0.06, -0.74), (0, -0.15, -0.99), (0, 0.99, -0.15)),
-				mano("L", (0.15, 0.78, -1.62), (-1.6, 0.6, -0.4), BARRA_L_D, BARRA_L_B, 0.8),
-				cuerpo(cin=(-0.3, -0.22, 0), cue=(0.27, 0.18, 0), cad=(0, -0.22, -0.42)), {"avance": 0.425})),
-			(0.6, une(mano("L", (0.12, 0.78, -1.52), (-1.6, 0.6, -0.4), BARRA_L_D, BARRA_L_B, 0.8), cuerpo(cin=(-0.24, -0.17, 0), cue=(0.21, 0.14, 0), cad=(0, -0.22, -0.33)), {"avance": 0.475})),
-			(1.0, {"avance": 0.475}),
-		]),
-	],
-	"fuego_larga": [
-		# 1) con el arma atravesada a dos manos, de frente
-		_accion(0.64, 0.44, [
-			(0.0, {}),
-			(0.24, une(arma((0.8, 0.42, -0.66), (-1.0, 0.1, 0.02), (0.1, 1.0, 0.0), (1.6, -1.1, 0.5)), {"pl_x": -1.6, "pl_y": -1.1, "pl_z": 0.5},
-				cuerpo(cin=(0, -0.02, 0), cue=(0, 0.04, 0), cad=(0, -0.3, 0.05)), {"avance": 0.0})),
-			(0.44, une(arma((0.8, 0.5, -1.72), (-1.0, 0.08, -0.04), (0.08, 1.0, 0.0), (1.4, -0.8, 0.2)), {"pl_x": -1.4, "pl_y": -0.8, "pl_z": 0.2},
-				cuerpo(cin=(0, -0.26, 0), cue=(0, 0.22, 0), cad=(0, -0.22, -0.45)), {"avance": 0.45})),
-			(0.6, une(arma((0.8, 0.5, -1.62), (-1.0, 0.08, -0.04), (0.08, 1.0, 0.0)), cuerpo(cin=(0, -0.2, 0), cue=(0, 0.17, 0), cad=(0, -0.22, -0.35)), {"avance": 0.5})),
-			(1.0, {"avance": 0.5}),
-		]),
-		# 2) culatazo: gira el arma, el cañón hacia atrás por encima del hombro y la culata adelante
-		_accion(0.66, 0.46, [
-			(0.0, {}),
-			(0.26, une(arma((0.62, 0.3, -0.42), (0.3, 0.2, 0.93), (0, 0.98, -0.2), (1.8, -1.0, 0.5)), {"pl_x": -1.4, "pl_y": -1.2, "pl_z": -0.4},
-				cuerpo(cin=(-0.3, -0.02, 0), cue=(0.27, 0.04, 0), cad=(0, -0.3, 0.05)), {"avance": 0.0})),
-			(0.46, une(arma((0.42, 0.58, -1.32), (0.15, 0.55, 0.82), (0, 0.83, -0.56), (1.5, -0.6, 0.2)), {"pl_x": -1.3, "pl_y": -1.0, "pl_z": -0.6},
-				cuerpo(cin=(0.25, -0.24, 0), cue=(-0.22, 0.2, 0), cad=(0, -0.22, -0.42)), {"avance": 0.425})),
-			(0.62, une(arma((0.46, 0.56, -1.2), (0.15, 0.55, 0.82), (0, 0.83, -0.56)), cuerpo(cin=(0.2, -0.18, 0), cue=(-0.17, 0.15, 0), cad=(0, -0.22, -0.33)), {"avance": 0.475})),
-			(1.0, {"avance": 0.475}),
-		]),
-	],
-}
-
-# ---------------------------------------------------------------- PATADAS (G, con cualquier arma)
-# (2026-11-08, 2: "mucho más lanzadas, que empujen") Patada frontal de empuje: recoge la rodilla de golpe, la pierna
-# sale ENTERA (tobillo a ~2,5 de la cadera) con la planta por delante, la cadera se va hacia delante y la pelvis se
-# abre (pel_p +) mientras el tronco se echa atrás; aguanta empujando A TRAVÉS del blanco (la cadera sigue avanzando con
-# la pierna estirada) y recoge. Los brazos solo cuentan sin arma: el del lado de la pierna se va atrás para equilibrar.
-_R = (0.05, 0.6, -4.0)   # rodilla hacia delante y arriba
-_L = (-0.05, 0.6, -4.0)
-
-
-def _patada(lado, dur, golpe, recoge, sale, empuja, cuerpo_sale, cuerpo_empuja, brazos, avance, **extra):
-	"""claves comunes: apoyo, carga, recoge (rodilla arriba), sale (pierna estirada = impacto), empuja (sigue
-	estirada mientras la cadera empuja), recoge otra vez y apoya"""
-	R_ = _R if lado == "R" else _L
-	s = 1.0 if lado == "R" else -1.0
-	br_carga, br_sale = brazos
-	return _accion(dur, golpe, [
-		(0.0, une(pie((0, -2.53, -0.1), 0.0, R_, 0.0), cuerpo(), {"avance": 0.0})),
-		(0.08, une(pie((0.02 * s, -2.3, -0.15), 0.05, R_, 0.5), cuerpo(cin=(0, 0.04, 0), cad=(0, -0.18, 0.06)), {"avance": 0.0})),
-		(0.2, une(pie(recoge[0], recoge[1], R_, 1.0), cuerpo(cin=(0.06 * s, 0.16, 0), cue=(-0.05 * s, -0.13, 0), cad=(0, -0.08, 0.06), pel=(0.14, 0.06 * s, 0)),
-			br_carga, {"avance": avance * 0.15})),
-		(golpe, une(pie(sale[0], sale[1], R_, 1.0), cuerpo_sale, br_sale, {"avance": avance * 0.65})),
-		(golpe + 0.14, une(pie(empuja[0], empuja[1], R_, 1.0), cuerpo_empuja, br_sale, {"avance": avance})),
-		(golpe + 0.3, une(pie(recoge[0], recoge[1] * 0.8, R_, 1.0), cuerpo(cin=(0.04 * s, 0.12, 0), cue=(-0.03 * s, -0.1, 0), cad=(0, -0.1, -0.05), pel=(0.1, 0.04 * s, 0)), br_carga, {"avance": avance})),
-		(0.86, une(pie((0.02 * s, -2.32, -0.5), 0.05, R_, 0.6), cuerpo(cad=(0, -0.18, 0)), {"avance": avance})),
-		(1.0, une(pie((0, -2.53, -0.1), 0.0, R_, 0.0), cuerpo(), {"avance": avance})),
-	], lado=lado, **extra)
-
-
-# brazos sin arma: (al recoger, al salir la pierna)
-_BR_D = (une(mano("R", (0.66, 0.5, -0.55), (1.6, -1.3, 0.5)), mano("L", (-0.3, 0.84, -1.55), (-1.4, -1.3, -0.5))),
-	une(mano("R", (0.95, -0.05, 0.25), (1.5, -1.3, 1.3)), mano("L", (-0.28, 0.9, -1.5), (-1.4, -1.3, -0.5))))
-_BR_I = (une(mano("L", (-0.66, 0.5, -0.55), (-1.6, -1.3, 0.5)), mano("R", (0.36, 0.8, -1.42), (1.5, -1.3, -0.2))),
-	une(mano("L", (-0.95, -0.05, 0.25), (-1.5, -1.3, 1.3)), mano("R", (0.34, 0.86, -1.4), (1.5, -1.3, -0.2))))
-
-PATADA = [
-	# frontal con la derecha, al estómago
-	_patada("R", 0.72, 0.34, ((0.05, -0.5, -0.8), 0.6), ((0.0, -0.15, -2.5), 1.2), ((0.0, -0.1, -2.5), 1.25),
-		cuerpo(cin=(0.12, 0.34, 0), cue=(-0.1, -0.3, 0), cad=(0, -0.12, -0.5), pel=(0.28, 0.12, 0)),
-		cuerpo(cin=(0.12, 0.38, 0), cue=(-0.1, -0.33, 0), cad=(0, -0.1, -0.68), pel=(0.32, 0.12, 0)),
-		_BR_D, 0.28, nombre="frontal", danio=15.0, empuje=78.0, derribo=0.35),
-	# alta, al pecho: recoge más alto y se echa más atrás
-	_patada("R", 0.8, 0.36, ((0.05, -0.85, -1.0), 0.6), ((0.0, 0.08, -2.5), 1.35), ((0.0, 0.12, -2.5), 1.4),
-		cuerpo(cin=(0.16, 0.52, 0), cue=(-0.12, -0.46, 0), cad=(0, -0.04, -0.4), pel=(0.45, 0.14, 0)),
-		cuerpo(cin=(0.16, 0.56, 0), cue=(-0.12, -0.5, 0), cad=(0, -0.02, -0.56), pel=(0.48, 0.14, 0)),
-		_BR_D, 0.24, nombre="alta", danio=18.0, empuje=70.0, derribo=0.25),
-	# baja con la izquierda, al muslo: corta y seca, con el talón
-	_patada("L", 0.6, 0.32, ((-0.04, -1.6, -0.55), 0.25), ((0.0, -1.62, -2.0), 0.1), ((0.0, -1.6, -2.05), 0.12),
-		cuerpo(cin=(-0.12, 0.16, 0), cue=(0.1, -0.13, 0), cad=(0, -0.24, -0.4), pel=(0.1, -0.12, 0)),
-		cuerpo(cin=(-0.12, 0.18, 0), cue=(0.1, -0.15, 0), cad=(0, -0.24, -0.52), pel=(0.12, -0.12, 0)),
-		_BR_I, 0.22, nombre="baja", danio=12.0, empuje=60.0, derribo=0.34),
-	# frontal con la izquierda, al estómago
-	_patada("L", 0.72, 0.34, ((-0.05, -0.5, -0.8), 0.6), ((0.0, -0.15, -2.5), 1.2), ((0.0, -0.1, -2.5), 1.25),
-		cuerpo(cin=(-0.12, 0.34, 0), cue=(0.1, -0.3, 0), cad=(0, -0.12, -0.5), pel=(0.28, -0.12, 0)),
-		cuerpo(cin=(-0.12, 0.38, 0), cue=(0.1, -0.33, 0), cad=(0, -0.1, -0.68), pel=(0.32, -0.12, 0)),
-		_BR_I, 0.28, nombre="frontal_izq", danio=15.0, empuje=78.0, derribo=0.35),
-]
-
-
-
-# ---------------------------------------------------------------- PISOTÓN (2026-11-08, 6: G con el zombi en el suelo)
-# Sube la rodilla muy alta (el tronco algo atrás, mirando abajo) y baja el pie de golpe con todo el peso: la cadera cae
-# y el tronco se echa encima; aprieta un instante y recoge. Aquí pisa el suelo delante (a 1,7 studs); en el juego el pie
-# va al cuerpo caído de verdad (ImpactoCC.pie_offset).
-def _pisoton(lado, dur, golpe, brazos, **extra):
-	s = 1.0 if lado == "R" else -1.0
-	R_ = (0.05 * s, 1.2, -4.0)   # rodilla adelante y bien arriba
-	br_carga, br_sale = brazos
-	return _accion(dur, golpe, [
-		(0.0, une(pie((0, -2.53, -0.1), 0.0, R_, 0.0), cuerpo(), {"avance": 0.0})),
-		(0.1, une(pie((0.02 * s, -2.3, -0.2), 0.05, R_, 0.5), cuerpo(cad=(0, -0.15, 0.05)), {"avance": 0.0})),
-		(0.32, une(pie((0.03 * s, -0.85, -0.9), 0.15, R_, 1.0), cuerpo(cin=(0.04 * s, 0.14, 0), cue=(0, -0.28, 0), cad=(0, 0.05, 0.1), pel=(0.1, 0, 0)),
-			br_carga, {"avance": 0.05})),
-		(golpe, une(pie((0.0, -2.0, -1.7), -0.05, R_, 1.0), cuerpo(cin=(0.04 * s, -0.3, 0), cue=(0, -0.36, 0), cad=(0, -0.5, -0.3), pel=(-0.12, 0, 0)),
-			br_sale, {"avance": 0.15})),
-		(golpe + 0.12, une(pie((0.0, -2.05, -1.75), -0.05, R_, 1.0), cuerpo(cin=(0.04 * s, -0.34, 0), cue=(0, -0.38, 0), cad=(0, -0.55, -0.35), pel=(-0.14, 0, 0)),
-			br_sale, {"avance": 0.18})),
-		(0.8, une(pie((0.02 * s, -1.5, -1.0), 0.1, R_, 1.0), cuerpo(cin=(0, -0.12, 0), cue=(0, -0.15, 0), cad=(0, -0.25, -0.1)), br_carga, {"avance": 0.18})),
-		(1.0, une(pie((0, -2.53, -0.1), 0.0, R_, 0.0), cuerpo(), {"avance": 0.18})),
-	], lado=lado, **extra)
-
-
-# (2026-11-08, 11: "que solo haga una animación para pegarle a alguien del piso") un solo pisotón, con la derecha
-PISOTON = [
-	_pisoton("R", 0.78, 0.5, _BR_D, nombre="pisoton", danio=30.0),
-]
-
-# ---------------------------------------------------------------- GOLPES con armas blancas (clic izquierdo)
-# (2026-11-08, 2: variedad) Golpes NUEVOS por arma base; el de siempre (Armas.golpe) sigue siendo uno más y se
-# alternan al azar sin repetir. "hoja(p, f, mov)": el arma en p apuntando hacia f, moviéndose hacia mov (el filo va
-# por delante: el "arriba" del Handle queda al revés del movimiento). La izquierda (armas de una mano) guarda el pecho.
-def hoja(p, f, mov, polo=None):
-	f = _n(f)
-	m = _n(mov)
-	u = tuple(-m[i] + f[i] * sum(m[k] * f[k] for k in range(3)) for i in range(3))
-	if math.sqrt(sum(x * x for x in u)) < 1e-3:
-		# (estocada: se mueve en la misma dirección en que apunta; el filo / el lomo, arriba)
-		ref = (0.0, 1.0, 0.0) if abs(f[1]) < 0.9 else (0.0, 0.0, 1.0)
-		u = tuple(ref[i] - f[i] * sum(ref[k] * f[k] for k in range(3)) for i in range(3))
-	return arma(p, f, u, polo)
-
-
-_IZQ_GUARDA = mano("L", (-0.36, 0.62, -1.15), (-1.4, -1.3, -0.4))
-_LISTA_CUCHILLO = arma((0.62, -0.32, -0.8), (0.05, 0.25, -1), (0, 1, 0))
-_LISTA_MACHETE = arma((0.8, -0.2, -0.85), (0.1, 0.55, -0.83), (0, 0.83, 0.55))
-_LISTA_BATE = arma((0.55, 0.15, -0.75), (0.15, 0.95, 0.25), (0, -0.25, -0.97))
-
-def golpe_arma(lista, dur, poses, dos_manos=False):
-	"""Carga, entrada, contacto y salida; la empuñadura dibuja un arco continuo."""
-	libre = {} if dos_manos else _IZQ_GUARDA
-	claves = [(0, une(lista, libre, cuerpo(), {"avance": 0}))]
-	for t, (p, frente, giro), avance in zip((0.19, 0.30, 0.40, 0.56), poses, (0, 0.10, 0.22, 0.24)):
-		c = cuerpo(cin=(giro, -0.10, -0.04*giro), cue=(-0.42*giro, 0.06, 0),
-			cad=(0.12*giro, -0.18, -avance), pel=(0, 0.33*giro, 0))
-		claves.append((t, une(arma(p, frente, (0, 0, -1) if dos_manos else (0, 1, 0),
-			(1.27 + 0.22*p[0], -0.83 + 0.32*p[1], 0.24 + 0.20*p[2])), libre, c, {"avance": avance})))
-	claves.append((1, une(lista, libre, cuerpo(), {"avance": 0.24})))
-	return _accion(dur * 0.81, 0.40, claves)
-
-
-def arco_arma(lista, dur, altura, amplitud, reverso=False, dos_manos=False):
-	s = -1 if reverso else 1
-	return golpe_arma(lista, dur, [
-		((0.45 + s*amplitud*0.80, altura, -0.60), (s*0.63, 0.73, 0.25), -s*0.46),
-		((0.45 + s*0.42, altura*0.85, -1.08), (s*0.48, 0.50, -0.70), -s*0.12),
-		((0.34, 0.20, -1.58), (-s*0.18, 0.24, -0.95), s*0.30),
-		((0.34 - s*amplitud*0.85, -0.13, -1.04), (-s*0.88, -0.20, -0.42), s*0.47),
-	], dos_manos)
-
-
-def golpe_vertical(lista, dur, dos_manos=False):
-	return golpe_arma(lista, dur, [
-		((0.60, 0.88, -0.52), (0.30, 0.92, 0.20), -0.28),
-		((0.53, 0.76, -1.07), (0.20, 0.70, -0.68), -0.12),
-		((0.31, 0.27, -1.64), (-0.10, -0.12, -0.98), 0.19),
-		((0.18, -0.34, -1.32), (-0.25, -0.72, -0.63), 0.31),
-	], dos_manos)
-
-
-GOLPES = {
-	"Cuchillo": [golpe_arma(_LISTA_CUCHILLO, 0.48, [
-		((0.67, -0.15, -0.51), (0.12, 0.23, -1), -0.19),
-		((0.53, 0.02, -1.16), (0.04, 0.13, -1), 0.03),
-		((0.38, 0.12, -1.91), (-0.04, 0.07, -1), 0.28),
-		((0.46, 0.06, -1.36), (0.10, 0.17, -1), 0.18),
-	]), arco_arma(_LISTA_CUCHILLO, 0.52, 0.34, 0.51, True), golpe_vertical(_LISTA_CUCHILLO, 0.55)],
-	"Machete": [arco_arma(_LISTA_MACHETE, 0.71, 0.86, 0.72),
-		arco_arma(_LISTA_MACHETE, 0.69, 0.48, 0.64, True), golpe_vertical(_LISTA_MACHETE, 0.76)],
-	"Bate": [arco_arma(_LISTA_BATE, 0.87, 0.72, 0.68, dos_manos=True),
-		arco_arma(_LISTA_BATE, 0.82, 0.32, 0.53, True, True), golpe_vertical(_LISTA_BATE, 0.92, True)],
-}
-
-
-def puno(nombre, lado, dur, puntos, danio, empuje, tambaleo, pieza="Head"):
+# Guardia asimétrica. Los pies los planta Godot con la velocidad real del paso.
+def puno_alto(lado, altura=0.81, largo=1.02):
 	s = 1 if lado == "R" else -1
-	otra = "L" if lado == "R" else "R"
-	claves = [(0, une(G["manos"], {"avance": 0}))]
-	for t, (x, y, z), giro, avance in zip((0.16, 0.27, 0.38, 0.57),
-			puntos, (-0.24, -0.05, 0.38, 0.22), (0, 0.05, 0.19, 0.20)):
-		brazo = mano(lado, (s*x, y, z), (s*(1.15+x*0.42), -0.92, -0.28),
-			(0, 0.12, -1), (s*0.15, 1, 0.12), 0.72)
-		guardia = mano(otra, (-s*0.43, 0.66, -1.13), (-s*1.32, -1.16, -0.1))
-		c = cuerpo(cin=(s*giro, -0.12, -s*giro*0.14), cue=(-s*giro*0.48, 0.06, 0),
-			cad=(s*giro*0.23, -0.21, -avance), pel=(0, s*giro*0.43, 0))
-		claves.append((t, une(c, brazo, guardia, {"avance": avance})))
-	claves.append((1, une(G["manos"], {"avance": 0.2})))
-	return _accion(dur * 0.84, 0.38, claves, nombre=nombre, lado=lado, danio=danio,
-		empuje=empuje, tambaleo=tambaleo, pieza=pieza)
+	return mano(lado, (s*.52, altura, -largo), (s*1.16, -1.22, -.37))
 
 
-RECTO = [(0.44, 0.67, -1.14), (0.38, 0.69, -1.55), (0.25, 0.70, -2.19), (0.39, 0.68, -1.38)]
-GANCHO = [(0.66, 0.46, -1.04), (0.88, 0.58, -1.38), (0.26, 0.63, -1.98), (-0.05, 0.65, -1.46)]
-ASCENDENTE = [(0.55, -0.10, -0.99), (0.53, -0.08, -1.45), (0.28, 0.62, -2.19), (0.31, 0.75, -1.36)]
+def tronco(giro, pitch, balance, baja, avance, carga=0):
+	"""Pelvis, cintura y mirada distribuyen el esfuerzo. El cuello compensa el giro."""
+	return cuerpo(cin=(giro, pitch, -.31*balance), cue=(-.78*giro, -.59*pitch, .19*balance),
+		cad=(balance, -baja, -avance), pel=(pitch*.18, carga, -.15*balance))
+
+
+def empunar(p, frente, arriba=(0, 1, 0)):
+	f = _n(frente)
+	d = sum(a*b for a, b in zip(f, arriba))
+	u = _n(tuple(a - d*b for a, b in zip(arriba, f)))
+	return arma(p, f, u, (1.52, -.92, .18))
+
+
+GUARDIA = {
+	"manos": une(puno_alto("L", .73, 1.38), puno_alto("R", .87, .87),
+		tronco(-.20, -.056, -.07, .11, .035, -.075)),
+	"corta": une(empunar((.69, .06, -.97), (.08, .45, -.87)), puno_alto("L", .65, 1.30),
+		tronco(-.19, -.07, -.04, .133, .04, -.07)),
+	"larga": une(empunar((.72, .26, -.86), (.26, .82, -.51)), puno_alto("L", .54, 1.14),
+		tronco(-.25, -.045, .05, .12, .0, -.09)),
+}
+
+
+def cubrir(clase):
+	larga = clase in ("larga", "fuego_larga")
+	izq = mano("L", (-.28, 1.07, -1.14), (-.92, -.91, -.86), (.5, .85, -.05), (0, 0, -1), .82)
+	if clase == "manos":
+		der = mano("R", (.24, .98, -.94), (1, -.96, -.75))
+	elif larga:
+		der = empunar((.71, .87, -1.09), (-1, .21, -.08))
+		izq = {"pl_x": -1.45, "pl_y": -.96, "pl_z": -.36}
+	elif clase == "corta":
+		der = empunar((.48, .76, -1.03), (.38, .53, -.86))
+	else:
+		der = empunar((.53, .04, -.78), (.06, -.24, -1))
+	return une(izq, der, tronco(-.16, -.21, .064, .255, .055, .04))
+
+
+BLOQUEO = {c: cubrir(c) for c in (*GUARDIA, "fuego_corta", "fuego_larga")}
+
+
+def accion(nombre, cuadros, contacto, claves, **datos):
+	"""Tiempo en fotogramas a 60 Hz. El avance es acumulado y siempre físico."""
+	assert claves[0][0] == 0 and claves[-1][0] == cuadros
+	assert all(a[0] < b[0] and a[2] <= b[2] for a, b in zip(claves, claves[1:]))
+	assert any(t == contacto for t, _, _ in claves)
+	return dict(nombre=nombre, dur=cuadros/60, golpe=contacto/cuadros,
+		claves=[(t/cuadros, une(p, {"avance": av})) for t,p,av in claves], **datos)
+
+
+def boxeo(nombre, lado, tipo, dur, golpe, danio):
+	s = 1 if lado == "R" else -1
+	otra = "L" if s > 0 else "R"
+	# Cada serie describe repliegue, salida, contacto, continuación y recepción.
+	# El codo se abre en el gancho y se queda bajo la mano en el ascendente.
+	trazo = {
+		"recto": [(.62,.72,.91), (.47,.67,1.49), (.22,.76,2.24), (.18,.70,2.04), (.51,.74,1.21)],
+		"gancho": [(.90,.28,.75), (1.21,.54,1.34), (.21,.67,1.84), (-.39,.58,1.43), (.24,.52,.94)],
+		"costado": [(.77,-.13,.72), (.86,-.35,1.19), (.27,-.13,2.04), (.03,.08,1.87), (.43,.44,1.13)],
+		"ascendente": [(.65,-.39,.74), (.53,-.32,1.43), (.22,.49,1.8), (.27,1.02,1.33), (.47,.92,.88)],
+	}[tipo]
+	amplio = tipo == "gancho"
+	bajo = tipo in ("costado", "ascendente")
+	vuelta = .54 if amplio else (.34 if bajo else .29)
+	avance = .18 if amplio or tipo == "ascendente" else .245
+	claves = [(0, GUARDIA["manos"], 0)]
+	for i, (x,y,z) in enumerate(trazo):
+		t = (golpe-6, golpe-3, golpe, golpe+3, dur-6)[i]
+		g = (-.28, -.085, vuelta, vuelta*1.12, .03)[i]
+		balance = (.12, .035, -.095, -.15, -.03)[i]
+		flex = (.31 if bajo else .16, .28 if bajo else .14, .15, .155, .13)[i]
+		proy = (-.07, .072, .265, .235, .047)[i]
+		codo = (s*(1.94 if amplio else 1.34), .15 if amplio and i in (1,2,3) else -1.12, -.34)
+		brazo = mano(lado, (s*x,y,-z), codo)
+		reserva = puno_alto(otra, (.82,.91,.92,.87,.73)[i], (1.17,1,.85,.93,1.1)[i])
+		torso = tronco(s*g, -.055-.34*proy-(.13 if bajo and i < 2 else 0), s*balance, flex, proy,
+			s*(-.074,.084,.16,.105,-.04)[i])
+		claves.append((t, une(brazo,reserva,torso), avance*(0,.34,.93,1,1)[i]))
+	claves.append((dur, GUARDIA["manos"], avance))
+	return accion(nombre,dur,golpe,claves,lado=lado,danio=danio,
+		pieza="UpperTorso" if tipo == "costado" else "Head")
+
+
 PUNOS = [
-	puno("directo", "L", 0.40, RECTO, 8, 10, 0.35),
-	puno("cruzado", "R", 0.49, RECTO, 11, 16, 0.5),
-	puno("gancho", "L", 0.52, GANCHO, 12, 18, 0.6),
-	puno("gancho_abajo", "R", 0.55, ASCENDENTE, 13, 22, 0.7),
-	puno("al_cuerpo", "L", 0.47, [(x, y-0.73, z) for x,y,z in RECTO], 10, 20, 0.7, "LowerTorso"),
-	puno("derechazo", "R", 0.57, GANCHO, 14, 24, 0.8),
+	boxeo("Entrada", "L", "recto", 23, 9, 8),
+	boxeo("Cruzado", "R", "recto", 26, 11, 11),
+	boxeo("GanchoIzq", "L", "gancho", 28, 12, 13),
+	boxeo("GanchoDer", "R", "gancho", 30, 13, 14),
+	boxeo("Costado", "L", "costado", 26, 11, 10),
+	boxeo("Ascendente", "R", "ascendente", 29, 13, 13),
 ]
 
 
-# Una trayectoria descendente compartida: centro de la mano o empuñadura según el equipo.
-def golpe_bajo():
+def empujon(clase, alto):
+	guardia = BLOQUEO[clase]
+	dos = clase in ("larga", "fuego_larga")
+	golpe = 15 if dos else 12
+	dur = 37 if dos else 33
+	claves = [(0, guardia, 0)]
+	for i,t in enumerate((golpe-7, golpe-3, golpe, golpe+4, dur-8)):
+		alcance = (.76,1.41,2.09,2.02,1.08)[i]
+		y = (.24,.33,.41,.37,.32)[i] + (.2 if alto else -.12)
+		manos = {}
+		if dos:
+			manos = une(empunar((.65,y,-alcance*.95), (-1,.13,-.09)), {"pl_x":-1.35,"pl_y":-.81,"pl_z":-.16})
+		else:
+			for lado,s in (("L",-1),("R",1)):
+				if lado == "R" and clase != "manos":
+					manos.update(empunar((.79,.06,-.82), (.25,.16,-1)))
+				else:
+					manos.update(mano(lado,(s*.57,y,-alcance),(s*1.55,-1.11,.025),(0,1,-.23),(0,.23,1)))
+		torso = tronco((-.26 if not dos else .085)*(0,.58,1,.92,.35)[i],
+			(.045,-.074,-.23,-.26,-.091)[i], -.085, (.29,.21,.14,.21,.17)[i],
+			(-.11,.095,.44,.48,.107)[i], -.09)
+		claves.append((t,une(torso,manos),(0,.14,.37,.42,.42)[i]))
+	claves.append((dur,guardia,.42))
+	return accion("Empujon_"+clase+("_alto" if alto else "_centro"),dur,golpe,claves)
+
+
+EMPUJON = {c:[empujon(c, False),empujon(c, True)] for c in BLOQUEO}
+
+
+def pierna(nombre, lado, altura, dur, golpe, danio, pisar=False):
+	s = 1 if lado == "R" else -1
+	rodilla = (.17*s,.42,-3.65)
+	salida = une(GUARDIA["manos"],pie((0,-2.52,-.08),0,rodilla,0))
+	claves = [(0,salida,0)]
+	# Apoyar, recoger el talón, extender, amortiguar, plegar y plantar.
+	if pisar:
+		puntos = [(.08,-2.26,-.28,.04), (.16,-1.1,-.61,.01), (.06,-.65,-1.37,.08),
+			(0,-2.01,-1.64,-.12), (0,-2.13,-1.66,-.09), (.06,-1.58,-1.02,0), (.04,-2.34,-.28,0)]
+	else:
+		largo = math.sqrt(2.48**2 - altura**2)
+		puntos = [(.08,-2.24,-.31,.12), (.13,-1.25,-.63,.36), (.12,altura-.41,-1.54,.74),
+			(-.08,altura,-largo,1.14), (-.11,altura+.04,-largo,1.2), (.09,-1.17,-.89,.47), (.05,-2.25,-.38,.16)]
+	for i,(x,y,z,a) in enumerate(puntos):
+		t = (4,golpe-9,golpe-5,golpe,golpe+3,dur-11,dur-5)[i]
+		k = (.13,.57,.82,1,1,.43,.09)[i]
+		carga = -.224*s*(.52,.92,1,1,.94,.68,.25)[i]
+		avance = (0,.055,.17,.34,.37,.37,.37)[i] * (.57 if pisar else 1)
+		flex = (.15,.18,.23,.72,.75,.32,.12)[i] if pisar else (.15,.14,.09,.09,.10,.13,.12)[i]
+		torso = tronco(.21*s*k, -.44*k if pisar else .32*k, carga, flex,
+			k*(.23 if pisar else .49), s*k*.24)
+		brazos = une(mano(lado,(s*(.5+.48*k),.71-.78*k,-1.09+.89*k),(1.5*s,-1.07,.69)),
+			puno_alto("L" if s>0 else "R",.81,1.14))
+		claves.append((t,une(torso,brazos,pie((x*s,y,z),a,rodilla,(.28,.91,1,1,1,.98,.43)[i])),avance))
+	claves.append((dur,salida,claves[-1][2]))
+	return accion(nombre,dur,golpe,claves,lado=lado,danio=danio,pieza="LowerTorso")
+
+
+PATADA = [pierna("PlantaDer","R",-.26,40,17,15), pierna("PlantaIzq","L",-.39,38,16,15),
+	pierna("Muslo","L",-.95,36,15,13), pierna("Pecho","R",.04,43,18,18)]
+PISOTON = [pierna("Pisoton","R",0,46,23,30,True)]
+
+
+def barrido(nombre, variante, dur, contacto, peso, extension, altura):
+	"""La empuñadura guía el arco y el extremo alcanza su máxima velocidad más tarde."""
+	corto = nombre == "Cuchillo"
+	s = -1 if variante == 1 else 1
+	lista = GUARDIA["corta" if corto else "larga"]
+	if variante < 2:
+		# La vuelta sale del hombro opuesto y cruza a distinta altura.
+		altura -= .31 if s < 0 else 0
+		recorrido = [
+			((.86*s,.31+.49*peso,-.52),(.46*s,.82,.17*peso)),
+			((1.02*s,.24+.41*peso,-.82),(.88*s,.39,-.21)),
+			((.67*s,altura+.10,-extension*.89),(.68*s,.16,-.74)),
+			((.08+.13*s,altura,-extension),(-.11*s,-.17,-1)),
+			((-.52*s,altura-.28,-extension*.74),(-.91*s,-.27,-.41)),
+			((-.28*s,.01,-.98),(-.66*s,.14,-.73)),
+			((.43,.21,-.97),(.08,.61,-.83)),
+		]
+	elif corto:
+		recorrido = [
+			((.74,-.31,-.58),(.16,.28,-1)), ((.81,-.21,-.66),(.13,.17,-1)),
+			((.54,-.06,-1.29),(-.05,.12,-1)), ((.24,.11,-2.04),(-.09,.08,-1)),
+			((.23,.16,-1.92),(-.1,.14,-1)), ((.55,.06,-1.13),(.03,.21,-1)),
+			((.68,.15,-.84),(.09,.44,-1)),
+		]
+	else:
+		recorrido = [
+			((.68,.86,-.43),(.26,1,.3)), ((.5,1.21,-.68),(.09,1,.09)),
+			((.39,.86,-1.27),(.17,.58,-.84)), ((.23,.23,-extension),(-.1,-.28,-1)),
+			((.02,-.32,-1.26),(-.32,-.76,-.64)), ((.18,-.41,-.96),(-.29,-.38,-.92)),
+			((.54,.04,-.92),(.14,.53,-.83)),
+		]
+	claves = [(0,lista,0)]
+	avance = .25 + .12*peso
+	for i, (p,f) in enumerate(recorrido):
+		t = (round(contacto*.37),contacto-5,contacto-2,contacto,contacto+4,dur-9,dur-5)[i]
+		giro = s*(-.34,-.45,-.12,.27,.53,.37,-.04)[i]*(.76+.32*peso)
+		centro = (0,.0,.51,.88,1,1,1)[i]
+		inclina = (.024,.06,-.074,-.19,-.25,-.16,-.08)[i]
+		balance = s*(.12,.14,.045,-.11,-.17,-.07,.03)[i]
+		c = tronco(giro,inclina,balance,.12+.07*peso,-inclina*1.21,s*(-.14,-.04,.13,.20,.17,.01,-.07)[i])
+		b = empunar(p,f)
+		apoyo = puno_alto("L", .77-.38*centro, .89+.19*centro)
+		claves.append((t,une(c,b,apoyo),avance*centro))
+	claves.append((dur,lista,avance))
+	return accion(nombre+"_"+str(variante+1),dur,contacto,claves,pieza="UpperTorso")
+
+
+# Duración, contacto, reparto de peso, radio de la empuñadura y altura.
+ARMAS = {
+	"Cuchillo": (28,11,.16,1.98,.39),
+	"Machete": (40,16,.57,1.72,.51),
+	"Bate": (48,19,.89,1.51,.31),
+	"Hacha": (56,23,1.0,1.58,.55),
+	"Palanca": (44,18,.69,1.74,.32),
+}
+GOLPES = {n:[barrido(n,i,d+i,g+i,p,r,h) for i in range(3)] for n,(d,g,p,r,h) in ARMAS.items()}
+
+
+def suelo():
+	# Un solo remate. La izquierda estabiliza el tronco en el descenso.
 	claves = []
-	for t, p, frente, giro, baja, avance in [
-		(0, (0.60, 0.16, -0.95), (0, 0.32, -1), 0, 0, 0),
-		(0.22, (0.65, 0.58, -0.65), (0.20, 0.72, -0.62), -0.24, -1.12, 0.06),
-		(0.43, (0.24, -1.53, -1.72), (0, -0.95, -0.30), 0.30, -2.05, 0.22),
-		(0.62, (0.23, -1.38, -1.59), (0, -0.90, -0.42), 0.23, -1.91, 0.23),
-		(1, (0.60, 0.16, -0.95), (0, 0.32, -1), 0, 0, 0.23),
+	for t,p,f,baja,inclina,giro,av in [
+		(0,(.61,.51,-.97),(.29,.62,-.7),.12,-.06,-.18,0),
+		(7,(.97,.96,-.53),(.26,.94,.08),.48,-.11,-.39,0),
+		(12,(.81,.51,-1.13),(.18,.51,-.86),1.14,-.41,-.19,.07),
+		(17,(.33,-.82,-1.69),(.04,-.81,-.6),1.85,-.64,.16,.19),
+		(20,(.18,-1.61,-1.64),(-.08,-.96,-.27),2.03,-.73,.32,.26),
+		(24,(.12,-1.39,-1.51),(-.17,-.94,-.36),1.96,-.65,.34,.27),
+		(31,(.58,-.21,-1.21),(.01,-.33,-.95),1.12,-.41,.08,.27),
+		(43,(.61,.51,-.97),(.29,.62,-.7),.12,-.06,-.18,.27),
 	]:
-		claves.append((t, une(mano("R", p, (1.43,-0.56,0.12)), arma(p, frente, (0,0,-1)),
-			_IZQ_GUARDA, cuerpo(cin=(giro, baja*0.34, 0), cad=(0,baja,-avance),
-			cue=(-0.5*giro,baja*0.14,0)), {"avance": avance})))
-	return _accion(0.66, 0.43, claves, lado="R", danio=12, empuje=0, tambaleo=0, pieza="UpperTorso")
+		c = tronco(giro,inclina,-.16*baja,baja,.13*baja,.13*giro)
+		c["cue_p"] = -.19*baja
+		b = une(empunar(p,f),mano("R",p,(1.36,-.64,.04)),mano("L",(-.76,.51-.67*baja,-1.22),(-1.61,-1.31,.13)))
+		claves.append((t,une(c,b),av))
+	return accion("Suelo",43,20,claves,lado="R",danio=12,pieza="UpperTorso")
 
 
-SUELO = golpe_bajo()
+SUELO = suelo()
+
+
+def acciones():
+	for lista in [PUNOS, PATADA, PISOTON, [SUELO], *EMPUJON.values(), *GOLPES.values()]:
+		yield from lista
+
 
 # ---------------------------------------------------------------- muestreo (lo mismo que hace el juego)
 

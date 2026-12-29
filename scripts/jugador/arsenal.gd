@@ -722,9 +722,6 @@ func accion_primaria(presionada: bool) -> void:
 	if J.health <= 0.0 or J.ragdoll != null or interfaz.abierto() or not cambio_mochila.is_empty():
 		return
 	var w := cfg()
-	if J.duelo.activo(ahora()) and not es_arma_fuego():
-		J.duelo.reservar(J, "golpe")
-		return
 	if w.is_empty():
 		punetazo()
 	elif w.Kind == "Gun":
@@ -1296,7 +1293,7 @@ func cancelar_pedidos() -> void:
 
 
 func melee() -> void:
-	if J.duelo.activo(ahora()) or _esperar_frenada("arma"):
+	if _esperar_frenada("arma"):
 		return
 	if recogiendo != null:
 		return
@@ -1306,6 +1303,11 @@ func melee() -> void:
 	if switching != null or ahora() < draw_until:
 		return
 	var now := ahora()
+	if J.moto == null:
+		if not cc_puede() or not CombateCC.GOLPES.has(equipado):
+			return
+	elif not Armas.en_moto(equipado):
+		return
 	var disponible := last_melee + float(w.Cooldown)
 	if cc.accion != null:
 		if cc.accion.tipo != "golpe":
@@ -1319,18 +1321,20 @@ func melee() -> void:
 	if J.stamina < w.Stamina * 0.5 and not J.estamina_infinita:
 		J.notify("Estás agotado")
 		return
+	var seguido := now - last_melee < float(w.Cooldown) + 0.85
 	last_melee = now
-	J.stamina = maxf(0.0, J.stamina - w.Stamina)
-	var base_g := Armas.base(equipado)
-	var nuevos: Array = CombateCC.GOLPES.get(base_g, [])
-	if J.moto == null and not nuevos.is_empty() and cc_puede():
-		var vg := _cc_variante("golpe_" + equipado, nuevos.size())
+	if not J.estamina_infinita:
+		J.stamina = maxf(0.0, J.stamina - w.Stamina)
+	if J.moto == null:
+		var nuevos: Array = CombateCC.GOLPES[equipado]
+		var blanco := cc_blanco(4.6)
+		var bajo: bool = not blanco.is_empty() and not blanco[1].en_pie() and blanco[0] < CC_PISOTON.alcance
+		var vg := _arco_arma(blanco, seguido)
 		var ag: Dictionary = nuevos[vg]
-		var bajo := _blanco_caido()
 		if bajo:
 			ag = CombateCC.SUELO
 		var dur_g: float = float(ag.dur)
-		cc.accion = {"tipo": "golpe", "clase": cc_clase(), "base": base_g, "bajo": bajo, "var": vg, "t0": now, "dur": dur_g,
+		cc.accion = {"tipo": "golpe", "clase": cc_clase(), "base": equipado, "bajo": bajo, "var": vg, "t0": now, "dur": dur_g,
 			"avance_prev": 0.0, "extra": _cc_extra(float(w.Range) * 0.55) * 0.5}
 		cc_golpes.append([now + dur_g * float(ag.golpe), "golpe", {"arma": equipado}])
 		J.shake = minf(1.0, J.shake + 0.15)
@@ -1339,10 +1343,26 @@ func melee() -> void:
 		return
 	Ruido.emitir(J, J.global_position, C.RUIDO.GolpeAire, Ruido.GOLPE, J)
 	anim.on_melee(equipado)
-	# el impacto llega en el punto de golpe de la animación
-	# (en la moto el golpe llega antes: a esa velocidad el blanco se queda atrás enseguida)
-	golpes_pendientes.append([now + float(w.get("HitTime", 0.26)) * (0.6 if J.moto != null else 1.0), equipado, false])
+	golpes_pendientes.append([now + float(w.HitTime) * 0.6, equipado])
 	J.shake = minf(1.0, J.shake + 0.15)
+
+
+func _lado_blanco(blanco: Array) -> float:
+	if blanco.is_empty():
+		return 0.0
+	return J.root_cf().basis.x.dot(blanco[1].global_position - J.global_position)
+
+
+func _arco_arma(blanco: Array, seguido: bool) -> int:
+	# El golpe parte del lado abierto. El reverso aprovecha la salida del anterior.
+	var clave := "golpe_" + equipado
+	var v := 1 if _lado_blanco(blanco) < -0.45 else 0
+	if not blanco.is_empty() and ((equipado == "Cuchillo" and blanco[0] > 3.0) or J.duelo.vulnerable(blanco[1], ahora())):
+		v = 2
+	if seguido and _cc_ultima.has(clave):
+		v = (int(_cc_ultima[clave]) + 1) % 3
+	_cc_ultima[clave] = v
+	return v
 
 
 # Segmentos locales del filo o cuerpo contundente, medidos sobre ModelosArmas (studs).
@@ -1374,6 +1394,8 @@ func _resolver_golpe(arma: String) -> bool:
 	var w: Dictionary = Armas.WEAPONS[arma]
 	for blanco in _cc_blancos(float(w.Range) + 1.5):
 		var man = blanco[1]
+		if J.moto == null and cc.accion != null and cc.accion.get("bajo", false) == man.en_pie():
+			continue
 		for pn in man.rig.P:
 			if pn == "HumanoidRootPart":
 				continue
@@ -1416,6 +1438,8 @@ func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary, ba
 		rotura = man.romper_bloques(pieza, ppos, entrada, dmg * factor, sesgo)
 		if not rotura and (not contundente or crit):
 			Efectos.herida(man.rig.P[pieza], ppos, -look, 0.35 * fuerza, not contundente)
+	# Registrar la postura al tocar, antes de que el propio impacto lo derribe.
+	impacto.golpe("golpe", man, pieza, ppos, clampf(dmg / 3.0, 5.0, 18.0), look)
 	var killed: bool = man.recibir_danio(dmg, pieza, imp_v)
 	if man is Zombi and equipado in ["Machete", "Hacha"]:
 		man.trauma_cortante(pieza, float(w.Damage) if crit else dmg, look, ppos)
@@ -1441,7 +1465,6 @@ func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary, ba
 			Efectos.chorro(parte, parte.to_local(ppos), parte.global_basis.inverse() * salida, fuerza,
 				0.27 if contundente else 0.59, 0.16 if contundente else 0.095)
 	Efectos.sonido(J, "BatHit" if contundente else "Blade", ppos, 0.85)
-	impacto.golpe("golpe", man, pieza, ppos, clampf(dmg / 3.0, 5.0, 18.0), look)
 
 
 ## ---------------------------------------------------------------- combate cuerpo a cuerpo (2026-11-08, KangooG)
@@ -1553,8 +1576,6 @@ func _cc_variante(tipo: String, n: int) -> int:
 
 
 func _cc_empezar(_tipo: String, coste: float, espera: float) -> bool:
-	if J.duelo.activo(ahora()):
-		return false
 	var now := ahora()
 	if now < _cc_listo_t or cc.accion != null or now - last_melee < 0.35:
 		return false
@@ -1595,9 +1616,6 @@ func _blanco_caido() -> bool:
 
 
 func patada() -> void:
-	if J.duelo.activo(ahora()):
-		J.duelo.reservar(J, "patada")
-		return
 	# Comprobar también la entrada actual: G puede llegar antes de actualizar L.sprinting.
 	if J.L.sprinting or ((Input.is_physical_key_pressed(KEY_SHIFT) or J._correr_mando) and J._leer_movimiento().length() > 0.1 and not J.aiming and not J.firing and not J.exhausted):
 		return
@@ -1636,7 +1654,7 @@ func pisoton() -> void:
 ## SIN ARMA, clic izquierdo: puñetazos encadenados (directo, cruzado, gancho, gancho de abajo; si pasa un rato, vuelve
 ## a empezar por el directo)
 func punetazo() -> void:
-	if J.duelo.activo(ahora()) or _esperar_frenada("puno"):
+	if _esperar_frenada("puno"):
 		return
 	if equipado != "" or not cc_puede():
 		return
@@ -1649,23 +1667,27 @@ func punetazo() -> void:
 		return
 	if now - _puno_t > float(CC_PUNO.seguido):
 		_puno_n = 0
-	# (2026-11-08, 10: 6 puñetazos) tras una pausa, el directo; luego alternando manos, al azar entre los de la otra
-	# mano (sin repetir los dos últimos)
-	var v := 0
+	# Los pares L/R de Blender son directos, ganchos y golpes de abajo.
+	# Alternar el apoyo incluso si el adversario cambia de lado en el combo.
+	var blanco := cc_blanco(4.6)
+	var mano := 1 if _lado_blanco(blanco) > 0.35 else 0
 	if _puno_n > 0:
-		var lado_prev := str(CombateCC.PUNOS[_puno_ult].get("lado", "L"))
-		var cand := []
-		for i in CombateCC.PUNOS.size():
-			if i != _puno_ult and i != _puno_ult2 and str(CombateCC.PUNOS[i].get("lado", "L")) != lado_prev:
-				cand.append(i)
-		if cand.is_empty():
-			cand = [(_puno_ult + 1) % CombateCC.PUNOS.size()]
-		v = int(cand[randi() % cand.size()])
+		mano = 1 - _puno_ult % 2
+	var familia := 0
+	if not blanco.is_empty() and J.duelo.vulnerable(blanco[1], now):
+		familia = 2
+	elif not blanco.is_empty() and blanco[0] < 2.55:
+		familia = 1 if _puno_n % 3 != 2 else 2
+	elif _puno_n % 3 == 2:
+		familia = 1
+	var v := familia * 2 + mano
+	if _puno_n >= 2 and v == _puno_ult2:
+		v = (v + 2) % CombateCC.PUNOS.size()
 	_puno_ult2 = _puno_ult
 	_puno_ult = v
 	_puno_n += 1
 	_puno_t = now
-	var bajo := _blanco_caido()
+	var bajo: bool = not blanco.is_empty() and not blanco[1].en_pie() and blanco[0] < CC_PISOTON.alcance
 	var a: Dictionary = CombateCC.SUELO if bajo else CombateCC.PUNOS[v]
 	cc.accion = {"tipo": "puno", "clase": "manos", "bajo": bajo, "var": v, "t0": now, "dur": float(a.dur), "avance_prev": 0.0,
 		"extra": _cc_extra(float(CC_PUNO.alcance)) * 0.5 if bajo else 0.0}
@@ -1707,13 +1729,13 @@ func _cc_paso(dt: float) -> void:
 	_cc_seguir_miembros(dt)
 	# (sin arma, después de un puñetazo se queda un momento en guardia: los puños no bajan entre golpe y golpe)
 	cc.guardia = (J.aiming or (equipado == "" and now - _puno_t < 1.3)) and cc_clase() in ["manos", "corta", "larga"] and cc_puede()
-	cc.bloqueo = not J.duelo.activo(now) and J.aiming and _cc_espacio and cc_puede() and now >= _cc_roto_t and cc.accion == null \
+	cc.bloqueo = J.aiming and _cc_espacio and cc_puede() and now >= _cc_roto_t and cc.accion == null \
 		and now - last_melee > 0.3 and (J.stamina > 0.5 or J.estamina_infinita)
 	if not cc.bloqueo and not _cc_espacio:
 		cc.bloqueo_t0 = -9.0
 	var ac = cc.accion
 	if ac != null:
-		var u := (now - float(ac.t0)) / float(ac.dur)
+		var u := ImpactoCC.fase(ac, now)
 		if u >= 1.0 or not cc_puede(ac.tipo == "patada" or ac.tipo == "pisoton"):
 			cc.accion = null
 			cc_golpes.clear()
@@ -1731,8 +1753,7 @@ func _cc_paso(dt: float) -> void:
 			if c.has("avance"):
 				# (más avance si el blanco está algo más lejos: el extra se reparte hasta el impacto)
 				var av := CombateCC._abierta(c.avance, u) + float(ac.extra) * Rbx.smooth(u / maxf(0.05, float(a.golpe)))
-				# La detención del impacto puede atrasar el reloj de la pose.
-				# No volver a aplicar distancia ya recorrida al reanudarla.
+				# Un cambio de apoyo no debe volver a sumar el avance anterior.
 				var dv := av - float(ac.avance_prev)
 				ac.avance_prev = maxf(float(ac.avance_prev), av)
 				if dv > 0.0 and ac.has("rumbo_paso"):
@@ -1798,6 +1819,11 @@ func cc_blanco(alcance: float) -> Array:
 	var de_pie := todos.filter(func(b): return b[1].vivo() and b[1].en_pie())
 	var caidos := todos.filter(func(b): return not (b[1].vivo() and b[1].en_pie()))
 	var mira_abajo := J.camara != null and Rbx.look(J.camara.global_transform).y < CC_MIRA_SUELO
+	if J.duelo.anclado():
+		for b in de_pie:
+			if b[1] == J.duelo.objetivo:
+				return b
+		return []
 	if mira_abajo and not caidos.is_empty():
 		return caidos[0]
 	if not de_pie.is_empty():
@@ -1930,7 +1956,7 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 	var pieza := ""
 	# contacto de verdad: la distancia del pie / la mano a la caja de cada pieza (radio del pie o del puño + margen)
 	var dist := 0.6 if tipo == "pisoton" else (0.55 if tipo == "patada" else (0.24 if tipo == "puno" else 0.45))
-	var al_suelo: bool = tipo == "pisoton" or impacto.va_al_suelo()
+	var al_suelo: bool = tipo == "pisoton" or (cc.accion != null and cc.accion.get("bajo", false))
 	var anterior: Vector3 = _cc_miembro.get(mejor, {}).get("previa", punto)
 	if anterior.distance_squared_to(punto) > 4.0:
 		anterior = punto
@@ -1939,8 +1965,8 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 	var punto_contacto := punto
 	for b in _cc_blancos(float(d.get("alcance", CC_PATADA.alcance)) + 1.5):
 		var o = b[1]
-		if not al_suelo and not (o.vivo() and o.en_pie()):
-			continue # (con zombis de pie delante, los cuerpos del suelo no "paran" el golpe)
+		if al_suelo == (o.vivo() and o.en_pie()):
+			continue # Un remate solo puede tocar caídos. Un golpe alto solo toca rivales de pie.
 		for pn in o.rig.P:
 			# (los brazos del otro no cuentan: se le da en el cuerpo, las piernas o la cabeza)
 			if pn == "HumanoidRootPart" or "Arm" in pn or "Hand" in pn:
@@ -2130,16 +2156,10 @@ func actualizar(dt: float) -> void:
 			_equipar(nt)
 	if recargando > 0.0 and now >= recargando:
 		_terminar_recarga()
-	# golpes que llegan
+	# Desmontar cancela el barrido lateral de la moto.
+	if J.moto == null:
+		golpes_pendientes.clear()
 	for g in golpes_pendientes.duplicate():
-		# acometida: el cuerpo da un paso hacia delante justo antes del impacto
-		if not g[2] and now >= g[0] - 0.09:
-			g[2] = true
-			# (en la moto no hay paso adelante)
-			# (2026-11-08, 2: la mitad, "que el dash no sea tan agresivo")
-			var fuerza := {"Cuchillo": 4.5, "Machete": 4.0, "Bate": 3.0, "Hacha": 3.5, "Palanca": 3.8}.get(g[1], 3.0) as float
-			if J.moto == null:
-				J.empuje += Rbx.look(J.root_cf()) * fuerza
 		if now >= g[0] - 0.04:
 			var contacto: bool = equipado == g[1] and _resolver_golpe(g[1])
 			if contacto or now >= g[0] + 0.12 or equipado != g[1]:
@@ -2270,6 +2290,12 @@ static func _ignorar_raton(n: Node) -> void:
 		_ignorar_raton(c)
 
 
+class MarcaRival extends Control:
+	func _draw() -> void:
+		draw_arc(Vector2.ZERO, 6.0, 0, TAU, 24, Color(0, 0, 0, 0.68), 3.8, true)
+		draw_arc(Vector2.ZERO, 6.0, 0, TAU, 24, Color("ffe9bb"), 1.8, true)
+
+
 func _crear_hud() -> void:
 	var capa := CanvasLayer.new()
 	add_child(capa)
@@ -2281,6 +2307,11 @@ func _crear_hud() -> void:
 	mira.anchor_bottom = 0.5
 	capa.add_child(mira)
 	_hud.mira = mira
+	var marca := MarcaRival.new()
+	marca.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marca.hide()
+	capa.add_child(marca)
+	_hud.marca = marca
 	_hud.hit = []
 	for i in 4:
 		var h := ColorRect.new()
@@ -2404,7 +2435,13 @@ func _actualizar_hud() -> void:
 		_hud.rec.text = "RECARGANDO…" if recargando > 0.0 else ("CARGADOR VACÍO" if int(d.mag) == 0 else "")
 		_hud.rec.visible = not _hud.rec.text.is_empty()
 	# mira
-	_hud.mira.visible = vivo
+	_hud.marca.visible = vivo and J.duelo.anclado() and not gun and not interfaz.abierto()
+	if _hud.marca.visible:
+		var punto: Vector3 = J.duelo.objetivo.centro()
+		_hud.marca.visible = J.camara.is_position_in_frustum(punto)
+		if _hud.marca.visible:
+			_hud.marca.position = J.camara.unproject_position(punto)
+	_hud.mira.visible = vivo and not _hud.marca.visible
 	var gap := 0.0
 	if gun:
 		var rmul := 1.0

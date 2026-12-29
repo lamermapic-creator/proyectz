@@ -9,12 +9,8 @@ sys.path.insert(0, str(carpeta))
 import diseno_cc as dc
 
 def clips():
-	for arma, lista in dc.GOLPES.items():
-		for i, golpe in enumerate(lista):
-			yield f"{arma}_{i+1}", golpe
-	for golpe in dc.PUNOS:
-		yield golpe["nombre"], golpe
-	yield "Suelo", dc.SUELO
+	for a in dc.acciones():
+		yield a["nombre"], a
 
 
 def crear():
@@ -24,6 +20,12 @@ def crear():
 		if obj.parent_bone == "RightWrist" and obj.type == "MESH" and not obj.name.startswith("M_"):
 			obj.hide_render = obj.hide_viewport = True
 	arm.animation_data_clear()
+	for anterior in list(bpy.data.actions):
+		if anterior.name.startswith("CC_"):
+			bpy.data.actions.remove(anterior)
+	for key in list(arm.keys()):
+		if key.startswith(("mr_", "ml_", "pl_", "pr_", "cad_", "pie_", "ro_", "cue_", "pel_", "cin_", "a_")) or key == "avance":
+			del arm[key]
 	arm.animation_data_create()
 	for nombre, golpe in clips():
 		act = bpy.data.actions.new("CC_" + nombre)
@@ -38,37 +40,37 @@ def crear():
 			for u, _pose in golpe["claves"]:
 				valor = dc.muestra(golpe, canal, u)
 				t = u
+				# El apoyo precede a la torsión. La cabeza termina de acompañar
+				# el movimiento al volver el peso a la pierna de atrás.
 				if 0 < u < 1:
-					# El peso cambia de pie antes de que gire el pecho. El codo recoge
-					# después del contacto y la cabeza amortigua la vuelta a guardia.
 					if canal.startswith(("cad_", "pel_")):
-						t -= 0.075
+						t -= .032
 					elif canal.startswith("cue_"):
-						t += 0.045
-					if canal == "cad_x":
-						valor += (-1 if golpe.get("lado") == "L" else 1) * (0.10 if u < golpe["golpe"] else -0.12)
-					if canal in ("mr_z", "ml_z", "a_pz") and u < golpe["golpe"]:
-						valor += 0.16
-					if canal == "cin_r":
-						valor += 0.13 * dc.muestra(golpe, "cin_y", u)
+						t += .025
 				k = curva.keyframe_points.insert(1 + t * fin, valor)
 				k.handle_left_type = k.handle_right_type = "AUTO_CLAMPED"
 		# Hornea la vista del esqueleto; el juego evalúa los controles sobre su IK dinámica.
-		for frame in range(1, round(fin)+2, 2):
+		print("Hornear", nombre, flush=True)
+		marcas = {1 + round(t * fin) for t, _ in golpe["claves"]}
+		for frame in sorted(marcas.union(range(1, round(fin)+2, 2))):
 			bpy.context.scene.frame_set(frame)
 			pose = {k: f.evaluate(frame) for k, f in curvas.items()}
+			if "pie_w" in pose:
+				pose["_lado"] = golpe["lado"]
 			if "a_px" in pose:
 				for eje in "xyz":
 					pose["mr_"+eje] = pose["a_p"+eje]
-					if nombre.startswith("Bate"):
-						pose["ml_"+eje] = pose["mr_"+eje] + 0.35*pose["a_f"+eje]
+					if nombre.startswith(("Bate", "Hacha", "Empujon_larga", "Empujon_fuego_larga")):
+						separacion = 1.22 if nombre.startswith("Empujon") else .35
+						pose["ml_"+eje] = pose["mr_"+eje] + separacion*pose["a_f"+eje]
 						pose["pl_"+eje] = dict(x=-1.4,y=-1,z=0)[eje]
 			vista.poner(pose)
 			for pb in arm.pose.bones:
 				for canal in ("location", "rotation_quaternion" if pb.rotation_mode == "QUATERNION" else "rotation_euler"):
 					pb.keyframe_insert(data_path=canal, frame=frame, group=pb.name)
 		act.pose_markers.new("Contacto").frame = round(1 + golpe["golpe"]*fin)
-	arm.animation_data.action = bpy.data.actions["CC_directo"]
+	arm.animation_data.action = bpy.data.actions["CC_Entrada"]
+	bpy.context.scene.frame_end = 1 + round(dc.PUNOS[0]["dur"] * 60)
 	bpy.context.scene.render.fps = 60
 	bpy.context.scene.frame_set(1)
 	bpy.context.preferences.filepaths.save_version = 0

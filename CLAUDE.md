@@ -1,6 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
-- Combate cercano. `scripts/jugador/duelo.gd` gestiona la esquiva, la reserva de una acción y la oportunidad de contraatacar al rival que falló o recibió la parada. La velocidad del paso se integra en `Jugador.humanoid_step` con la cápsula habitual. `ImpactoCC` ajusta la zancada y `Arsenal` exige contacto físico. El zombi conserva su equilibrio y la dirección comprometida del ataque. Ejecutar `godot --headless --fixed-fps 60 -s tests/duelo.gd -- 60` y repetir a 30 y 120 Hz cambiando ambos números. Probar también `escena_suelo_cc.tscn -- --golpe=puno --grupo` y el mismo caso con `--mira_abajo`.
+- En combate cercano, `scripts/jugador/duelo.gd` fija un objetivo visible al mantener guardia sin arma de fuego. Busca hasta 9 studs y conserva el rival hasta 11 mientras siga visible y en pie. La rueda o la cruceta cambian de rival por orden angular. `ImpactoCC` conserva el blanco y el rumbo de cada golpe desde la preparación. `Arsenal` exige contacto físico y la parada permite responder contra el atacante durante 0,86 s.
+- Ejecutar `godot --headless --fixed-fps 60 -s tests/duelo.gd -- 60` y repetir a 30 y 120 Hz cambiando ambos números. Probar también `escena_suelo_cc.tscn -- --golpe=puno --grupo` y el mismo caso con `--mira_abajo`.
 
 - Sangre procedural. `Efectos.Abanico` comparte los MultiMesh de 640, 320 y 128 partículas según distancia, con diez efectos simultáneos. `ChorroSangre` reinicia el pulso en cada impacto y comparte el límite de 128 gotas físicas. Probar `heridas_zombi`, `rotura_zombis`, `balistica` y `agua_canal` a 60 Hz.
 
@@ -167,7 +168,8 @@ Proyecto Z está en **0.0.1 · Pre Pre Pre Alpha**.
 
 - Golpes rápidos: anticipación corta, retorno del puño junto al rostro y codo que sigue el arco del arma. El tiempo del clip de Blender gobierna la animación; el cooldown regula la siguiente entrada.
 
-- Animaciones de ataque: 16 acciones CC_ editables en `animaciones/blender/combate/golpes.blend` (Blender 4.3). Seleccionar Piloto en el editor de acciones. Las curvas del grupo Controles IK se exportan ejecutando `python3 animaciones/blender/combate/a_gd_cc.py scripts/jugador/combate_cc.gd` desde la raíz. El marcador Contacto identifica el fotograma de impacto.
+- El combate usa 37 acciones `CC_` editables en `animaciones/blender/combate/golpes.blend` (Blender 4.3). Seleccionar Piloto en el editor de acciones. Las curvas del grupo Controles IK se exportan ejecutando `python3 animaciones/blender/combate/a_gd_cc.py scripts/jugador/combate_cc.gd` desde la raíz. El marcador Contacto identifica el fotograma de impacto.
+- Si cambia el diseño en `animaciones/blender/combate/diseno_cc.py`, regenerar las acciones con `blender -b -t 2 animaciones/blender/combate/golpes.blend --python-exit-code 1 -P animaciones/blender/combate/clips_blender.py -- --crear` antes de exportar. Este comando reemplaza todas las acciones `CC_` y sus ediciones manuales.
 
 - Contacto cuerpo a cuerpo: Arsenal cruza el segmento del arma visible con las cajas orientadas del rig durante el golpe. El puñetazo usa la mano animada.
 
@@ -784,21 +786,13 @@ Freesound (sonidos), Poly Haven y ambientCG (texturas/HDRI), Quaternius y Kenney
   el contrato de objetivo (`empujar`, `recibir_danio`, `derribar`); `_cc_extra` avanza el cuerpo si el blanco está algo
   lejos; `Jugador.recibir_danio` pregunta a `cc_bloquear` (parte del daño que pasa; bloqueado no hay derribo).
 - **Poses y animaciones de Blender:** `animaciones/blender/combate/diseno_cc.py` (GUARDIA, BLOQUEO, EMPUJON por clase
-  con variantes, GOLPES, PUNOS, PATADA) → `a_gd_cc.py` → `scripts/jugador/combate_cc.gd` (`CombateCC`, generado:
+  con variantes, GOLPES, PUNOS, PATADA) → `clips_blender.py` → `golpes.blend` → `a_gd_cc.py` → `scripts/jugador/combate_cc.gd` (`CombateCC`, generado:
   no editar a mano); `ver_cc.py` = vista previa en Blender. Animador `_paso_cc`: mezcla guardia/bloqueo/acción en
   `cc_pose` (brazos y arma absolutos respecto al pecho, por `cc_w`; cuerpo sumado: `cin_*`, `cue_*`, `cad_*`, `pel_*`);
   la pierna de la patada por IK respecto a su cadera (`cc_kick`); mano izquierda en el arma larga: `CC_AGARRE`.
-- (2026-11-08, 2) Clic izquierdo sin arma = puñetazos encadenados (`Arsenal.punetazo`, `CombateCC.PUNOS`; se piden
-  durante el anterior y salen seguidos; tras pegar, `cc.guardia` 1,3 s). Armas blancas: `Arsenal.melee` elige con
-  `_cc_variante` (bolsa: todas antes de repetir) entre el golpe de siempre (`Armas.golpe`, variante 0) y los nuevos de
-  `CombateCC.GOLPES[Armas.base(arma)]` (acción `tipo = "golpe"`, el daño con `_resolver_golpe`). `cc_anim(ac)` da la
-  animación de cualquier acción. Patadas: 4 (`PATADA`, `_patada` en el diseño). Avance del cuerpo reducido a la mitad.
-  (2026-11-08, 10) 6 puñetazos con `lado` (se alternan manos: `punetazo`, `_puno_ult/_puno_ult2`), directos con el
-  brazo estirado; 4 golpes de Blender por arma base (Cuchillo, Machete, Bate) además del de siempre.
-  (2026-11-08, 11) Al que está en el suelo, SIEMPRE la misma animación por clase: `CombateCC.SUELO` (manos, corta,
-  larga; la acción lleva `suelo = clase`, `cc_anim` la devuelve); pisotón: uno solo.
-- Prueba: `tests/combate.gd --cc=todo|golpes [--arma=<Nombre>] [--cc_semilla=N] [--logcc]` (en `ejecutar_pruebas.sh`:
-  todo con manos, Cuchillo, Bate, Pistola, Rifle; golpes con manos, Cuchillo, Machete, Bate).
+- Clic izquierdo encadena seis puñetazos por pares de mano izquierda y derecha. El orden de `CombateCC.PUNOS` es directo, gancho y ataque bajo. `Arsenal._arco_arma` selecciona uno de tres arcos por arma de `CombateCC.GOLPES[equipado]`. El hacha y la palanca tienen curvas propias. La moto usa un barrido de una mano ligado al tiempo de impacto del arma.
+- Hay cuatro patadas y dos empujones por clase de equipo. El remate comparte `CombateCC.SUELO` con puños y armas blancas. G sobre un caído ejecuta el único pisotón. `ImpactoCC.fase` conserva el progreso durante la detención para evitar que el arma retroceda o repita el avance.
+- `tests/combate.gd --cc=todo|golpes [--arma=<Nombre>] [--cc_semilla=N] [--logcc]` comprueba la guardia, los bloqueos y las variantes de puños y de las cinco armas blancas.
 - (2026-11-08, 3) **Física de los impactos** (`Arsenal._cc_impacto`): contacto real del pie / la mano con la caja de
   una pieza del blanco (sin brazos) en una ventana alrededor del golpe (`cc_golpes`); Δv = `CC_MASA_GOLPE` ·
   `CC_MASA_JUGADOR` · (velocidad del miembro, como mucho `CC_VEL_MAX`, + la del blanco hacia ti) / `CC_MASA_BLANCO`;
@@ -814,7 +808,7 @@ Freesound (sonidos), Poly Haven y ambientCG (texturas/HDRI), Quaternius y Kenney
   `marco(chest_yaw_base)` + `mano_local(k)` en `_cc_mano`/`_cc_handle` y `pie_offset(hip, rumbo)` en la pierna que
   patea. **Pisotón** (`Arsenal.pisoton`, `CC_PISOTON`, `CombateCC.PISOTON`): G con el blanco en el suelo delante.
   Contrato de objetivo: `reaccion_golpe(pieza, dir, fuerza)` OPCIONAL. Blanco de cada acción: `Arsenal.cc_blanco`
-  (los de pie primero; uno del suelo, vivo o muerto, solo si no hay nadie de pie o la cámara mira abajo,
+  (prioridad al rival fijado. Sin anclaje se elige un caído si no hay nadie de pie o la cámara mira abajo,
   `CC_MIRA_SUELO`); `_cc_blancos` mide a los tumbados por su pieza más cercana. Las mecánicas nuevas van en archivos propios
   (plan del 2026-11-08: no hacer crecer `animador.gd`, `jugador.gd` ni `arsenal.gd`). Prueba: `tests/suelo_cc.gd`.
 

@@ -220,31 +220,22 @@ static func pose(nombre: String, clave: String) -> Transform3D:
 			match clave:
 				"READY": return at(Vector3(0.8, -0.2, -0.85), Vector3(0.1, 0.55, -0.83), Vector3(0, 0.83, 0.55))
 				"SPRINT": return cf(0.95, -0.55, -0.45) * ang(-40, 0, 0)
-				"WIND": return cf(1.0, 1.2, 0.1) * ang(110, -25, 35)
-				"STRIKE": return cf(-0.15, -0.2, -1.4) * ang(-35, 35, -50)
-				"FOLLOW": return cf(-0.4, -0.6, -0.8) * ang(-70, 55, -60)
 		"Bate":
 			match clave:
 				"READY": return at(Vector3(0.55, 0.15, -0.75), Vector3(0.15, 0.95, 0.25), Vector3(0, -0.25, -0.97))
 				# corriendo: el bate al hombro, apuntando hacia atrás
 				"SPRINT": return at(Vector3(0.5, 0.55, -0.4), Vector3(-0.1, 0.55, 0.83), Vector3(0, 0.83, -0.55))
-				"WIND": return cf(0.75, 0.85, 0.3) * ang(60, -80, 30)
-				"STRIKE": return cf(0.05, 0.1, -1.45) * ang(0, 15, -90)
-				"FOLLOW": return cf(-0.75, 0.5, -0.4) * ang(45, 110, 0)
 		"Cuchillo":
 			match clave:
 				"READY": return at(Vector3(0.62, -0.32, -0.8), Vector3(0.05, 0.25, -1), Vector3(0, 1, 0))
 				"SPRINT": return cf(0.9, -0.6, -0.4) * ang(-50, 0, 0)
-				"WIND": return cf(0.85, -0.25, 0.05) * ang(12, 12, 0)
-				"STRIKE": return cf(0.25, 0.05, -1.6) * ang(-4, 6, 0)
-				"FOLLOW": return cf(0.35, -0.1, -1.3) * ang(-15, 0, 0)
 	return Transform3D.IDENTITY
 
 
 static func tiene_pose(nombre: String, clave: String) -> bool:
 	if str(WEAPONS.get(nombre, {}).get("Kind", "")) == "Gun":
 		return clave in ["AIM", "HIP", "LOW", "SPRINT", "RELOAD", "PRONE"]
-	return clave in ["READY", "SPRINT", "WIND", "STRIKE", "FOLLOW"]
+	return clave in ["READY", "SPRINT"]
 
 
 const POSE_HOLSTER_REL := [0.95, -1.2, 0.1, -80.0] # (mano vacía tras guardar)
@@ -274,66 +265,6 @@ static func draw(nombre: String) -> Dictionary:
 		"Subfusil": return {"reach": 0.38, "mid": cf(0.25, -0.35, -0.8) * ang(-40, 20, 0)}
 	if base(nombre) != nombre:
 		return draw(base(nombre))
-	return {}
-
-
-## golpes: pose del arma, giro de cintura e inclinación por claves de tiempo
-static func golpe(nombre: String) -> Dictionary:
-	# claves: [t, pose]; la pose es la del Handle relativa al pecho (dirección del arma = -Z del Handle).
-	# El golpe (STRIKE) cae justo en HitTime. "lunge" = cuánto se echa el cuerpo hacia delante.
-	match nombre:
-		"Hacha":
-			# hachazo de arriba abajo a dos manos: sube por encima del hombro derecho y baja delante
-			return {"dur": 1.05,
-				"pose": [[0.0, pose("Hacha", "READY")],
-					[0.26, at(Vector3(0.75, 1.25, 0.25), Vector3(-0.1, 0.55, 0.83), Vector3(0, 0.83, -0.55))],
-					[0.34, at(Vector3(0.35, 1.0, -0.6), Vector3(-0.1, 0.75, -0.66), Vector3(0, 0.66, 0.75))],
-					[0.4, at(Vector3(0.15, 0.15, -1.35), Vector3(-0.1, -0.45, -0.89), Vector3(0, 0.89, -0.45))],
-					[0.55, at(Vector3(0.1, -0.45, -1.1), Vector3(-0.05, -0.85, -0.5), Vector3(0, 0.5, -0.86))],
-					[1.05, pose("Hacha", "READY")]],
-				"twist": [[0.0, 0.0], [0.26, -0.3], [0.4, 0.15], [0.55, 0.1], [1.05, 0.0]],
-				"lean": [[0.0, 0.0], [0.26, 0.14], [0.4, -0.32], [0.55, -0.28], [1.05, 0.0]],
-				"lunge": [[0.0, 0.0], [0.26, 0.0], [0.4, 1.0], [0.55, 0.85], [1.05, 0.0]]}
-		"Cuchillo":
-			# puñalada: lleva la mano a la cadera y clava hacia delante con todo el cuerpo
-			return {"dur": 0.5,
-				"pose": [[0.0, pose("Cuchillo", "READY")],
-					[0.09, at(Vector3(0.85, -0.22, 0.0), Vector3(-0.1, 0.15, -1), Vector3(0, 1, 0))],
-					[0.16, at(Vector3(0.15, 0.1, -1.85), Vector3(-0.15, 0.05, -1), Vector3(0, 1, 0))],
-					[0.24, at(Vector3(0.22, 0.04, -1.7), Vector3(-0.12, 0.0, -1), Vector3(0, 1, 0))],
-					[0.5, pose("Cuchillo", "READY")]],
-				"twist": [[0.0, 0.0], [0.09, -0.35], [0.16, 0.3], [0.24, 0.25], [0.5, 0.0]],
-				"lean": [[0.0, 0.0], [0.09, 0.04], [0.16, -0.2], [0.24, -0.16], [0.5, 0.0]],
-				"lunge": [[0.0, 0.0], [0.09, 0.0], [0.16, 1.0], [0.24, 0.9], [0.5, 0.0]]}
-		"Machete":
-			# tajo en diagonal: sube por encima del hombro derecho y baja cruzando hacia la cadera izquierda
-			return {"dur": 0.75,
-				"pose": [[0.0, pose("Machete", "READY")],
-					[0.16, at(Vector3(0.95, 0.95, 0.15), Vector3(-0.25, 0.75, 0.6), Vector3(0.2, -0.55, 0.8))],
-					[0.26, at(Vector3(0.1, 0.15, -1.45), Vector3(-0.45, -0.25, -0.86), Vector3(0.5, 0.85, -0.1))],
-					[0.38, at(Vector3(-0.6, -0.55, -0.75), Vector3(-0.6, -0.7, -0.35), Vector3(0.75, -0.2, 0.6))],
-					[0.75, pose("Machete", "READY")]],
-				"twist": [[0.0, 0.0], [0.16, -0.55], [0.26, 0.2], [0.38, 0.5], [0.75, 0.0]],
-				"lean": [[0.0, 0.0], [0.16, 0.08], [0.26, -0.2], [0.38, -0.14], [0.75, 0.0]],
-				"lunge": [[0.0, 0.0], [0.16, 0.0], [0.26, 1.0], [0.38, 0.8], [0.75, 0.0]]}
-		"Bate":
-			# batazo horizontal a dos manos: carga detrás del hombro, barre por delante y envuelve
-			return {"dur": 0.95,
-				"pose": [[0.0, pose("Bate", "READY")],
-					[0.24, at(Vector3(1.05, 0.45, 0.3), Vector3(0.1, 0.55, 0.83), Vector3(0, 0.83, -0.55))],
-					# las manos tiran hacia delante y el bate queda atrás, por fuera del cuerpo (látigo)
-					[0.31, at(Vector3(0.65, 0.05, -0.8), Vector3(0.75, 0.15, 0.64), Vector3(0, 1, 0))],
-					[0.335, at(Vector3(0.5, 0.0, -1.05), Vector3(0.95, 0.1, -0.3), Vector3(0, 1, 0))],
-					[0.36, at(Vector3(0.2, -0.05, -1.05), Vector3(-0.9, 0.05, -0.43), Vector3(0, 1, 0))],
-					[0.5, at(Vector3(-0.75, 0.2, -0.75), Vector3(-0.55, 0.3, 0.78), Vector3(0, 0.95, -0.35))],
-					# vuelve por delante (no por encima de la cabeza)
-					[0.72, at(Vector3(0.1, -0.15, -1.15), Vector3(0.4, 0.5, -0.77), Vector3(0, 0.84, 0.54))],
-					[0.95, pose("Bate", "READY")]],
-				"twist": [[0.0, 0.0], [0.24, -0.75], [0.31, -0.35], [0.335, -0.1], [0.36, 0.15], [0.5, 0.75], [0.72, 0.25], [0.95, 0.0]],
-				"lean": [[0.0, 0.0], [0.24, 0.06], [0.31, -0.05], [0.335, -0.1], [0.36, -0.16], [0.5, -0.08], [0.72, -0.03], [0.95, 0.0]],
-				"lunge": [[0.0, 0.0], [0.24, 0.0], [0.31, 0.4], [0.335, 0.6], [0.36, 0.8], [0.5, 0.6], [0.72, 0.2], [0.95, 0.0]]}
-	if base(nombre) != nombre:
-		return golpe(base(nombre))
 	return {}
 
 

@@ -1,112 +1,113 @@
 extends RefCounted
-## Paso defensivo y respuesta. El cuerpo sigue usando la cápsula de Jugador.
-## Los tiempos usan el reloj de simulación, también durante los impactos.
-const DURACION := 0.36
-const COSTE := 12.0
-const REARME := 0.62
-var inicio := -10.0
-var direccion := Vector3.ZERO
-var distancia := 0.0
-var pendiente := ""
-var arma := ""
-var rival: Node3D
-var limite := -10.0
+## La guardia conserva un blanco. El atacante de la última parada es independiente.
+const BUSCAR := 9.0
+const SOLTAR := 11.0
+var objetivo: Node3D
+var _buscar_t := 0.0
+var _cambio := 0
+var _atacante: Node3D
+var _limite := -1.0
 
 
-func activo(t: float) -> bool:
-	return direccion != Vector3.ZERO and t - inicio < DURACION
+func anclado() -> bool:
+	return is_instance_valid(objetivo) and not objetivo.is_queued_for_deletion() and objetivo.en_pie()
 
 
-func esquivar(j, rumbo: Vector3) -> bool:
-	var a = j.arsenal
-	if j.reloj - inicio < REARME or not a.cc_puede(true) or a.interfaz.abierto() \
-			or not a.cambio_mochila.is_empty() or j._despegue >= 0.0 or j.free_mouse \
-			or j.profundidad_agua > 1.25 or j.firing or a.pending_shot != null:
+func soltar() -> void:
+	objetivo = null
+	_buscar_t = 0.0
+	_cambio = 0
+
+
+func cambiar(sentido: int) -> void:
+	# La consulta a física se realiza en el próximo tick.
+	if anclado():
+		_cambio = sentido
+
+
+func _visible(j: Jugador, o: Node3D, radio: float, frente: Vector3) -> bool:
+	if not is_instance_valid(o) or o.is_queued_for_deletion() or not o.is_inside_tree() or not o.en_pie() or not o.vivo():
 		return false
-	if not j.estamina_infinita and j.stamina < COSTE:
-		j.notify("Estás agotado")
+	var centro: Vector3 = o.centro()
+	var origen := j.global_position + Vector3.UP * 0.8
+	var delta := Rbx.flat(centro - origen)
+	if absf(centro.y - origen.y) > 3.0 or delta.length_squared() > radio * radio:
 		return false
-	# Permitir salir de la recuperación, nunca saltarse el contacto pendiente.
-	var ac = a.cc.accion
-	if ac != null:
-		if not a.cc_golpes.is_empty() or (j.reloj - ac.t0) < ac.dur * 0.68:
-			return false
-		a.cc.accion = null
-	if a.recargando > 0.0:
-		a.recargando = 0.0
-		a.anim.cancelar_recarga()
-	a.cancelar_pedidos()
-	a.cc_espacio(false)
-	a.cc.bloqueo = false
-	if not j.estamina_infinita:
-		j.stamina -= COSTE
-	inicio = j.reloj
-	var frente := Rbx.flat(Rbx.look(j.root_cf())).normalized()
-	direccion = Rbx.flat(rumbo).normalized() if rumbo.length() > 0.25 else -frente
-	distancia = lerpf(2.30, 2.02, absf(direccion.dot(frente)))
-	j._frenar_combate_hasta = inicio + DURACION
-	j._vel_giro_cuerpo = 0.0
-	pendiente = ""
-	rival = null
-	Efectos.sonido(j, "Swing", j.global_position, 0.28, 0.82)
-	return true
+	# Margen adicional al mantener el blanco, para que no parpadee en el borde.
+	if frente.dot(delta.normalized()) < (0.04 if o == objetivo else 0.43):
+		return false
+	return j.raycast(origen, centro - origen).is_empty()
 
 
-func paso(j) -> void:
-	if direccion == Vector3.ZERO:
+func paso(j: Jugador) -> void:
+	var a := j.arsenal
+	if not j.aiming or j.free_mouse or a.es_arma_fuego() or not a.cc_puede() \
+			or a.interfaz.abierto() or not a.cambio_mochila.is_empty():
+		soltar()
 		return
-	var a = j.arsenal
-	if not a.cc_puede(true) or a.interfaz.abierto() or not a.cambio_mochila.is_empty():
-		direccion = Vector3.ZERO
-		pendiente = ""
-		rival = null
-	elif not activo(j.reloj):
-		direccion = Vector3.ZERO
-		var pedido := pendiente
-		pendiente = ""
-		if arma == a.equipado:
-			if pedido == "golpe":
-				a.accion_primaria(true)
-			elif pedido == "patada":
-				a.patada()
+	var frente := Vector3(-sin(j.yaw), 0, -cos(j.yaw))
+	if anclado() and _visible(j, objetivo, SOLTAR, frente):
+		if _cambio == 0:
+			return
+	else:
+		objetivo = null
+		_cambio = 0
+		if j.reloj < _buscar_t:
+			return
+	_buscar_t = j.reloj + 0.08
+	var mejor := INF
+	var siguiente := objetivo
+	var derecha := frente.cross(Vector3.UP)
+	var actual := angulo(j, frente, derecha, objetivo) if objetivo else 0.0
+	for o in j.get_tree().get_nodes_in_group("objetivos"):
+		if o == objetivo or not _visible(j, o, BUSCAR, frente):
+			continue
+		var a_lado := angulo(j, frente, derecha, o)
+		var coste := absf(a_lado) * 3.5 + Rbx.flat(o.global_position - j.global_position).length()
+		if _cambio != 0:
+			# Vecino angular a ese lado. Al llegar al extremo, volver al opuesto.
+			coste = fposmod((a_lado - actual) * _cambio, TAU)
+		if coste < mejor:
+			mejor = coste
+			siguiente = o
+	objetivo = siguiente
+	_cambio = 0
 
 
-func reservar(j, tipo: String) -> void:
-	if j.reloj - inicio >= 0.13:
-		pendiente = tipo
-		arma = j.arsenal.equipado
+func angulo(j: Jugador, frente: Vector3, derecha: Vector3, o: Node3D) -> float:
+	var delta := o.global_position - j.global_position
+	return atan2(delta.dot(derecha), delta.dot(frente))
 
 
-func velocidad(t: float, dt: float, marcha: Vector3) -> Vector3:
-	# Integrar la curva de distancia para que el paso mida lo mismo a 30 y 120 Hz.
-	var u := (t - inicio) / DURACION
-	var anterior := smoothstep(0.0, 0.90, u - dt / DURACION)
-	var avance := smoothstep(0.0, 0.90, u) - anterior
-	return direccion * distancia * avance / dt + marcha * smoothstep(0.72, 1.0, u)
+func rumbo(j: Jugador) -> float:
+	var hacia := objetivo.global_position - j.global_position
+	return atan2(-hacia.x, -hacia.z)
 
 
-func inclinacion(j) -> Vector3:
-	var u: float = (j.reloj - inicio) / DURACION
-	var local: Vector3 = j.global_basis.inverse() * direccion
-	var carga := smoothstep(0.0, 0.24, u) * (1.0 - smoothstep(0.38, 1.0, u))
-	var freno := smoothstep(0.37, 0.68, u) * (1.0 - smoothstep(0.68, 1.0, u))
-	var lado := local.x * (carga - freno * 0.43)
-	# La marcha mantiene las plantas. El torso se aparta y recupera el equilibrio.
-	return Vector3((-0.29 + local.z * 0.19) * carga, -lado * 0.23, -lado * 0.33)
+func desplazar(j: Jugador, entrada: Vector3) -> Vector3:
+	# W/S controlan distancia y A/D recorren la tangente. Frenar antes de
+	# empujar al rival con la cápsula. La física resuelve paredes y escalones.
+	var hacia := Rbx.flat(objetivo.global_position - j.global_position)
+	var avance := hacia.normalized()
+	var local := Basis(Vector3.UP, -j.yaw) * entrada
+	var radial := -local.z
+	if radial > 0.0:
+		radial *= smoothstep(2.12, 3.2, hacia.length())
+	return avance * radial + avance.cross(Vector3.UP) * local.x
 
 
-func abrir(j, atacante: Node3D) -> void:
-	rival = atacante
-	limite = j.reloj + 0.86
+func abrir(j: Jugador, atacante: Node3D) -> void:
+	_atacante = atacante
+	_limite = j.reloj + 0.86
 	j.notify("¡Contraataque!")
 
 
-func vulnerable(objetivo, t: float) -> bool:
-	return t <= limite and is_instance_valid(rival) and rival == objetivo and rival.en_pie()
+func vulnerable(o, t: float) -> bool:
+	return t <= _limite and is_instance_valid(_atacante) and _atacante == o and _atacante.en_pie()
 
 
-func consumir(objetivo, t: float) -> bool:
-	if not vulnerable(objetivo, t):
+func consumir(o, t: float) -> bool:
+	if not vulnerable(o, t):
 		return false
-	rival = null
+	_atacante = null
 	return true

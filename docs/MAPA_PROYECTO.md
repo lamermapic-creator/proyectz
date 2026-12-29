@@ -54,11 +54,12 @@ Proyecto Z está en **0.0.1 · Pre Pre Pre Alpha**.
 
 - Golpes rápidos: anticipación corta, retorno del puño junto al rostro y codo que sigue el arco del arma. El tiempo del clip de Blender gobierna la animación; el cooldown regula la siguiente entrada.
 
-- Animaciones de ataque: 16 acciones CC_ editables en `animaciones/blender/combate/golpes.blend` (Blender 4.3). Seleccionar Piloto en el editor de acciones. Las curvas del grupo Controles IK se exportan ejecutando `python3 animaciones/blender/combate/a_gd_cc.py scripts/jugador/combate_cc.gd` desde la raíz. El marcador Contacto identifica el fotograma de impacto.
+- El combate usa 37 acciones `CC_` editables en `animaciones/blender/combate/golpes.blend` (Blender 4.3). Seleccionar Piloto en el editor de acciones. Las curvas del grupo Controles IK se exportan ejecutando `python3 animaciones/blender/combate/a_gd_cc.py scripts/jugador/combate_cc.gd` desde la raíz. El marcador Contacto identifica el fotograma de impacto.
 
 - Contacto cuerpo a cuerpo: Arsenal cruza el segmento del arma visible con las cajas orientadas del rig durante el golpe. El puñetazo usa la mano animada.
 
-- Combate a pie: nuevas trayectorias de puño, cuchillo, machete y bate. Clic contra un caído usa un golpe descendente compartido de brazo; G conserva el pisotón.
+- A pie, `scripts/jugador/duelo.gd` fija un rival visible al mantener clic derecho o LT/L2 con puños o arma blanca. La rueda o la cruceta permiten cambiar de rival. A/D rodea al objetivo y W/S cambia la distancia. La parada abre la oportunidad de contraatacar.
+- `Arsenal` selecciona los puñetazos por lado y distancia. Cuchillo, machete, bate, hacha y palanca tienen tres trayectorias propias cada uno. Clic sobre un caído ejecuta el remate compartido y G conserva el pisotón. `tests/duelo.gd` cubre los clips, la fijación y el contacto a 30, 60 y 120 Hz.
 
 Actualizado: 2026-11-17. Repositorio: `lamermapic-creator/proyectz`.
 Base de código verificada: `2f0e2282ad3cbe51ca1d99cc3307e8d4a60c523b` (main al consultar).
@@ -166,7 +167,7 @@ Base de código verificada: `2f0e2282ad3cbe51ca1d99cc3307e8d4a60c523b` (main al 
   Reposo, caminar, perseguir, atacar, herido, morir. Juego conserva procedural y ragdoll.
 - NO editar a mano `scripts/jugador/movimientos.gd`, `poses_moto.gd`, `posturas_pie.gd`, `combate_cc.gd`.
   Modificar fuentes en `animaciones/blender/` y regenerar; movimiento en `movimiento/diseno_mov.py`,
-  combate en `combate/diseno_cc.py`. Los ajustes recientes de IK no modificaron estas tablas.
+  combate en `combate/diseno_cc.py` y `combate/golpes.blend`. Ver los pasos de regeneración en `CLAUDE.md`.
 
 ## Documentación y comprobaciones
 

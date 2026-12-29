@@ -1102,8 +1102,6 @@ func _paso_atacar() -> void:
 				var objetivo: Vector3 = j.global_position
 				var mano := mano_l if mano_l.global_position.distance_squared_to(objetivo) < mano_r.global_position.distance_squared_to(objetivo) else mano_r
 				j.call("recibir_impacto_local", float(C.ZOMBI.Danio) * (1.0 - _danio_brazo * 0.006), global_position, mano.global_position)
-			elif j is Jugador and j.duelo.activo(j.reloj) and j.reloj - j.duelo.inicio >= 0.09:
-				j.duelo.abrir(j, self)
 	if t >= float(C.ZOMBI.Cadencia):
 		var vivo_j := j != null and float(j.get("health")) > 0.0
 		_cambiar(Estado.PERSEGUIR if (vivo_j and pista != null) else Estado.BUSCAR)

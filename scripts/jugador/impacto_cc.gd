@@ -120,11 +120,18 @@ func blanco_de_pie():
 	return _blanco
 
 
+## Al detener un impacto se desplaza el final, sin reproducir hacia atrás
+## los últimos fotogramas de la mano, el arma o el paso.
+static func fase(ac: Dictionary, t: float) -> float:
+	return maxf(float(ac.get("contacto_u", 0.0)), (t - float(ac.t0)) / float(ac.dur))
+
+
 func rumbo_preparacion(t: float) -> float:
-	if _ac == null or not is_same(_ac, ar.cc.accion) or _caido or not is_instance_valid(_blanco) \
-			or t >= float(_ac.t0) + float(_ac.dur) * _golpe_u or not _blanco.en_pie():
+	if _ac == null or not is_same(_ac, ar.cc.accion) or not is_instance_valid(_blanco) \
+			or _ac.has("contacto_u") or fase(_ac, t) >= _golpe_u or _caido == _blanco.en_pie():
 		return INF
-	var delta: Vector3 = Rbx.flat(_blanco.global_position - J.global_position)
+	# En el suelo, girar hacia la pieza elegida, no hacia la raíz del ragdoll.
+	var delta: Vector3 = Rbx.flat((_punto if _caido else _blanco.global_position) - J.global_position)
 	if delta.length_squared() > 23.04 or delta.normalized().dot(Rbx.look(J.root_cf())) < 0.34:
 		return INF
 	return atan2(-delta.x, -delta.z)
@@ -218,7 +225,7 @@ func paso(now: float) -> void:
 			if ut:
 				_pecho_rel = _pecho_rel.lerp(yb.inverse() * (ut.global_position - root.origin), 0.2)
 		return
-	var u := (now - float(ac.t0)) / maxf(0.01, float(ac.dur))
+	var u := fase(ac, now)
 	if u < _golpe_u + 0.04:
 		_actualizar_punto()
 	_w_resto = Rbx.damp(_w_resto, 0.0, 7.0, dt)
@@ -282,11 +289,6 @@ func marco(m: Transform3D) -> void:
 		_local.z += _rebote(ar.ahora())
 
 
-## ¿la acción en curso va a uno que está en el suelo? (Arsenal._cc_impacto: solo entonces cuentan los cuerpos del suelo)
-func va_al_suelo() -> bool:
-	return _blanco != null and is_instance_valid(_blanco) and _caido and is_same(ar.cc.accion, _ac)
-
-
 ## desvío (marco del pecho) de la mano k ("mr_" / "ml_") o del arma ("a_p")
 func mano_local(k: String) -> Vector3:
 	if k == _miembro:
@@ -337,10 +339,13 @@ func golpe(tipo: String, man, pieza: String, punto: Vector3, dv: float, dir: Vec
 	var now: float = ar.ahora()
 	var ac = ar.cc.accion
 	if ac != null:
+		ac.contacto_u = fase(ac, now)
 		ac.t0 = float(ac.t0) + det
 		ar._cc_listo_t += det
 	elif ar.anim and ar.anim.melee_st != null:
-		ar.anim.melee_st.start = float(ar.anim.melee_st.start) + det
+		var moto: Dictionary = ar.anim.melee_st
+		moto.contacto_u = (now - float(moto.start)) / float(moto.dur)
+		moto.start = float(moto.start) + det
 	_rebote_t0 = now + det
 	_rebote_amp = lerpf(REBOTE_MIN, REBOTE_MAX, f)
 	# la pieza golpeada se hunde
