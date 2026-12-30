@@ -1,5 +1,9 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Física 3D en ambos niveles. Godot 4.7.2 ya incluye Jolt y lo selecciona en `project.godot`. Se ajustaron los umbrales de CCD y la eliminación de aristas internas en consultas. Los controladores del jugador, zombis y conducción mantienen sus reglas de movimiento sobre las colisiones de Jolt. El agua calcula empuje y arrastre, Jolt integra las fuerzas y el render conserva la superficie y el rocío.
+- `ObjetoDinamico` genera una caja centrada a partir del modelo, activa CCD y usa la capa 18. La capa 19 corresponde al contacto de moto y piloto, la 20 a restos y casquillos. No incluir la 18 en los rayos de suelo o suspensión. Al recoger se separa el modelo del cuerpo físico antes de animarlo. Mantener las excepciones de la guía de moto en ambos órdenes de creación.
+- Ejecutar `godot --headless --fixed-fps 60 -s tests/fisica_jolt.gd` y las pruebas de contactos de moto, mochila, recogibles, supervivencia, piscina y agua. La prueba de Jolt verifica el servidor real, no solo la configuración.
+
 - Partículas de líquidos. `scripts/fisica/particulas_liquidas.gd` comparte los lotes de pulverización entre impactos del mismo tipo y nivel de detalle. Hay hasta diez emisores de sangre y seis de agua. Solo las gotas físicas transfieren masa al canal. `Agua.concentracion_en` usa la misma corriente y dilución que el shader. `GotasCanal` interpola por gota porque los índices cambian al compactar el lote.
 - Ejecutar `godot --headless --fixed-fps 60 -s tests/particulas_liquidas.gd` y las pruebas de agua, piscina, heridas, rotura y balística. En `rotura_zombis` el pisotón se prueba primero contra un rival de pie y luego contra el mismo rival derribado.
 

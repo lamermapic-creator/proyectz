@@ -172,11 +172,26 @@ func solicitar_mochila() -> bool:
 	var suelo_cf := mochila.global_transform
 	if mochila_puesta:
 		suelo_cf = Transform3D(raiz.basis, contacto.position + Vector3.UP * 0.77)
+	elif mochila.get_parent() is ObjetoDinamico:
+		var bolsa := mochila.get_parent() as ObjetoDinamico
+		bolsa.entregar(J.get_parent())
 	guardar_ya()
 	ir_a_recoger = null
 	cambio_mochila = {"t0": ahora(), "poner": not mochila_puesta, "suelo": suelo_cf}
 	Efectos.sonido(J, "Cloth", mochila.global_position, 0.42)
 	return true
+
+
+func _soltar_mochila(destino: Transform3D) -> void:
+	_correas_mochila(false)
+	mochila.get_parent().remove_child(mochila)
+	mochila.transform = Transform3D.IDENTITY
+	var bolsa := ObjetoDinamico.crear(mochila, 1.65, "Rubber", 1.35)
+	bolsa.name = "MochilaSuelta"
+	bolsa.transform = J.get_parent().global_transform.affine_inverse() * destino * mochila.transform.affine_inverse()
+	J.get_parent().add_child(bolsa)
+	bolsa.add_collision_exception_with(J)
+	bolsa.reset_physics_interpolation()
 
 
 func _correas_mochila(visibles: bool) -> void:
@@ -228,7 +243,7 @@ func _paso_mochila() -> void:
 			mochila.reparent(torso, false)
 			mochila.transform = Transform3D(Basis.IDENTITY, CENTRO_MOCHILA)
 		else:
-			mochila.global_transform = destino
+			_soltar_mochila(destino)
 			_bajar_capacidad()
 		_actualizar_equipo_mochila()
 		cambio_mochila.clear()
@@ -275,7 +290,7 @@ func cancelar_mochila() -> void:
 			mochila.reparent(J.rig.P.UpperTorso, false)
 		mochila.transform = Transform3D(Basis.IDENTITY, CENTRO_MOCHILA)
 	else:
-		mochila.global_transform = cambio_mochila.suelo
+		_soltar_mochila(cambio_mochila.suelo)
 	_actualizar_equipo_mochila()
 	cambio_mochila.clear()
 
@@ -518,16 +533,19 @@ func al_cambiar_postura(n: int) -> void:
 ## ---------------------------------------------------------------- armas en el suelo
 func soltar_en_suelo(datos: Dictionary, pos: Vector3, yaw: float) -> void:
 	var mdl := Armas.construir_modelo(datos.name)
-	mdl.name = "Suelo_" + datos.name
-	J.get_parent().add_child(mdl)
-	# tumbada en el suelo
-	mdl.global_transform = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), PI / 2), pos + Vector3(0, 0.12, 0))
+	var larga := str(Armas.WEAPONS[datos.name].Slot).ends_with("Larga")
+	var cuerpo := ObjetoDinamico.crear(mdl, 2.8 if larga else 0.85, "Metal", 0.22)
+	cuerpo.name = "Suelo_" + datos.name
+	var giro := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, PI / 2)
+	cuerpo.transform = J.get_parent().global_transform.affine_inverse() * Transform3D(giro, pos + Vector3.UP * (cuerpo.semiejes.x + 0.025))
+	J.get_parent().add_child(cuerpo)
+	cuerpo.add_collision_exception_with(J)
 	var et := Label3D.new()
 	et.text = "F · " + Armas.WEAPONS[datos.name].Tip
 	_estilo_aviso_recogida(et)
 	J.get_parent().add_child(et)
 	et.global_position = pos + Vector3(0, 0.62, 0)
-	suelo.append({"name": datos.name, "mag": datos.mag, "reserve": datos.reserve, "nodo": mdl, "etiqueta": et})
+	suelo.append({"name": datos.name, "mag": datos.mag, "reserve": datos.reserve, "nodo": cuerpo, "etiqueta": et})
 
 
 ## RECOGER (F): si el arma está un poco lejos, se acerca andando; luego se agacha (o, tumbado, estira
@@ -605,7 +623,10 @@ func _actualizar_avisos_recogida() -> void:
 	for grupo in [suelo, _objetos_mapa]:
 		for item in grupo:
 			if not item.get("cogido", false):
-				_mostrar_aviso_recogida(item.etiqueta as Label3D, is_same(item, candidato))
+				var elegido := is_same(item, candidato)
+				if elegido and item.nodo is ObjetoDinamico:
+					item.etiqueta.global_position = item.nodo.global_position + Vector3.UP * 0.54
+				_mostrar_aviso_recogida(item.etiqueta as Label3D, elegido)
 
 
 func _physics_process(_dt: float) -> void:
@@ -667,15 +688,21 @@ func _paso_recoger() -> void:
 	var r: Dictionary = recogiendo
 	var p := (ahora() - float(r.t0)) / float(r.dur)
 	var item: Dictionary = r.item
+	if not r.cogida:
+		var destino: Vector3 = item.nodo.global_position
+		if _dist_h(item) > RECOGER_ALCANCE + 0.45 or not J.raycast(J.global_position, destino - J.global_position).is_empty():
+			recogiendo = null
+			return
+		r.pos = destino
 	# la mano llega al arma: se queda pegada a la mano
 	if not r.cogida and p >= 0.42:
 		r.cogida = true
 		var nodo := item.nodo as Node3D
 		var mano_n: Node3D = J.rig.P.RightHand if r.mano == "R" else J.rig.P.LeftHand
-		var gt := nodo.global_transform
-		nodo.get_parent().remove_child(nodo)
-		mano_n.add_child(nodo)
-		nodo.global_transform = gt
+		if nodo is ObjetoDinamico:
+			item.nodo = nodo.entregar(mano_n)
+		else:
+			nodo.reparent(mano_n)
 		suelo.erase(item)
 		(item.etiqueta as Node3D).queue_free()
 		Efectos.sonido(J, "PickupGear", J.global_position, 0.58)
@@ -881,7 +908,7 @@ func salida_bala() -> Array:
 func _alinear_tiro_apuntado(boca: Vector3, eje: Vector3, desde: Vector3) -> Array:
 	var mira := _rayo_mira()
 	var collider: Object = mira.get("collider")
-	if collider == null or not collider.has_meta("objetivo"):
+	if collider == null or (not collider.has_meta("objetivo") and not collider is ObjetoDinamico):
 		return [eje, desde]
 	var punto: Vector3 = mira.position
 	var hacia := punto - boca
@@ -1155,6 +1182,8 @@ func shoot() -> void:
 				normal = -dir
 			tipo_superficie = "surface"
 			var col: Object = res.collider
+			if col is RigidBody3D and not col.has_meta("objetivo"):
+				ObjetoDinamico.impactar(col, punto_bala, dir * ImpactoBalistico.impulso(equipado) * energia * 4.0)
 			# zonas de impacto de un blanco (maniquí o zombi): ver "contrato de objetivo" en docs/RUIDO_Y_ZOMBIS.md
 			if col and col.has_meta("objetivo"):
 				tipo_superficie = "flesh"
@@ -1228,7 +1257,7 @@ func shoot() -> void:
 ## impacto (el zombi) dice qué pieza ha tocado la bala; si pasa sin tocar ninguna (entre los brazos),
 ## la bala sigue (ver "contrato de objetivo" en docs/RUIDO_Y_ZOMBIS.md)
 func _rayo_bala(origin: Vector3, dir: Vector3, rango: float) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * rango, 1 | 2)
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * rango, 1 | 2 | ObjetoDinamico.CAPA)
 	q.hit_from_inside = true # un blanco pegado al arma también cuenta
 	var excluir: Array[RID] = [J.get_rid()]
 	if J.moto != null:
@@ -1375,6 +1404,21 @@ const CONTACTO_ARMA := {
 }
 
 
+## Solo consume el golpe si el segmento animado toca un cuerpo que se puede mover.
+func _golpear_objeto(desde: Vector3, hasta: Vector3, impulso: Vector3) -> bool:
+	if desde.is_equal_approx(hasta):
+		return false
+	var q := PhysicsRayQueryParameters3D.create(desde, hasta, 1 | ObjetoDinamico.CAPA, [J.get_rid()])
+	q.hit_from_inside = true
+	var res := J.get_world_3d().direct_space_state.intersect_ray(q)
+	var cuerpo := res.get("collider") as RigidBody3D
+	if cuerpo == null or cuerpo.has_meta("objetivo"):
+		return false
+	if not J.raycast(J.root_cf().origin, res.position - J.root_cf().origin).is_empty():
+		return false
+	return ObjetoDinamico.impactar(cuerpo, res.position, impulso)
+
+
 func _resolver_golpe(arma: String) -> bool:
 	if modelo_mano == null or not modelo_mano.visible or not CONTACTO_ARMA.has(arma):
 		return false
@@ -1413,6 +1457,10 @@ func _resolver_golpe(arma: String) -> bool:
 					continue
 				_aplicar_contacto_arma(man, pn, punto, w, barrido)
 				return true
+	var direccion := (Rbx.look(J.root_cf()) + barrido.normalized() * 0.6).normalized()
+	for i in range(0, trayectos.size(), 2):
+		if _golpear_objeto(trayectos[i], trayectos[i + 1], direccion * 7.0):
+			return true
 	return false
 
 
@@ -1986,7 +2034,8 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 				pieza = pn
 				punto_contacto = candidato
 	if man == null:
-		return false
+		var dir_objeto := Vector3.DOWN if tipo == "pisoton" else look
+		return _golpear_objeto(anterior, punto + dir_objeto * dist, dir_objeto * (4.0 if tipo == "puno" else 8.0))
 	punto = punto_contacto
 	# Δv por la cantidad de movimiento
 	# (el pisotón va hacia abajo; lo demás, hacia delante)

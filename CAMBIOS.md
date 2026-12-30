@@ -1,3 +1,10 @@
+## Jolt en el combate, el equipo y los dos niveles
+
+- Las armas sueltas, la mochila, los botiquines, la munición, los suministros y los envases de la parte superior de las estanterías tienen masa, rozamiento y rebote. Las balas y los golpes los desplazan y pueden hacerlos girar según el punto de contacto. Las marcas de impactos y sangre los acompañan.
+- La moto aparta objetos con el chasis y las ruedas. La guía de terreno los ignora para evitar un segundo choque. Ajustamos la detección continua de Jolt para reducir el riesgo de atravesar superficies finas.
+- Los avisos de recogida y el marcador de misión siguen al objeto. Si el arma sale del alcance antes de agarrarla, se cancela la recogida. Si un suministro cae fuera del mapa, vuelve a su posición inicial.
+- El agua frena los objetos y ejerce más empuje sobre la parte sumergida. También detecta cargadores, señuelos y fragmentos. Para probarlo, dispara hacia el agua a las dos cajas del borde opuesto a la escalera de la piscina. La naranja flota y la de metal se hunde.
+
 ## Partículas de sangre y agua
 
 - Las pisadas, los saltos, los disparos y los cuerpos que entran al agua generan un rocío fino que sigue la dirección del movimiento. La cantidad de partículas depende de la intensidad, la distancia y la calidad gráfica.

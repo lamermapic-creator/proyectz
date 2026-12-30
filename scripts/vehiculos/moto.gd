@@ -194,7 +194,7 @@ func _crear_contactos() -> void:
 	_formar_chasis(_contacto_moto)
 	# Superficie continua entre guardabarros, horquilla y depósito. Los
 	# flancos inclinados desvían las extremidades que entraban entre cajas.
-	# Solo pertenece al contacto de ragdolls, nunca a la guía del terreno.
+	# Contacto de ragdolls y objetos sueltos. La guía del terreno va aparte.
 	var carenado := CollisionShape3D.new()
 	carenado.name = "Carenado"
 	var casco := ConvexPolygonShape3D.new()
@@ -209,6 +209,8 @@ func _crear_contactos() -> void:
 	casco.points = puntos
 	carenado.shape = casco
 	_contacto_moto.add_child(carenado)
+	for objeto in get_tree().get_nodes_in_group(ObjetoDinamico.GRUPO):
+		objeto.add_collision_exception_with(self)
 	for rd: Ragdoll in Ragdoll.activos:
 		if is_instance_valid(rd):
 			rd.excluir_guia_moto(self)
@@ -221,7 +223,7 @@ func _sincronizar_contacto_moto() -> void:
 		return
 	_contacto_moto.global_transform = cuerpo_cf().orthonormalized()
 	_contacto_moto.collision_layer = CAPA_CONTACTO
-	_contacto_moto.collision_mask = Ragdoll.CAPA
+	_contacto_moto.collision_mask = Ragdoll.CAPA | ObjetoDinamico.CAPA
 	for lado in ["del", "tras"]:
 		var forma := _contacto_moto.get_node("Rueda_" + lado) as CollisionShape3D
 		var rueda: Node3D = n["rueda_" + lado]
@@ -254,7 +256,7 @@ func sincronizar_contacto_piloto(j: Jugador, unido: bool) -> void:
 		if not forma.transform.is_equal_approx(siguiente):
 			forma.transform = siguiente
 	_contacto_piloto.collision_layer = CAPA_CONTACTO if unido else 0
-	_contacto_piloto.collision_mask = Ragdoll.CAPA if unido else 0
+	_contacto_piloto.collision_mask = (Ragdoll.CAPA | ObjetoDinamico.CAPA) if unido else 0
 
 
 func _desactivar_contacto_piloto() -> void:

@@ -61,7 +61,7 @@ func _ready() -> void:
 	_corriente_mundo = Vector3(corriente_agua.x, 0.0, corriente_agua.y)
 	_superficie.preparar(Vector2(global_position.x, global_position.z), Vector2(ancho_agua, largo_agua), corriente_agua)
 	collision_layer = 0
-	collision_mask = 1 | 4 | Ragdoll.CAPA | Efectos.CAPA_CASQUILLOS
+	collision_mask = 1 | 4 | Ragdoll.CAPA | ObjetoDinamico.CAPA | ObjetoDinamico.RESTOS
 	monitorable = false
 	body_entered.connect(_entrar)
 	body_exited.connect(_salir)
@@ -518,6 +518,8 @@ func _paso_rigido(cuerpo: RigidBody3D, dt: float) -> void:
 		_cerrar_estela(cuerpo.get_instance_id())
 		return
 	var radio := float(cuerpo.get_meta("radio_agua", 0.46 if es_moto else 0.25))
+	if cuerpo is ObjetoDinamico:
+		radio = cuerpo.radio_vertical()
 	var id := cuerpo.get_instance_id()
 	if profundidad <= -radio or not contiene_xz(punto):
 		_sumergidos.erase(id)
@@ -537,9 +539,19 @@ func _paso_rigido(cuerpo: RigidBody3D, dt: float) -> void:
 			cuerpo.apply_central_impulse(relativa * (cuerpo.mass * freno))
 	# Integración exponencial para que el arrastre no invierta la velocidad al cruzar deprisa.
 	var factor := (1.0 - exp(-arrastre * inmersion * dt)) / dt
-	var fuerza := relativa * factor + Vector3.UP * GRAVEDAD * empuje * inmersion
-	cuerpo.apply_central_force(fuerza * cuerpo.mass)
-	cuerpo.apply_torque(-cuerpo.angular_velocity * (cuerpo.mass * radio * radio * 3.5 * inmersion))
+	var flotacion := Vector3.UP * GRAVEDAD * empuje * inmersion * cuerpo.mass
+	if cuerpo is ObjetoDinamico:
+		cuerpo.apply_force(flotacion, cuerpo.brazo_flotacion(profundidad, radio))
+		cuerpo.apply_central_force(relativa * factor * cuerpo.mass)
+		# Un arma larga gira mucho más fácilmente sobre su eje longitudinal.
+		# Frenar según la inercia de cada eje evita invertir el giro al hundirse.
+		var inversa := cuerpo.get_inverse_inertia_tensor()
+		if not is_zero_approx(inversa.determinant()):
+			var frenado := (1.0 - exp(-5.0 * inmersion * dt)) / dt
+			cuerpo.apply_torque(-(inversa.inverse() * cuerpo.angular_velocity) * frenado)
+	else:
+		cuerpo.apply_central_force(relativa * factor * cuerpo.mass + flotacion)
+		cuerpo.apply_torque(-cuerpo.angular_velocity * (cuerpo.mass * radio * radio * 3.5 * inmersion))
 	var contacto_superficie := 1.0 - smoothstep(radio * 0.5, radio + 0.26, profundidad)
 	var ancho := _ancho_superficie(id, velocidad, radio)
 	_registrar_estela(cuerpo, punto, velocidad, (profundidad + radio) * contacto_superficie, ancho, dt)

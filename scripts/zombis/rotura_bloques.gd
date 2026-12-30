@@ -202,7 +202,7 @@ func _suelta(parte: Node3D, punto: Vector3, direccion: Vector3, rgb: int, energi
 	var cuerpo := RigidBody3D.new()
 	cuerpo.add_to_group(GRUPO)
 	cuerpo.collision_layer = Efectos.CAPA_CASQUILLOS
-	cuerpo.collision_mask = 1
+	cuerpo.collision_mask = 1 | ObjetoDinamico.CAPA
 	cuerpo.mass = 0.05
 	cuerpo.continuous_cd = true
 	cuerpo.set_meta("radio_agua", _paso * 0.55)

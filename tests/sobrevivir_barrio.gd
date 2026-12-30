@@ -98,6 +98,14 @@ func probar() -> void:
 	for i in 3:
 		var caja := current_scene.find_child("Suministro%d" % i, true, false) as Node3D
 		comprobar(caja != null, "sigue el suministro %d antes de recogerlo" % i)
+		if i == 0:
+			var origen := caja.global_position
+			ObjetoDinamico.impactar(caja, origen, Vector3.RIGHT * 9.0)
+			await esperar(6)
+			comprobar(caja.global_position.distance_to(origen) > 0.035, "el suministro responde al impacto")
+			caja.global_position = Vector3(0, -16, 0)
+			await esperar(4)
+			comprobar(caja.global_position.distance_to(origen) < 0.4, "se recupera un suministro perdido fuera del mapa")
 		jugador.teletransportar(caja.global_position + Vector3(0, 0, 1.4), 0.0)
 		await esperar(6)
 		await tecla_f()

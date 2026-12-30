@@ -1008,7 +1008,17 @@ func _estante(casa: Node3D, pos: Vector3, acabado: String) -> void:
 		_caja(casa, pos + Vector3(0, y, 0.32), Vector3(6.0, 0.15, 1.8), "acero")
 		for x in [-2.35, -1.25, 0.25, 1.9]:
 			var alto := _rng.randf_range(0.28, 0.85)
-			_caja(casa, pos + Vector3(x, y + 0.08 + alto / 2, 1.21), Vector3(0.70, alto, 0.46), ["ocre", "rojo", "blanco", "metal"][_rng.randi_range(0, 3)])
+			var color: String = ["ocre", "rojo", "blanco", "metal"][_rng.randi_range(0, 3)]
+			var tam := Vector3(0.70, alto, 0.46)
+			# La tapa es el soporte sólido. Los estantes inferiores forman parte del mueble.
+			if y == 4.54 and not generar_rutas:
+				var metal: bool = PALETA[color][2] == "Metal"
+				var caja := ObjetoDinamico.caja(tam, _materiales[color], 0.68 if metal else 0.32,
+					"Metal" if metal else "Wood", 0.45 if metal else 1.55)
+				caja.position = pos + Vector3(x, 4.56 + alto / 2, 0.78)
+				casa.add_child(caja)
+			else:
+				_caja(casa, pos + Vector3(x, y + 0.08 + alto / 2, 1.21), tam, color)
 
 
 func _lampara(casa: Node3D, pos: Vector3, color: Color, sombra := false) -> void:

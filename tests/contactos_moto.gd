@@ -40,6 +40,7 @@ func probar() -> void:
 	# Margen por encima de VMAX para bajadas y cierres rápidos.
 	var rapido := await probar_avance(mundo, moto, 75.0)
 	var encuentro := await probar_avance(mundo, moto, Moto.VMAX, 10.0)
+	var ligero := await probar_objeto(mundo, moto)
 	var marcha := await probar_en_marcha(mundo, moto)
 	var suelo := await probar_cadaver(mundo, moto)
 	var lento := await probar_contacto_lento(mundo, moto)
@@ -48,8 +49,8 @@ func probar() -> void:
 	for signo in [-1.0, 1.0]:
 		giros += int(await probar_cola(mundo, signo))
 		giros += int(await probar_curva(mundo, signo))
-	var fallos := 4 - giros + int(not rapido) + int(not encuentro) + int(not continuo) + int(not tren) + int(not piloto) + int(not marcha) + int(not suelo) + int(not lento) + int(not lado)
-	print("CONTACTOS_MOTO rueda=", tren, " piloto=", piloto, " marcha=", marcha,
+	var fallos := 4 - giros + int(not ligero) + int(not rapido) + int(not encuentro) + int(not continuo) + int(not tren) + int(not piloto) + int(not marcha) + int(not suelo) + int(not lento) + int(not lado)
+	print("CONTACTOS_MOTO caja=", ligero, " rueda=", tren, " piloto=", piloto, " marcha=", marcha,
 		" cadaver=", suelo, " contacto_lento=", lento, " lateral=", lado, " fallos=", fallos)
 	quit(int(fallos > 0))
 
@@ -80,6 +81,25 @@ func pieza_rigida(mundo: Node3D, posicion: Vector3) -> RigidBody3D:
 	s.position = posicion
 	mundo.add_child(s)
 	return s
+
+
+func probar_objeto(mundo: Node3D, moto: Moto) -> bool:
+	var frente := moto.adelante()
+	var raiz := moto.global_position
+	var caja := ObjetoDinamico.caja(Vector3.ONE * 0.6, null, 0.8, "Wood", 1.4)
+	var punto := raiz + frente * 5.0 + Vector3.UP * 0.35
+	caja.position = punto
+	mundo.add_child(caja)
+	caja.contact_monitor = true
+	caja.max_contacts_reported = 6
+	var contacto := [false]
+	caja.body_entered.connect(func(otro): contacto[0] = contacto[0] or otro == moto._contacto_moto)
+	moto.vel_h = frente * 24.0
+	await cuadros(16)
+	var avance := (moto.global_position - raiz).dot(frente)
+	var desplazamiento := (caja.global_position - punto).dot(frente)
+	caja.queue_free()
+	return bool(contacto[0]) and avance > 3.2 and desplazamiento > 0.45
 
 
 func probar_en_marcha(mundo: Node3D, moto: Moto) -> bool:

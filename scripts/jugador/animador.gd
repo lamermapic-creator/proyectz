@@ -2236,8 +2236,11 @@ func _mag_visual(ev: String) -> void:
 		mag.visible = false
 		# el cargador (todas sus piezas) cae al suelo con física
 		var rb := RigidBody3D.new()
-		rb.collision_layer = 0
-		rb.collision_mask = 1
+		rb.collision_layer = ObjetoDinamico.RESTOS
+		rb.collision_mask = 1 | ObjetoDinamico.CAPA
+		rb.continuous_cd = true
+		rb.set_meta("radio_agua", 0.15)
+		rb.set_meta("flotabilidad", 0.3)
 		var copia := mag.duplicate() as Node3D
 		copia.visible = true
 		copia.transform = Transform3D.IDENTITY

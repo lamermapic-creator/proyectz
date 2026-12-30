@@ -245,6 +245,13 @@ func _llenar_piscina() -> void:
 	agua.amplitud_agua = 0.27
 	agua.position.y = CENTRO_PISCINA.y * M
 	zona.add_child(agua)
+	# Dos masas en el borde opuesto a la escalera para probar impactos y flotación.
+	for metal in [false, true]:
+		var caja := ObjetoDinamico.caja(Vector3(0.68, 0.64, 0.68), _mat(GRIS_OSCURO if metal else NARANJA),
+			2.1 if metal else 0.55, "Metal" if metal else "Wood", 0.30 if metal else 1.62)
+		caja.name = "CajaMetal" if metal else "CajaMadera"
+		caja.position = Vector3(-3.53 * M, 0.60 * M + 0.33, (1.0 if metal else -1.0) * M)
+		zona.add_child(caja)
 
 
 func _caja(padre: Node, nombre: String, pos: Vector3, tam: Vector3, mat: Material, con_colision := true, superficie_audio := "") -> StaticBody3D:

@@ -34,9 +34,18 @@ enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
 
 buffering/agile_event_flushing=true
 
+[layer_names]
+
+3d_physics/layer_18="Objetos dinámicos"
+3d_physics/layer_19="Contacto moto y piloto"
+3d_physics/layer_20="Restos y casquillos"
+
 [physics]
 
 3d/physics_engine="Jolt Physics"
+jolt_physics_3d/simulation/continuous_cd_movement_threshold=0.5
+jolt_physics_3d/simulation/continuous_cd_max_penetration=0.125
+jolt_physics_3d/queries/use_enhanced_internal_edge_removal=true
 3d/default_gravity=35.0
 common/physics_interpolation=true
 

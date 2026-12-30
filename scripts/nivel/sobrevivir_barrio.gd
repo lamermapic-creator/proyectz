@@ -85,16 +85,17 @@ func _crear_suministros() -> void:
 		var punto: Dictionary = PUNTOS[i]
 		var casa := barrio.get_node("Casa%d" % int(punto.casa)) as Node3D
 		var pos: Vector3 = casa.to_global(punto.local)
-		var nodo := _caja_suministro()
+		var nodo := ObjetoDinamico.crear(_caja_suministro(), 4.6, "Wood", 1.22)
 		nodo.name = "Suministro%d" % i
+		nodo.transform = casa.transform * Transform3D(Basis.IDENTITY, punto.local + Vector3.UP * nodo.semiejes.y)
 		barrio.add_child(nodo)
-		nodo.global_position = pos
+		nodo.add_collision_exception_with(jugador)
 		var et := Label3D.new()
 		et.text = "F · Suministro"
 		jugador.arsenal._estilo_aviso_recogida(et)
 		barrio.add_child(et)
 		et.global_position = pos + Vector3(0, 0.62, 0)
-		var item := {"nodo": nodo, "etiqueta": et, "cogido": false}
+		var item := {"nodo": nodo, "etiqueta": et, "cogido": false, "inicio": nodo.transform}
 		_items.append(item)
 		jugador.arsenal.registrar_recogible(item, _recoger)
 
@@ -316,6 +317,16 @@ func _physics_process(dt: float) -> void:
 		return
 	if not _terminado and not ganado and jugador.health > 0.0:
 		tiempo += dt
+		# El objetivo debe seguir siendo recuperable incluso si sale del mapa.
+		for item in _items:
+			if item.cogido:
+				continue
+			var caja := item.nodo as ObjetoDinamico
+			if caja.position.y < -12.0:
+				caja.linear_velocity = Vector3.ZERO
+				caja.angular_velocity = Vector3.ZERO
+				caja.transform = item.inicio
+				caja.reset_physics_interpolation()
 	_actualizar_marcador()
 	if ganado or _terminado:
 		return

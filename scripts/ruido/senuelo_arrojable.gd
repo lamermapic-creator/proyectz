@@ -28,8 +28,10 @@ static func lanzar(ctx: Node, origen: Vector3, velocidad: Vector3) -> SenueloArr
 func _ready() -> void:
 	mass = 0.14
 	gravity_scale = 1.0
-	collision_layer = 0
-	collision_mask = 1
+	collision_layer = ObjetoDinamico.RESTOS
+	collision_mask = 1 | ObjetoDinamico.CAPA
+	set_meta("radio_agua", 0.14)
+	set_meta("flotabilidad", 0.45)
 	continuous_cd = true
 	contact_monitor = true
 	max_contacts_reported = 4

@@ -4,7 +4,7 @@ class_name Efectos
 
 static var _decals := 0
 static var _manchas: Array[MeshInstance3D] = []
-const CAPA_CASQUILLOS := 1 << 19
+const CAPA_CASQUILLOS := ObjetoDinamico.RESTOS
 const SANGRE_HUMEDA := preload("res://scripts/armas/sangre_humeda.gdshader")
 const PERFORACION := preload("res://scripts/armas/perforacion.gdshader")
 const FRAGMENTOS := preload("res://modelos/efectos/fragmentos.glb")
@@ -403,11 +403,13 @@ static func fragmentar(ctx: Node3D, punto: Vector3, direccion: Vector3, ancho: f
 	for i in mini(4, 42 - activos):
 		var pieza := RigidBody3D.new()
 		pieza.add_to_group("fragmentos_gore")
-		pieza.collision_layer = 0
-		pieza.collision_mask = 1
+		pieza.collision_layer = ObjetoDinamico.RESTOS
+		pieza.collision_mask = 1 | ObjetoDinamico.CAPA
 		pieza.continuous_cd = true
 		pieza.mass = 0.06
 		var tam := clampf(ancho * randf_range(0.19, 0.42), 0.09, 0.42)
+		pieza.set_meta("radio_agua", tam * 0.5)
+		pieza.set_meta("flotabilidad", 0.94)
 		var visual := MeshInstance3D.new()
 		visual.mesh = mallas.pick_random()
 		visual.scale = Vector3.ONE * tam
@@ -642,7 +644,7 @@ class GotaSangre extends MeshInstance3D:
 		while true:
 			_rayo.from = desde
 			_rayo.to = hasta
-			_rayo.collision_mask = 1
+			_rayo.collision_mask = 1 | ObjetoDinamico.CAPA
 			_rayo.exclude = excluir
 			var golpe := espacio.intersect_ray(_rayo)
 			var agua_primero := entrada >= 0.0 and (golpe.is_empty() or
@@ -957,7 +959,7 @@ const MAX_CASQUILLOS := 30
 static func casquillo(ctx: Node, pos: Vector3, dir: Vector3, escopeta := false, vel_base := Vector3.ZERO) -> void:
 	var b := RigidBody3D.new()
 	b.collision_layer = CAPA_CASQUILLOS
-	b.collision_mask = 1
+	b.collision_mask = 1 | ObjetoDinamico.CAPA
 	b.set_meta("radio_agua", 0.095 if escopeta else 0.058)
 	b.set_meta("flotabilidad", 0.78 if escopeta else 0.18)
 	b.set_meta("arrastre_agua", 18.0)
@@ -1028,7 +1030,11 @@ static func impacto(ctx: Node, pos: Vector3, normal: Vector3, tipo: String, fuer
 	elif tipo == "surface":
 		burst(ctx, pos, normal, Color8(150, 140, 125), 8, 14, 0.3, 0.6, 30)
 		burst(ctx, pos, normal, Color8(255, 200, 120), 3, 30, 0.08, 0.15, 0)
-		splat(ctx, pos, normal, Color8(20, 20, 20), 0.28, 20)
+		var soporte := contacto as RigidBody3D
+		var diametro := 0.28
+		if soporte is ObjetoDinamico:
+			diametro = clampf(soporte.semiejes[soporte.semiejes.min_axis_index()], 0.055, 0.23)
+		splat(ctx, pos, normal, Color8(20, 20, 20), diametro, 20, soporte)
 		if audible:
 			var superficie := AudioSuperficies.material(contacto, forma)
 			var incidencia := clampf(-direccion.dot(normal), 0.0, 1.0) if direccion != Vector3.ZERO else 1.0

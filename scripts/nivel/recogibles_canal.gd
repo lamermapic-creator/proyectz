@@ -44,16 +44,19 @@ func _crear_objetos() -> void:
 		var casa := barrio.get_node("Casa%d" % int(punto.casa)) as Node3D
 		var pos: Vector3 = casa.to_global(punto.local)
 		var tipo: String = punto.tipo
-		var nodo := _modelo_botiquin() if tipo == "botiquin" else _modelo_municion()
-		if tipo == "botiquin":
+		var botiquin := tipo == "botiquin"
+		var nodo: ObjetoDinamico
+		if botiquin:
+			nodo = ObjetoDinamico.crear(_modelo_botiquin(), 0.65, "Rubber", 1.48)
 			nodo.name = "Botiquin%d" % n_bot
 			n_bot += 1
 		else:
+			nodo = ObjetoDinamico.crear(_modelo_municion(), 2.4, "Metal", 0.36)
 			nodo.name = "Municion%d" % n_mun
 			n_mun += 1
+		nodo.transform = casa.transform * Transform3D(Basis.IDENTITY, punto.local + Vector3.UP * nodo.semiejes.y)
 		barrio.add_child(nodo)
-		nodo.global_position = pos
-		nodo.rotation.y = casa.rotation.y
+		nodo.add_collision_exception_with(jugador)
 		var et := Label3D.new()
 		et.text = "F · Botiquín" if tipo == "botiquin" else "F · Munición"
 		jugador.arsenal._estilo_aviso_recogida(et)

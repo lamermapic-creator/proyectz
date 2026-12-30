@@ -3,6 +3,7 @@ extends MultiMeshInstance3D
 const LIMITE := 192
 const MATERIAL := preload("res://scripts/nivel/gotas_canal.gdshader")
 var _gotas: Array[Gota] = []
+var _rayo := PhysicsRayQueryParameters3D.new()
 
 
 class Gota:
@@ -103,9 +104,13 @@ func avanzar(dt: float, agua: Node) -> void:
 		if gota.vida > 1.3 or (not dentro and not gota.ropa):
 			_gotas.remove_at(i)
 			continue
-		if gota.ropa:
-			var rayo := PhysicsRayQueryParameters3D.create(gota.anterior, gota.posicion, 1, [gota.origen_rid])
-			if not get_world_3d().direct_space_state.intersect_ray(rayo).is_empty():
+		# Las salpicaduras grandes y el goteo de la ropa chocan con cuerpos sólidos.
+		if gota.ropa or gota.radio >= 0.10:
+			_rayo.from = gota.anterior
+			_rayo.to = gota.posicion
+			_rayo.collision_mask = 1 | ObjetoDinamico.CAPA | Ragdoll.CAPA
+			_rayo.exclude = [gota.origen_rid] if gota.ropa else []
+			if not get_world_3d().direct_space_state.intersect_ray(_rayo).is_empty():
 				_gotas.remove_at(i)
 				continue
 		gota.sobre_agua = dentro
