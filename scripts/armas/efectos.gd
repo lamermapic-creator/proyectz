@@ -5,6 +5,7 @@ class_name Efectos
 static var _decals := 0
 static var _manchas: Array[MeshInstance3D] = []
 const CAPA_CASQUILLOS := ObjetoDinamico.RESTOS
+const Pelicula := preload("res://scripts/fisica/pelicula_sangre.gd")
 const SANGRE_HUMEDA := preload("res://scripts/armas/sangre_humeda.gdshader")
 const PERFORACION := preload("res://scripts/armas/perforacion.gdshader")
 const FRAGMENTOS := preload("res://modelos/efectos/fragmentos.glb")
@@ -187,6 +188,9 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 		_manchas.erase(mi))
 	var final := mi.scale
 	if sangre:
+		if padre is RigidBody3D:
+			padre.set_meta("manchas_lavables", true)
+			mi.set_meta("sangre_lavable", true)
 		_manchas.append(mi)
 		mi.set_meta("tamano", size)
 		mi.set_meta("oval", final.z / final.x)
@@ -212,7 +216,12 @@ static func _animar_mancha(marca: MeshInstance3D, final: Vector3, vida: float) -
 	var tw := marca.create_tween()
 	marca.set_meta("tween_mancha", tw)
 	tw.tween_property(marca, "scale", final, 0.19).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_interval(vida)
+	if marca.has_meta("tamano"):
+		marca.set_instance_shader_parameter("secado", 0.0)
+		tw.tween_method(func(t: float): marca.set_instance_shader_parameter("secado", t), 0.0, 1.0, vida * 0.75)
+		tw.tween_interval(vida * 0.25)
+	else:
+		tw.tween_interval(vida)
 	tw.tween_property(marca, "scale", final * Vector3(0.01, 1.0, 0.01), 1.5)
 	tw.tween_callback(marca.queue_free)
 
@@ -317,11 +326,16 @@ class ChorroSangre extends Node3D:
 	var torsion := 0.0
 	var apertura := 0.0
 	var presion := 1.0
+	var deposito: Node
 	var anterior := Vector3.ZERO
 	var arrastre := Vector3.ZERO
 	var azar := RandomNumberGenerator.new()
 
 	func iniciar(normal: Vector3, intensidad: float, duracion: float, periodo: float) -> void:
+		# Las heridas del mismo rig comparten la reserva aunque estén en miembros distintos.
+		deposito = get_parent()
+		while deposito != null and not deposito.get_parent() is RigPersonaje:
+			deposito = deposito.get_parent()
 		direccion = normal.normalized() if not normal.is_zero_approx() else Vector3.UP
 		fuerza = intensidad
 		vida = duracion * azar.randf_range(1.14, 1.56)
@@ -352,7 +366,14 @@ class ChorroSangre extends Node3D:
 		siguiente = maxf(0.0, siguiente + lerpf(0.024, 0.098, carga) * azar.randf_range(0.83, 1.17))
 		var onda := origen_pulso + fase * TAU / intervalo
 		var pulso := 0.55 + 0.63 * pow(0.5 + 0.5 * cos(onda + 0.4 * sin(onda * 0.63)), 2.0)
-		var caudal := fuerza * presion * pulso * lerpf(0.23, 1.0, smoothstep(0.0, 0.29, vida))
+		var caudal := fuerza * presion * exp(-fase * 0.62) * pulso * lerpf(0.23, 1.0, smoothstep(0.0, 0.29, vida))
+		if is_instance_valid(deposito):
+			var reserva := float(deposito.get_meta("reserva_sangre", 1.0))
+			caudal *= sqrt(reserva)
+			deposito.set_meta("reserva_sangre", maxf(0.0, reserva - caudal * siguiente * 0.20))
+			if reserva <= 0.001:
+				queue_free()
+				return
 		var eje := direccion.cross(Vector3.UP if absf(direccion.y) < 0.95 else Vector3.RIGHT).normalized()
 		var giro := torsion + fase * 6.3 + 0.43 * sin(onda * 0.61)
 		var lateral := eje.rotated(direccion, giro) * apertura * (0.68 + 0.32 * sin(onda))
@@ -551,19 +572,24 @@ class RegueroSangre extends MeshInstance3D:
 		var proximo := punta + velocidad * dt
 		var espacio := get_world_3d().direct_space_state
 		_rayo.collision_mask = 1
-		_rayo.exclude = [suelo.get_rid()]
-		_rayo.from = punta + normal * 0.04
-		_rayo.to = proximo + normal * 0.04
+		_rayo.from = punta + normal * 0.028
+		_rayo.to = proximo + normal * 0.028
 		var pared := espacio.intersect_ray(_rayo)
-		if pared.get("collider") is StaticBody3D and absf(Vector3(pared.normal).y) < 0.65:
-			_terminar()
-			return
-		_rayo.exclude = []
-		_rayo.from = proximo + Vector3.UP * 0.12
-		_rayo.to = proximo + Vector3.DOWN * 0.16
+		if pared.get("collider") is StaticBody3D:
+			if normal.y < 0.31 and Vector3(pared.normal).y > 0.7:
+				punta = pared.position
+				normal = pared.normal
+				suelo = pared.collider
+				_terminar()
+				return
+			# Desviar la corriente a lo largo del obstáculo.
+			velocidad = velocidad.slide(pared.normal)
+			proximo = punta + velocidad * dt
+		_rayo.from = proximo + normal * 0.085
+		_rayo.to = proximo - normal * 0.11
 		var apoyo := espacio.intersect_ray(_rayo)
-		if not apoyo.get("collider") is StaticBody3D or Vector3(apoyo.normal).y < 0.31:
-			Efectos._crear_gota(self, proximo, velocidad + Vector3.DOWN, diametro * 0.8, agua, false)
+		if not apoyo.get("collider") is StaticBody3D or Vector3(apoyo.normal).dot(normal) < 0.85:
+			Efectos._crear_gota(self, proximo + normal * 0.02, velocidad + Vector3.DOWN, diametro, agua, false)
 			_terminar(false)
 			return
 		if is_instance_valid(agua) and agua.call("contiene", apoyo.position):
@@ -579,7 +605,7 @@ class RegueroSangre extends MeshInstance3D:
 		if tiempo >= _proximo_dibujo:
 			_proximo_dibujo = tiempo + 1.0 / 30.0
 			_dibujar()
-		if tiempo > 1.12 or puntos.size() >= 24 or velocidad.length_squared() < 0.035:
+		if tiempo > 1.12 or puntos.size() >= 24 or (velocidad.length_squared() < 0.035 and normal.y > 0.96):
 			_terminar()
 
 	func _dibujar() -> void:
@@ -610,9 +636,70 @@ class RegueroSangre extends MeshInstance3D:
 		_dibujar()
 		set_physics_process(false)
 		remove_from_group(GRUPO)
-		if charco:
+		if charco and normal.y < 0.31:
+			Efectos._crear_gota(self, punta + normal * 0.04, velocidad, diametro, agua, false)
+		elif charco and (normal.y < 0.993 or not Pelicula.verter(suelo, punta, normal, pow(diametro, 3), agua)):
 			Efectos.splat(self, punta, normal, Color8(59, 6, 9), diametro * 2.8, 44, suelo, true)
 		Efectos._borrar_en(self, 44.0)
+
+
+## Relajación local de pares. La separación proyectada corrige solapes y la
+## viscosidad amortigua la velocidad relativa. Jolt barre el avance corregido.
+static func _par_gotas(a: GotaSangre, b: GotaSangre, dt: float) -> void:
+	var delta := b.global_position - a.global_position
+	var contacto := 0.5 * (a.diametro + b.diametro)
+	var d := delta.length()
+	if d > contacto * 1.95 or d < 0.0001:
+		return
+	var relativa := b.velocidad - a.velocidad
+	if relativa.length_squared() > 36.0:
+		return
+	var ma := a.diametro * a.diametro * a.diametro
+	var mb := b.diametro * b.diametro * b.diametro
+	var peso := mb / (ma + mb)
+	if d < contacto * 0.78 and relativa.length_squared() < 1.44 and ma + mb < 0.018:
+		# Dos gotas a ambos lados de una chapa fina no pueden fusionarse.
+		var q := PhysicsRayQueryParameters3D.create(a.global_position, b.global_position, 1 | ObjetoDinamico.CAPA)
+		if not a.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			return
+		a.diametro = pow(ma + mb, 1.0 / 3.0)
+		a.velocidad += relativa * peso
+		b.queue_free()
+		return
+	var eje := delta / d
+	var proyeccion := d + relativa.dot(eje) * dt
+	var kernel := 1.0 - smoothstep(contacto, 1.95 * contacto, d)
+	var separacion := clampf((contacto - proyeccion) / dt, -0.26, 1.2)
+	var correccion := (relativa * (1.0 - exp(-9.0 * dt)) - eje * separacion * 0.42) * kernel
+	a.velocidad += correccion * peso
+	b.velocidad -= correccion * (1.0 - peso)
+
+
+static var _paso_gotas := -1
+
+static func _interaccion_gotas(arbol: SceneTree, dt: float) -> void:
+	var cuadro := Engine.get_physics_frames()
+	if cuadro == _paso_gotas:
+		return
+	_paso_gotas = cuadro
+	# Desplazar la rejilla entre pasos evita separar permanentemente dos
+	# vecinas a uno y otro lado de una frontera. Limitar el trabajo por celda.
+	var desfase := Vector3(cuadro & 1, (cuadro >> 1) & 1, (cuadro >> 2) & 1) * 0.5
+	var celdas := {}
+	for gota: GotaSangre in arbol.get_nodes_in_group(&"gotas_cohesivas"):
+		if gota.is_queued_for_deletion() or gota.tiempo < 0.018:
+			continue
+		var clave := Vector3i((gota.global_position * 2.1 + desfase).floor())
+		if not celdas.has(clave):
+			celdas[clave] = [gota]
+			continue
+		var grupo: Array = celdas[clave]
+		for vecina in grupo:
+			_par_gotas(vecina, gota, dt)
+			if gota.is_queued_for_deletion():
+				break
+		if grupo.size() < 3 and not gota.is_queued_for_deletion():
+			grupo.append(gota)
 
 
 class GotaSangre extends MeshInstance3D:
@@ -628,6 +715,10 @@ class GotaSangre extends MeshInstance3D:
 	var _rayo := PhysicsRayQueryParameters3D.new()
 
 	func _physics_process(dt: float) -> void:
+		if activas > 1 and is_in_group(&"gotas_cohesivas"):
+			Efectos._interaccion_gotas(get_tree(), dt)
+		if is_queued_for_deletion():
+			return
 		tiempo += dt
 		if tiempo > 4.0:
 			queue_free()
@@ -672,26 +763,32 @@ class GotaSangre extends MeshInstance3D:
 				var expansion := clampf(1.0 + presion * 0.06, 1.0, 2.4)
 				var tamano := clampf(diametro * expansion * 2.05, 0.09, 0.82)
 				var arranque := velocidad.slide(normal).limit_length(6.0) * 0.52
-				if corre and diametro > 0.12 and suelo is StaticBody3D and normal.y > 0.31 and (arranque.length_squared() > 1.5 or normal.y < 0.969):
-					Efectos._iniciar_reguero(self, suelo, golpe.position, normal, arranque, diametro, agua)
-				Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), tamano, 49, suelo, true)
+				var cerca := is_in_group(&"gotas_cohesivas")
+				var volumen := diametro * diametro * diametro
+				if corre and diametro > 0.12 and suelo is StaticBody3D and normal.y >= -0.1 and (arranque.length_squared() > 1.5 or normal.y < 0.969):
+					var caudal := diametro * 0.82
+					if Efectos._iniciar_reguero(self, suelo, golpe.position, normal, arranque, caudal, agua):
+						volumen -= caudal * caudal * caudal
+				var charco := cerca and suelo is StaticBody3D and normal.y > 0.993 and diametro >= 0.078
+				if not charco or not Pelicula.verter(suelo, golpe.position, normal, volumen, agua):
+					Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), tamano, 49, suelo, true)
 				queue_free()
 				return
 			# Jugador y moto también usan la capa 1. La gota atraviesa sus cajas de juego.
 			excluir.append(golpe.rid)
 
 
-static func _iniciar_reguero(ctx: Node, suelo: StaticBody3D, pos: Vector3, normal: Vector3, velocidad: Vector3, diametro: float, agua: Node) -> void:
+static func _iniciar_reguero(ctx: Node, suelo: StaticBody3D, pos: Vector3, normal: Vector3, velocidad: Vector3, diametro: float, agua: Node) -> bool:
 	var arbol := ctx.get_tree()
 	var activos := arbol.get_nodes_in_group(RegueroSangre.GRUPO)
 	for activo in activos:
 		var r := activo as RegueroSangre
-		if r.suelo == suelo and r.punta.distance_squared_to(pos) < 0.09:
-			r.diametro = minf(0.23, pow(pow(r.diametro, 3) + pow(diametro, 3), 1.0 / 3.0))
+		if r.suelo == suelo and r.normal.dot(normal) > 0.98 and r.punta.distance_squared_to(pos) < 0.09:
+			r.diametro = pow(pow(r.diametro, 3) + pow(diametro, 3), 1.0 / 3.0)
 			r.velocidad = r.velocidad.lerp(velocidad, 0.22)
-			return
+			return true
 	if activos.size() >= RegueroSangre.MAXIMOS:
-		return
+		return false
 	var rastros := arbol.get_nodes_in_group(RegueroSangre.RASTROS)
 	if rastros.size() >= 40:
 		for anterior in rastros:
@@ -707,6 +804,7 @@ static func _iniciar_reguero(ctx: Node, suelo: StaticBody3D, pos: Vector3, norma
 	var escena := arbol.current_scene
 	(escena if escena != null else _raiz(ctx)).add_child(reguero)
 	reguero.iniciar(pos)
+	return true
 
 
 ## Los dos líquidos comparten la generación de lotes y la calidad por distancia.
@@ -727,7 +825,10 @@ static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, de
 		_abanico(ctx, pos, salida, fuerza, apertura, densidad)
 	# Las gotas finas se dibujan junto a la principal, sin rayos adicionales.
 	var carga := smoothstep(32.0, 84.0, GotaSangre.activas)
-	var cantidad := roundi(lerpf(10.0, 3.0, carga) * fuerza * densidad)
+	var cam := ctx.get_viewport().get_camera_3d()
+	var distancia := pos.distance_to(cam.global_position) if cam else 0.0
+	var detalle := 1.0 - 0.78 * smoothstep(32.0, 96.0, distancia)
+	var cantidad := roundi(lerpf(10.0, 3.0, carga) * fuerza * densidad * detalle)
 	for i in mini(cantidad, GotaSangre.MAXIMAS - GotaSangre.activas):
 		var escala := randf_range(0.055, 0.155) if i % 3 == 0 else randf_range(0.038, 0.087)
 		var diametro := escala * clampf(fuerza, 0.70, 1.70) * 1.34
@@ -776,6 +877,9 @@ static func _crear_gota(ctx: Node, pos: Vector3, velocidad: Vector3, diametro: f
 	GotaSangre.activas += 1
 	gota.tree_exiting.connect(func(): GotaSangre.activas -= 1)
 	gota.global_position = pos
+	var cam := ctx.get_viewport().get_camera_3d()
+	if cam == null or pos.distance_squared_to(cam.global_position) <= 32.0 * 32.0:
+		gota.add_to_group(&"gotas_cohesivas")
 	gota.reset_physics_interpolation()
 
 

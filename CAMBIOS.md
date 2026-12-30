@@ -1,3 +1,10 @@
+## Sangre en movimiento y huellas
+
+- Las gotas cercanas se atraen, amortiguan el movimiento entre ellas y pueden unirse. Al fusionarse conservan el volumen y la cantidad de movimiento. Los chorros de un mismo cuerpo consumen una reserva compartida y pierden presión con el tiempo.
+- En suelos casi planos la sangre forma charcos que crecen y confluyen. Jolt comprueba el apoyo antes de extenderlos. Los regueros bajan por paredes y pendientes, se desvían ante obstáculos y vuelven a gotear al llegar al borde.
+- Cada bota y el neumático trasero recogen parte del líquido y dejan huellas cada vez más tenues. Al secarse, los charcos se oscurecen, pierden brillo y dejan de manchar. El agua recibe la sangre de las huellas al lavar las suelas y el neumático, y desprende manchas de los objetos sumergidos.
+- El nivel de detalle baja con la distancia. La zona cercana admite hasta diez charcos simulados, con trabajo repartido entre fotogramas. Si se ocupa el cupo, los impactos restantes conservan sus manchas visuales.
+
 ## Jolt en el combate, el equipo y los dos niveles
 
 - Las armas sueltas, la mochila, los botiquines, la munición, los suministros y los envases de la parte superior de las estanterías tienen masa, rozamiento y rebote. Las balas y los golpes los desplazan y pueden hacerlos girar según el punto de contacto. Las marcas de impactos y sangre los acompañan.

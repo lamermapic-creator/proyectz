@@ -125,6 +125,7 @@ Base de código verificada: `2f0e2282ad3cbe51ca1d99cc3307e8d4a60c523b` (main al 
 
 ## Armas, balística y física
 
+- `Efectos.ChorroSangre`, `GotaSangre` y `RegueroSangre` gestionan las heridas, el vuelo y el escurrimiento. `scripts/fisica/pelicula_sangre.gd` simula los charcos y `scripts/fisica/rastro_sangre.gd` conecta las pisadas y la rueda trasera con el suelo y el agua. Ver `tests/sangre_fluida.gd`.
 - `scripts/fisica/objeto_dinamico.gd` conecta el equipo suelto y las cajas con Jolt. `Arsenal` transmite el impulso en el punto de contacto y devuelve el modelo a la mano al recogerlo. `scripts/nivel/agua_canal.gd` calcula el empuje según la orientación. Ver `tests/fisica_jolt.gd`.
 - `scripts/jugador/arsenal.gd`: inventario, disparo, recarga, guardia y cuerpo a cuerpo.
 - El Arsenal separa las mallas `M_Mochila_*` y `M_CorreaMochila_*` de `modelos/superviviente.glb`, gestiona ranuras compartidas por tamaño y la capacidad de tres o cinco armas y comparte los anclajes con el Animador.

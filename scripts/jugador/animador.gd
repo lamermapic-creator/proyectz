@@ -847,7 +847,7 @@ func update_feet(root_cf: Transform3D, vel: Vector3, speed: float, dt: float, gr
 					Ruido.emitir(jugador, to, Ruido.radio_paso(step_k, bool(sw.get("idle", false))), Ruido.PASO, jugador)
 					# pisada que se oye (más fuerte corriendo, casi nada agachado o recolocando los pies)
 					var v_paso := clampf(step_k, 0.12, 1.0) * (0.35 if bool(sw.get("idle", false)) else 1.0)
-					_sonido_paso(to, 0.25 + 0.75 * v_paso)
+					_sonido_paso(to, 0.25 + 0.75 * v_paso, "L" if is_same(f, L) else "R")
 				f.pos = to
 				f.normal = idl[1]
 				f.swing = null
@@ -1419,7 +1419,7 @@ func _marcha_animada(root_cf: Transform3D, frame: Transform3D, vel_h: Vector3, s
 				if era_paso == true and anim_w >= 1.0:
 					Ruido.emitir(jugador, p, Ruido.radio_paso(step_k, false), Ruido.PASO, jugador)
 					var v_paso := clampf(step_k, 0.12, 1.0)
-					_sonido_paso(Vector3(p.x, f.anim_suelo, p.z), 0.25 + 0.75 * v_paso)
+					_sonido_paso(Vector3(p.x, f.anim_suelo, p.z), 0.25 + 0.75 * v_paso, k)
 					_registrar_paso(k, run01)
 			y = f.anim_suelo
 		else:
@@ -1558,7 +1558,12 @@ func _parar_animada(body_yaw: float) -> void:
 			f.u = null
 
 
-func _sonido_paso(punto: Vector3, volumen: float) -> void:
+const Rastro := preload("res://scripts/fisica/rastro_sangre.gd")
+var _suelas := {"L": Rastro.new(), "R": Rastro.new()}
+
+
+func _sonido_paso(punto: Vector3, volumen: float, pie: String) -> void:
+	_suelas[pie].contacto(jugador, punto, Rbx.look(jugador.root_cf()), jugador.profundidad_agua > 0.045)
 	if jugador.profundidad_agua > 0.045:
 		var agua := get_tree().get_first_node_in_group("volumen_agua")
 		if agua != null and agua.paso_en_agua(punto, jugador.vel_real, volumen):

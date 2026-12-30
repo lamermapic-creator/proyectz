@@ -510,7 +510,24 @@ func _contacto_pies(cuerpo: Node3D, pies: Vector3, velocidad: Vector3, desnivel:
 	impacto_agua(punto, entrada, intensidad, 0.66 if cuerpo is Jugador else 0.52, true)
 
 
+func _lavar_manchas(cuerpo: RigidBody3D) -> void:
+	var quedan := false
+	for marca in cuerpo.get_children():
+		if not marca.has_meta("sangre_lavable") or marca.is_queued_for_deletion():
+			continue
+		if not contiene(marca.global_position):
+			quedan = true
+			continue
+		var tam := float(marca.get_meta("tamano"))
+		disolver_sangre(marca.global_position, tam * tam * 0.045)
+		marca.queue_free()
+	if not quedan:
+		cuerpo.remove_meta("manchas_lavables")
+
+
 func _paso_rigido(cuerpo: RigidBody3D, dt: float) -> void:
+	if cuerpo.has_meta("manchas_lavables") and Engine.get_physics_frames() % 4 == 0:
+		_lavar_manchas(cuerpo)
 	var punto := cuerpo.global_position
 	var profundidad := altura_en(punto) - punto.y
 	var es_moto := cuerpo.name == &"MotoFisica"

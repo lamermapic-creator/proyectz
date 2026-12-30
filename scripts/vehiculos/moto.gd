@@ -129,6 +129,7 @@ var _nivel_rodadura := 0.0
 var _nivel_neumatico := 0.0
 const HuellaFrenada := preload("res://scripts/vehiculos/huella_frenada.gd")
 var _huella: HuellaFrenada
+var _banda := preload("res://scripts/fisica/rastro_sangre.gd").new(true)
 var _chispa_t := 0.0
 var ultimo_choque := 0.0       # (para las pruebas y el HUD)
 var atropellos := 0
@@ -1571,6 +1572,8 @@ func _paso_motor(dt: float, v_f: float, g_in: float) -> void:
 		var suelo_seco := 1.0 - smoothstep(0.08, 0.48, profundidad_agua)
 		rozamiento = rodar * sqrt(carga) * suelo_seco
 		marca *= suelo_seco
+	if not suelo_tras.is_empty() and va > 0.35:
+		_banda.contacto(self, suelo_tras.pos, adelante(), profundidad_agua > 0.08)
 	if marca > 0.04 and not suelo_tras.is_empty():
 		if _huella == null:
 			_huella = HuellaFrenada.new()

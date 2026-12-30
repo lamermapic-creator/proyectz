@@ -4,6 +4,7 @@ render_mode cull_disabled, diffuse_burley;
 uniform vec4 sangre_oscura : source_color = vec4(0.26, 0.010, 0.023, 1.0);
 uniform vec4 sangre_fina : source_color = vec4(0.54, 0.031, 0.046, 1.0);
 instance uniform bool reguero = false;
+instance uniform float secado = 0.0;
 varying float semilla;
 
 void vertex() {
@@ -40,6 +41,7 @@ void fragment() {
 	}
 	float veta = reguero ? 0.0 : sin(p.x * 17.0 + sin(p.y * 11.0 + semilla)) * 0.075;
 	ALBEDO = mix(sangre_fina.rgb, sangre_oscura.rgb, clamp(espesor + veta, 0.0, 1.0));
-	ROUGHNESS = mix(0.57, 0.27, espesor);
+	ALBEDO = mix(ALBEDO, vec3(0.045, 0.008, 0.006), secado);
+	ROUGHNESS = mix(mix(0.57, 0.27, espesor), 0.85, secado);
 	SPECULAR = 0.24;
 }
