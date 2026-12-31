@@ -85,7 +85,7 @@ func verificar():
 		for tex in [asset.albedo_texture,asset.normal_texture]:
 			if tex.get_size()!=Vector2(1024,1024) or not tex.get_image().has_mipmaps():
 				errores += 1
-	if t.assets.texture_list.size()!=4 or not t.material.auto_shader_enabled:
+	if t.assets.texture_list.size()!=5 or not t.material.auto_shader_enabled:
 		errores += 1
 	if mapa.get_control_base_id(Vector3(-637,6,576))!=3 or mapa.get_control_base_id(Vector3(-371,-10,-323))!=2 or not mapa.get_control_auto(Vector3(-500,0,-500)):
 		errores += 1

@@ -9,8 +9,10 @@
 [ext_resource type="Script" path="res://scripts/mundo/acabados.gd" id="acabados"]
 [ext_resource type="Script" path="res://scripts/mundo/generador_vegetacion.gd" id="bosque"]
 
-[ext_resource type="Shader" path="res://scripts/nivel/cielo_exterior.gdshader" id="cielo_shader"]
+[ext_resource type="Texture2D" path="res://texturas/mundo/hdri/cielo_cubierto.hdr" id="hdr"]
 
+[ext_resource type="Script" path="res://scripts/mundo/modulos_cc0.gd" id="cc0"]
+[ext_resource type="Script" path="res://scripts/mundo/ambiente_isla.gd" id="sonido"]
 [ext_resource type="Script" path="res://scripts/mundo/isla.gd" id="isla"]
 [ext_resource type="PackedScene" path="res://escenas/jugador.tscn" id="j"]
 [ext_resource type="Script" path="res://scripts/vehiculos/moto.gd" id="m"]
@@ -50,23 +52,10 @@ shader = ExtResource("agua")
 material = SubResource("mar")
 size = Vector2(18000,18000)
 
-[sub_resource type="FastNoiseLite" id="Ruido"]
-seed = 319
-frequency = 0.09
-fractal_octaves = 3
-
-[sub_resource type="NoiseTexture3D" id="Volumen"]
-noise = SubResource("Ruido")
-seamless = true
-seamless_blend_skirt = 0.15
-
-[sub_resource type="ShaderMaterial" id="MaterialCielo"]
-shader = ExtResource("cielo_shader")
-shader_parameter/cenit = Color(0.22, 0.28, 0.32, 1)
-shader_parameter/horizonte = Color(0.59, 0.64, 0.64, 1)
-shader_parameter/nubes_sombra = Color(0.4, 0.47, 0.56, 1)
-shader_parameter/nubes_luz = Color(0.79, 0.81, 0.82, 1)
-shader_parameter/ruido_nube = SubResource("Volumen")
+[sub_resource type="PanoramaSkyMaterial" id="MaterialCielo"]
+panorama = ExtResource("hdr")
+energy_multiplier = 0.46
+filter = true
 
 [sub_resource type="Sky" id="cielo"]
 sky_material = SubResource("MaterialCielo")
@@ -217,3 +206,9 @@ position = Vector3(-620,6,486)
 
 [node name="Casa21" parent="Interiores" instance=ExtResource("int2")]
 position = Vector3(-594,6,486)
+
+[node name="Arquitectura" type="Node3D" parent="."]
+script = ExtResource("cc0")
+
+[node name="PaisajeSonoro" type="Node" parent="."]
+script = ExtResource("sonido")

@@ -2,6 +2,8 @@ shader_type spatial;
 uniform sampler2D grano : filter_linear_mipmap, repeat_enable;
 uniform vec4 tono : source_color;
 uniform int tipo;
+uniform sampler2D muro : filter_linear_mipmap,repeat_enable;
+uniform sampler2D detalle_muro : filter_linear_mipmap,repeat_enable;
 varying vec3 pos;
 varying vec3 eje;
 
@@ -19,11 +21,16 @@ void fragment() {
 	float detalle = 1.-smoothstep(.045,.35,fwidth(p.x)+fwidth(p.y));
 	vec3 base = tono.rgb*(.73+.34*polvo+.26*veta);
 	float metal = 0.;
-	if (tipo==1) {
-		vec2 bloque = p*vec2(1.2,2.8);
-		bloque.x += .5*mod(floor(bloque.y),2.);
-		vec2 junta = abs(fract(bloque)-.5);
-		base = mix(base,vec3(.092,.088,.075),detalle*smoothstep(.42,.49,max(junta.x,junta.y)));
+	float rugoso = .84;
+	if (tipo<=1) {
+		vec2 uv = vec2(p.x,-p.y)*(tipo==1?.107:.083);
+		vec3 color = texture(muro,uv).rgb;
+		vec4 n = texture(detalle_muro,uv);
+		base *= clamp(color/(tipo==1?vec3(.42,.32,.27):vec3(.455,.447,.424)),vec3(.42),vec3(1.45));
+		rugoso = n.a;
+		vec3 u = normalize(mat3(VIEW_MATRIX)*(eje.x>.7?vec3(0,0,1):vec3(1,0,0)));
+		vec3 v = normalize(mat3(VIEW_MATRIX)*(eje.y>.7?vec3(0,0,1):vec3(0,1,0)));
+		NORMAL = normalize(NORMAL+.46*(u*(n.x*2.-1.)+v*(n.y*2.-1.)));
 	} else if (tipo==2) {
 		float oxido = smoothstep(.36,.60,veta*.44+moteado.b*.56);
 		base = mix(base,vec3(.105,.044,.023),oxido);
@@ -34,5 +41,5 @@ void fragment() {
 	float suciedad = clamp(.52*humedad+.32*(1.-smoothstep(5.,10.,pos.y))+.2*moteado.g,0.,1.);
 	ALBEDO = mix(base,base*vec3(.44,.52,.43),suciedad);
 	METALLIC = metal;
-	ROUGHNESS = clamp(.88-.39*humedad-.2*metal+.09*(polvo-.5),.24,.96);
+	ROUGHNESS = clamp(rugoso-.14*humedad-.11*metal+.09*(polvo-.5),.55,.96);
 }

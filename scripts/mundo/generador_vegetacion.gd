@@ -1,5 +1,6 @@
 @tool
 extends Node3D
+const CC0 = preload("res://scripts/mundo/modulos_cc0.gd")
 const Datos := preload("res://scripts/mundo/distribucion.gd")
 const RUTA := "res://recursos/vegetacion_isla.res"
 const MASCARA := preload("res://texturas/mundo/mapa_mascaras.png")
@@ -27,7 +28,7 @@ const MODELOS := [
 const GRANDES := [0,1,9,11,13]
 const VIVOS := [0,1,6,9,10,11,12]
 const SECOS := [2,7,13]
-const DISTANCIA := [270.,270.,255.,90.,350.,350.,270.,255.,90.,270.,270.,270.,270.,255.,350.,350.,90.,90.]
+const DISTANCIA := [270.,270.,255.,90.,350.,350.,270.,255.,90.,270.,270.,270.,270.,255.,350.,350.,90.,90.,240.,240.,240.,145.]
 const TEX := "res://texturas/mundo/vegetacion/"
 var hierba: Mesh
 var maleza: Mesh
@@ -164,6 +165,8 @@ func montar(datos: Datos) -> void:
 				"Brotes": malla.surface_set_material(i,pasto if modelo==MODELOS[8] else brotes)
 		mallas.append(malla)
 		raiz.free()
+	for extra in ["piedra_a","piedra_b","piedra_c","tronco"]:
+		mallas.append(CC0.malla(extra))
 	hierba = mallas[8]
 	pastos_ribera = [mallas[16],mallas[17]]
 	maleza = mallas[3]
@@ -178,7 +181,7 @@ func montar(datos: Datos) -> void:
 	var sectores := []
 	for i in 64:
 		var lotes := []
-		for tipo in MODELOS.size():
+		for tipo in mallas.size():
 			lotes.append([])
 		sectores.append(lotes)
 	var rng := RandomNumberGenerator.new()
@@ -194,6 +197,10 @@ func montar(datos: Datos) -> void:
 			variantes.erase(anterior)
 			tipo = variantes[rng.randi()%variantes.size()]
 			anterior = tipo
+		elif tipo in [4,5] and i%5<2:
+			tipo = 18+i%3
+		elif tipo==3 and i%23==0:
+			tipo = 21
 		elif tipo in [4,5] and i%3==0:
 			tipo += 10
 		var escala := rng.randf_range(0.74,1.23)
@@ -201,6 +208,12 @@ func montar(datos: Datos) -> void:
 		giro *= Basis(Vector3.RIGHT,rng.randf_range(-1,1)*(0.052 if (tipo in VIVOS or tipo in SECOS) else 0.26))
 		p.y -= 0.16 if (tipo in VIVOS or tipo in SECOS) else 0.05
 		var desigual := Vector3(rng.randf_range(.86,1.14),1,rng.randf_range(.82,1.19))
+		if tipo in [18,19,20]:
+			desigual *= Vector3(2.7,1.5,2.4)
+			p.y -= .26
+		elif tipo==21:
+			desigual *= Vector3(4.3,.94,1.1)
+			p.y -= .09
 		var pose := Transform3D(giro.scaled_local(desigual*escala),p)
 		if tipo==3:
 			var clave := Vector2i(floori(p.x/32),floori(p.z/32))
@@ -229,7 +242,7 @@ func montar(datos: Datos) -> void:
 		troncos.collision_mask = 0
 		troncos.set_meta("superficie_audio","Madera")
 		sector.add_child(troncos)
-		for tipo in MODELOS.size():
+		for tipo in mallas.size():
 			var lote: Array = sectores[i][tipo]
 			if lote.is_empty():
 				continue

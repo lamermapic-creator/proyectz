@@ -9,6 +9,9 @@
 [ext_resource type="Texture2D" path="res://texturas/mundo/pbr/tierra_asfalto_roto_albedo_height.png" id="a3"]
 [ext_resource type="Texture2D" path="res://texturas/mundo/pbr/tierra_asfalto_roto_normal_roughness.png" id="n3"]
 
+[ext_resource type="Texture2D" path="res://texturas/mundo/pbr/lodo_pantano_albedo_height.png" id="a4"]
+[ext_resource type="Texture2D" path="res://texturas/mundo/pbr/lodo_pantano_normal_roughness.png" id="n4"]
+
 [sub_resource type="Terrain3DTextureAsset" id="t0"]
 name = "roca_acantilado"
 id = 0
@@ -45,5 +48,14 @@ uv_scale = 0.135
 detiling_rotation = 0.62
 detiling_shift = 0.5
 
+[sub_resource type="Terrain3DTextureAsset" id="t4"]
+name = "lodo_pantano"
+id = 4
+albedo_texture = ExtResource("a4")
+normal_texture = ExtResource("n4")
+uv_scale = 0.169
+detiling_rotation = 0.67
+detiling_shift = 0.5
+
 [resource]
-texture_list = Array[Terrain3DTextureAsset]([SubResource("t0"), SubResource("t1"), SubResource("t2"), SubResource("t3")])
+texture_list = Array[Terrain3DTextureAsset]([SubResource("t0"), SubResource("t1"), SubResource("t2"), SubResource("t3"), SubResource("t4")])

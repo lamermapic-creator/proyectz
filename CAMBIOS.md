@@ -2,6 +2,10 @@
 
 El botón + del menú muestra las novedades de la sangre y las huellas. Windows usa 0.0.1.5 en los campos numéricos de cuatro componentes.
 
+## Isla · materiales y módulos CC0
+
+Siete superficies 1K, cielo cubierto y ambientes de viento, costa y bombeo. Se integran 36 módulos de arquitectura, mobiliario, vegetación caída, rocas y calle. Se actualizan el patio ferroviario y los apoyos de las torres. [Fuentes y licencias](docs/creditos_assets.md).
+
 ## Cantera, torres y ciudad
 
 La cantera tiene cortes asimétricos, una galería ferroviaria y una sala de bombas. Las torres usan celosías y bases alejadas de las vías. Los patios de carga reemplazan las losas aisladas. Se variaron manzanas y viviendas, se separaron los marcos y se reservaron márgenes para árboles y autos. El suelo y el pavimento tienen menos contraste. [Guía de materiales](docs/ISLA.md).

@@ -262,27 +262,39 @@ def building(a,b,y,w,d,l):
         for k in range(5):
             cube(a-w*.29,b+d*.24+1.02,y+l+.9+k*.27,3.3,.12,.13,2,False)
 
+# El GLB normalizado se instancia con sus dimensiones de parcela en Godot.
+modulos=[]
+def modulo(nombre,a,b,y,w,d,l,giro=0,solido=True):
+    modulos.append([nombre,a,b,y,w,d,l,giro,solido])
+    if solido:
+        rx=math.ceil((abs(math.cos(giro))*w+abs(math.sin(giro))*d)/2)+4
+        rz=math.ceil((abs(math.cos(giro))*d+abs(math.sin(giro))*w)/2)+4
+        mask[1024+round(b)-rz:1025+round(b)+rz,1024+round(a)-rx:1025+round(a)+rx,1]=255
+
 def house(a,b,y):
-    # Girar todo el conjunto alrededor de su solar, incluidos porche y chimenea.
     giro = random.choice([0,0,1,2,3])*math.pi/2
-    ancho = random.choice([14,16,17])
-    fondo = random.choice([12,14,15])
-    alto = random.choice([7,8,9])
-    def pieza(u,v,h,w,d,l,m,solid=True):
-        cube(a+u*math.cos(giro)+v*math.sin(giro),b+v*math.cos(giro)-u*math.sin(giro),
-             y+h,w,d,l,m,solid,giro)
-    pieza(0,0,-1,ancho,fondo,alto+1,random.choice([0,1,3,5]))
-    frente=fondo/2
-    pieza(0,frente+.17,0,3.1,.42,5.6,8,False)
-    pieza(0,frente+1.5,5.9,7,3.6,.33,3)
-    for side in [-1,1]:
-        pieza(side*3,frente+3,0,.26,.26,6,2)
-        pieza(side*5,frente+.09,3.6,3,.3,2.8,6,False)
-        pieza(side*ancho/2,0,3,.43,6,2.5,6,False)
-    teja = random.choice([2,3,4,8,9,0])
-    for k in range(4):
-        pieza(0,0,alto+k*.69,ancho+1.6,(fondo+2)*(4-k)/4,.69,teja)
-    pieza(-5,-3,alto-.2,1,1,5,3)
+    w = random.choice([14,16,17])
+    d = random.choice([12,14,15])
+    l = random.choice([7,8,9])
+    variante = random.choice(['casa_a','casa_b','casa_c','casa_d'])
+    extra = random.choice([0,.3,.6,.9,1.2,1.5])
+    cube(a,b,y-2,w,d,2.15,0,True,giro)
+    modulo(variante,a,b,y+.14,w,d,l+3+extra,giro)
+
+def manzana(a,b,w,d,l):
+    # Una planta comercial real. Los paños están a 0,8 m de las jambas.
+    cube(a,b,5,w-2,d-2,6.65,random.choice([0,1,3,5]))
+    cube(a,b,11.62,w,d,.48,2)
+    for signo in (-1,1):
+        for i in range(5):
+            cube(a+(i-2)*(w-.85)/4,b+signo*(d/2-.5),6,.85,1.2,5.7,0)
+            cube(a+signo*(w/2-.5),b+(i-2)*(d-.85)/4,6,1.2,.85,5.7,0)
+        for i in range(4):
+            x0=a+(i-1.5)*(w-.85)/4
+            cube(x0,b+signo*(d/2-.9),6 if i==1 else 7,w/4-1.24,.23,5 if i==1 else 4,8 if i==1 else 6,False)
+            cube(a+signo*(w/2-.91),b+(i-1.5)*(d-.85)/4,7,.23,d/4-1.22,4,6,False)
+    nombre='oficinas' if l<33 else ['centro_a','centro_b','centro_c'][(a+b)%3]
+    modulo(nombre,a,b,12.09,w,d,l-6,math.pi if a%2 else 0)
 
 def plaza(a,b,y):
     cube(a,b,y-.7,32,23,.81,0)
@@ -323,20 +335,17 @@ for a in [-145,-75,435,505,575]:
                     w,d = random.randint(22,37),random.randint(18,27)
                     if random.random()<.35:
                         w,d = d,min(w,27)
-                    building(u,v,6,w,d,random.randint(26,108) if a>0 else random.randint(12,42))
+                    manzana(u,v,w,d,random.randint(26,108) if a>0 else random.randint(12,42))
 for b in [-9,81,171,261]:
     for a in [656,706,739]:
         for offset in [-18,18]:
             if random.random()<.78:
                 house(a+random.randint(-1,1),b+offset+random.randint(-4,4),6)
 for a in [490,579,618]:
-    building(a,492,5,29,42,10)
-    for i in range(4):
-        cube(a-9+6*i,513.2,5,4.8,.45,5.5,2,False)
+    modulo("galpon",a,492,5,29,42,19)
+
     for i in [-1,1]:
-        cube(a+8*i,546,5,6,14,3.65,8 if i==1 else 2)
-        for j in range(6):
-            cube(a+8*i,540+2*j,8.65,6,.18,.12,3,False)
+        modulo('contenedor',a+8*i,546,5,6,14,4)
     for i in range(6):
         cube(a-12+i*4,580,5,.17,10,.04,7,False)
 export('centro_urbano')
@@ -357,9 +366,7 @@ mask[1024+591:1024+637,1024-622:1024-591,1]=255
 export('barrio_viejo')
 for a in [-735,-680,-574,-520]:
     for b in [-48,104]:
-        building(a,b,6,39,73,12)
-        for j in [-23,0,23]:
-            cube(a+19.5,b+j,6,.2,12,8,2,False)
+        modulo('nave' if b<0 else 'galpon',a,b,6,39,73,24 if b<0 else 17,math.pi if a%2 else 0)
 for a in [-598,-530]:
     cube(a,8,6,2,41,5,2)
 cube(-564,-12,6,70,2,5,2)
@@ -370,13 +377,21 @@ for a in [-755,-721,-688]:
     cube(a,-85,49,6.2,6.2,2,5,False)
 # Terminal de mercancías. Portones, muelles de carga, pilas y topes.
 for b in [-5,83]:
-    building(-792,b,6,26,35,11)
+    modulo("nave",-792,b,6,26,35,17)
     cube(-775,b,5.75,8,35,1.34,0)
     for k in [-11,0,11]:
-        cube(-778.8,b+k,7,1,7,6,2,False)
+
         cube(-774,b+k,7.09,7,5,3.8,9 if k else 8)
     for k in range(7):
         cube(-787+4*k,b+23,6,.22,9,.056,7,False)
+# Vías de carga a ras del pavimento. El pasillo de Z=36 queda libre.
+for a in [-765,-757]:
+    for b in range(-14,107,12):
+        modulo('via',a,b,6.015,3.7,12,.19,0,False)
+    for b in [-10,2,76,88]:
+        modulo('cisterna',a,b,6.19,4.8,10.6,5.8)
+    cube(a,112,6,4,.72,1.4,8)
+modulo('deposito',-536,-104,6,12,12,31)
 cube(-625,120,6,3.5,.5,1.12,8)
 # Ramal de carga con traviesas y dos carriles hasta bombeo.
 for a,b,c,d in [(-625,120,-625,-91),(-625,-91,-495,-166),(-495,-166,-356,-166)]:
@@ -404,8 +419,15 @@ def barra(p,q,r,m=2,solid=False,n=6):
     mesh('Estructura-col' if solid else 'Detalles',vs,fs+[tuple(reversed(range(n))),tuple(range(n,2*n))],m)
 
 def mast(a,b,y,l):
+    # Escalera interior, plataforma intermedia y antena auxiliar.
+    for lado in [-1,1]:
+        barra((a+lado*.59,b,y),(a+lado*.59,b,y+l),.092,2)
+    for nivel in range(1,l):
+        barra((a-.59,b,y+nivel),(a+.59,b,y+nivel),.065,8)
+    cube(a,b,y+l/2,4.8,4.8,.28,2,False)
+    modulo('poste',a,b,y+l+.2,2.7,1.4,9,0,False)
     def aro(k):
-        r = 3.3-2.37*k/l
+        r = 3.66-2.65*k/l
         return [(a+i*r,b+j*r,y+k) for i,j in [(-1,-1),(1,-1),(1,1),(-1,1)]]
     for x0,z0,_ in aro(0):
         cube(x0,z0,y,1.34,1.34,.47,2)
@@ -477,6 +499,11 @@ for a,d,b in bridges:
     for i in range(a+24,d,36):
         cube(i,b,-22,4,13,27,0)
     # La señalización la pinta el shader del tablero.
+for a,d,b in bridges:
+    for lado in [-1,1]:
+        for x0 in range(a+4,d-4,8):
+            cube(x0,b+lado*7.31,6.01,.2,.21,1.69,2,False)
+        cube((a+d)/2,b+lado*7.31,7.45,d-a-7,.19,.32,8,False)
 export('puentes_carreteras')
 # Galería de 46 m. La vía entra desde el oeste y termina ante la compuerta.
 for lado in [-1,1]:
@@ -524,16 +551,15 @@ for a in [-415,-389]:
     barra((a,-181.41,6),(a,-181.41,15.2),.21,8)
 barra((-416,-181.45,15.13),(-388,-181.45,15.13),.25,8)
 for a in [-408,-399]:
-    cube(a,-188,15.6,6,5,3,0)
-    for j in range(6):
-        cube(a,-185.44,16+j*.4,5,.23,.15,2,False)
-    barra((a,-188,18.5),(a,-188,21.6),.88,8)
-    barra((a,-188,21.52),(a,-188,21.9),1.1,2)
-    barra((a,-193,8),(a,-209,8),.85,8)
+    modulo('silo',a,-188,15.6,7,7,5)
+    modulo('tubo',a,-201,7.15,16,1.7,1.7,math.pi/2,False)
     for b in [-196,-202,-208]:
         cube(a,b,height(a,b)-1,2.2,.52,8-height(a,b),0)
         barra((a,b-.15,8),(a,b+.15,8),1,2)
     barra((a,-209,8),(a,-209,height(a,-209)-1),.85,8)
+modulo('union',-400,-166,17.5,2.6,7,1.7,math.pi/2,False)
+modulo('chimenea',-391,-188,15.6,3,3,9)
+modulo('tubo',-401,-166,17.5,13,1,1,math.pi/2,False)
 export('cantera_oculta')
 axis=list(range(0,N,8))+[N-1]
 n=len(axis)
@@ -541,4 +567,16 @@ mesh('Respaldo-col',[(a-1024,1024-b,float(h[b,a])) for b in axis for a in axis],
      [(k,k+n,k+n+1,k+1) for k in range(n*(n-1)) if k%n<n-1],10)
 export('terreno_preview')
 
+# Interiores abiertos conservan sus muros, suelo y rampa originales.
+modulo('mesa',-601,609.5,6.12,4.6,2.4,2.5)
+modulo('estante',-612,598.2,6.12,5,1.6,5.5)
+modulo('cama',-601,601,6.12,4.6,7,2.3)
+modulo('tablones',-613,609.4,6.12,5,2,.9)
+for lado in (-1,1):
+    modulo('banco',-564+lado*13,1,6.6,8,3,4.5)
+    modulo('estante',-564+lado*13,-4.9,6.6,8,2,6.8)
+    modulo('tubo',-564+lado*12,18.94,13.6,11,1,1,0,False)
+modulo('silo',-591,5,6,8,9,10)
+
+(ROOT/'recursos/modulos_isla.json').write_text(json.dumps(modulos,indent=1)+'\n')
 png('mapa_mascaras.png',mask,8,2)

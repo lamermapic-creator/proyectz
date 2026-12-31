@@ -48,6 +48,7 @@ func pintar(cotas: PackedFloat32Array, zonas: PackedByteArray, color: Image) -> 
 	var costa := Terrain3DUtil.enc_base(2) | Terrain3DUtil.enc_overlay(1)
 	var asfalto := Terrain3DUtil.enc_base(3) | Terrain3DUtil.enc_overlay(1)
 	var cantera := Terrain3DUtil.enc_base(0) | Terrain3DUtil.enc_overlay(2)
+	var humedal := Terrain3DUtil.enc_base(4) | Terrain3DUtil.enc_overlay(2)
 	var tonos := color.get_data()
 	for i in cotas.size():
 		var y := cotas[i]
@@ -56,6 +57,9 @@ func pintar(cotas: PackedFloat32Array, zonas: PackedByteArray, color: Image) -> 
 		if y < 4.5 and y > -4.0 and x*x+z*z<145*145:
 			var limo := .38+.24*sin(.084*x+.039*z)+.21*cos(.113*z-.052*x)
 			ids[i] = cantera | Terrain3DUtil.enc_blend(roundi(255*clampf(limo,0.,1.)))
+		elif y < 4.5 and y > -2.0 and zonas[3*i]<52 and zonas[3*i+1]<52 and (z>770 or abs(x-556)<157):
+			var arena := .33+.21*sin(.052*x+.039*z)+.18*sin(.11*z-.06*x)
+			ids[i] = humedal | Terrain3DUtil.enc_blend(roundi(255*clampf(arena,0.,1.)))
 		elif y < 4.5:
 			ids[i] = costa | Terrain3DUtil.enc_blend(roundi(255*smoothstep(3.0,4.5,y)))
 		elif zonas[3*i] > 51:

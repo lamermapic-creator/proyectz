@@ -30,6 +30,9 @@ func _ready() -> void:
 				mat.set_shader_parameter("grano",RUIDO)
 				mat.set_shader_parameter("tono",Color(datos[0]))
 				mat.set_shader_parameter("tipo",datos[1])
+				var ladrillo: bool = datos[1]==1
+				mat.set_shader_parameter("muro",preload("res://texturas/mundo/pbr/ladrillo_viejo_albedo_height.png") if ladrillo else preload("res://texturas/mundo/pbr/hormigon_humedo_albedo_height.png"))
+				mat.set_shader_parameter("detalle_muro",preload("res://texturas/mundo/pbr/ladrillo_viejo_normal_roughness.png") if ladrillo else preload("res://texturas/mundo/pbr/hormigon_humedo_normal_roughness.png"))
 				materiales[clave] = asfalto(false) if clave=="calzada" else mat
 			pieza.set_surface_override_material(i,materiales[clave])
 	if name != "BlockoutMundo":

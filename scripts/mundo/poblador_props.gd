@@ -1,11 +1,9 @@
 @tool
 extends Node3D
+const CC0 = preload("res://scripts/mundo/modulos_cc0.gd")
 const BASE := "res://modelos/mundo/props/"
-const MODELOS := [
-	preload(BASE+"auto_oxidado_sedan.glb"), preload(BASE+"camioneta_abandonada.glb"),
-	preload(BASE+"poste_luz_inclinado.glb"), preload(BASE+"barrera_concreto.glb"),
-	preload(BASE+"valla_metalica_rota.glb"), preload(BASE+"barril_oxidado.glb"),
-	preload(BASE+"monticulo_escombros.glb")]
+const BARRERA := preload(BASE+"barrera_concreto.glb")
+const ESCOMBROS := preload(BASE+"monticulo_escombros.glb")
 const MASCARA := preload("res://texturas/mundo/mapa_mascaras.png")
 var reservas: Array[Rect2] = []
 var autos: Array[Vector2] = []
@@ -85,7 +83,29 @@ func colocar(id: int,x: float,z: float,angulo: float,altura := 0.0):
 	reservas.append(huella)
 	if id<=1:
 		autos.append(centro)
-	var obj := MODELOS[id].instantiate() as Node3D
+	var obj: Node3D
+	match id:
+		0,1:
+			var variante: int = autos.size()%3
+			obj = CC0.pieza(["sedan","camioneta","furgon"][variante], Vector3(4.16,[3.42,3.9,4.5][variante],9.3),true,235.)
+		2:
+			obj = CC0.pieza("farola",Vector3(.88,12,3.8),true,235.)
+			angulo += PI/2.
+			p.x = centro.x
+			p.z = centro.y
+		3:
+			obj = BARRERA.instantiate()
+			var marca := CC0.pieza("baliza",Vector3(.82,1.24,3.2),false,130.)
+			marca.rotation.y = PI/2.
+			marca.position.y = 2.06
+			obj.add_child(marca)
+		4:
+			obj = CC0.pieza("valla",Vector3(8.1,4,.59),true,210.)
+		5:
+			obj = CC0.pieza("barril",Vector3(1.5,2,1.5),true,110.)
+		_:
+			obj = ESCOMBROS.instantiate()
+			obj.add_child(CC0.pieza("restos",Vector3(3,.74,1.65),false,95.))
 	obj.position = p
 	obj.rotation.y = angulo
 	for m in obj.find_children("*","MeshInstance3D",true,false):

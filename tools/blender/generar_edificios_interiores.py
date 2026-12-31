@@ -73,12 +73,13 @@ for i,name in enumerate(['casa_prologo_interior','casa_suburbana_interior_a','ca
     # Puerta rota abatida hacia dentro.
     box(-2.75,7,.2,.2,4.42,6.94,5,True,(0,0,.08))
     signo=-1 if i==1 else 1
-    mesa(6*signo,3.5,4.6,5)
-    estante(-5*signo,-7.8,6)
-    muro(6*signo,-5,.14,4,6,.92,9)
-    box(6*signo,-7.2,1.06,3.22,.98,.42,4)
-    for j in range(4):
-        box(-6*signo+j*.36,3.4,.12+.17*j,4,.56,.15,5,False,(0,0,j*.38))
+    if i!=0:
+        mesa(6*signo,3.5,4.6,5)
+        estante(-5*signo,-7.8,6)
+        muro(6*signo,-5,.14,4,6,.92,9)
+        box(6*signo,-7.2,1.06,3.22,.98,.42,4)
+        for j in range(4):
+            box(-6*signo+j*.36,3.4,.12+.17*j,4,.56,.15,5,False,(0,0,j*.38))
     techo(10,9.5,y,8 if i!=2 else 1)
     muro(7,-5,8,1.5,1.5,5,8)
     export('interiores',name)
@@ -91,8 +92,6 @@ for s in [-1,1]:
         muro(x*s,12.59,.5,.34,.28,11.7,1)
     for j in range(12):
         box(s*12.5,12.53,.6+j*.87,14.8,.16,.11,1)
-    estante(s*13,-10.9,10)
-    mesa(s*13,-5,9,1)
     muro(s*11,14,0,8.7,1.52,2.7,3)
     for j in range(4):
         cyl(s*(8+j*2),7,1.65,.82,2.1,0,solid=True)
