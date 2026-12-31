@@ -2,7 +2,7 @@
 extends Node3D
 const Datos := preload("res://scripts/mundo/distribucion.gd")
 const RUTA := "res://recursos/vegetacion_isla.res"
-const MASCARETA := preload("res://texturas/mundo/mapa_mascaras.png")
+const MASCARA := preload("res://texturas/mundo/mapa_mascaras.png")
 const MODELOS := [
 	preload("res://modelos/mundo/vegetacion/pino_alto.glb"),
 	preload("res://modelos/mundo/vegetacion/pino_medio.glb"),
@@ -22,7 +22,7 @@ func _ready() -> void:
 func construir(forzar: bool) -> void:
 	var datos: Datos
 	if not forzar and ResourceLoader.exists(RUTA):
-		datos = ResourceLoader.load(RUTA)
+		datos = ResourceLoader.load(RUTA,"",ResourceLoader.CACHE_MODE_IGNORE)
 	else:
 		var suelo := get_node_or_null("../Terrain3D") as Terrain3D
 		if not suelo or suelo.data.get_region_count() != 64:
@@ -36,7 +36,7 @@ func construir(forzar: bool) -> void:
 
 func distribuir(suelo: Terrain3D) -> Datos:
 	var datos := Datos.new()
-	var mascara := MASCARETA.get_image()
+	var mascara := MASCARA.get_image()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42176
 	# Una muestra por celda estratificada. Los árboles comparten una retícula
@@ -107,7 +107,6 @@ func montar(datos: Datos) -> void:
 	for i in 64:
 		var sector := Node3D.new()
 		sector.name = "Sector_%02d" % i
-		add_child(sector)
 		var troncos := StaticBody3D.new()
 		troncos.collision_layer = 1
 		troncos.collision_mask = 0
@@ -129,6 +128,8 @@ func montar(datos: Datos) -> void:
 					var b := t.basis.scaled(Vector3.ONE*(1.14 if tipo==0 else 0.8))
 					lejanas.append(Transform3D(b,t.origin+b.y*6.5))
 				instanciar(sector,lejanas,copa,DISTANCIA[tipo],3400.)
+		# Registrar las formas del cuerpo ya montado en una sola entrada al árbol.
+		add_child(sector)
 
 func instanciar(sector: Node3D, lote: Array, malla: Mesh, inicio: float, fin: float) -> void:
 	var mm := MultiMesh.new()

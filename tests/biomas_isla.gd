@@ -11,7 +11,7 @@ func verificar():
 	var t: Terrain3D = isla.get_node("Terrain3D")
 	var v := isla.get_node("VegetacionMundo")
 	var datos = load("res://recursos/vegetacion_isla.res")
-	var mask: Image = v.MASCARETA.get_image()
+	var mask: Image = v.MASCARA.get_image()
 	var altura := Image.new()
 	altura.load_exr_from_buffer(FileAccess.get_file_as_bytes("res://texturas/mundo/isla_heightmap.exr"))
 	var errores := 0
@@ -48,6 +48,13 @@ func verificar():
 	if t.assets.texture_list.size()!=4 or not t.material.auto_shader_enabled:
 		errores += 1
 	if mapa.get_control_base_id(Vector3(-637,6,576))!=3 or mapa.get_control_base_id(Vector3(-371,-10,-323))!=2 or not mapa.get_control_auto(Vector3(-500,0,-500)):
+		errores += 1
+	for pieza in isla.get_node("BlockoutMundo").find_children("*","MeshInstance3D",true,false):
+		for i in pieza.mesh.get_surface_count():
+			if not pieza.get_surface_override_material(i) is ShaderMaterial:
+				errores += 1
+	var repetida = v.distribuir(t)
+	if datos.puntos != repetida.puntos or datos.tipos != repetida.tipos:
 		errores += 1
 	print("Instancias ",datos.puntos.size()," cilindros ",col," fallos ",errores)
 	quit(int(errores>0))
