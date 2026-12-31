@@ -2,6 +2,10 @@
 
 El botón + del menú muestra las novedades de la sangre y las huellas. Windows usa 0.0.1.5 en los campos numéricos de cuatro componentes.
 
+## Cantera, torres y ciudad
+
+La cantera tiene cortes asimétricos, una galería ferroviaria y una sala de bombas. Las torres usan celosías y bases alejadas de las vías. Los patios de carga reemplazan las losas aisladas. Se variaron manzanas y viviendas, se separaron los marcos y se reservaron márgenes para árboles y autos. El suelo y el pavimento tienen menos contraste. [Guía de materiales](docs/ISLA.md).
+
 ## Vegetación de ribera
 
 Barrio Viejo y la isla combinan los pinos con árboles de copa ancha, troncos secos, matas y rocas de Nicholas-3D. El viento usa altura local, sin mover los troncos. La distribución se conserva y no requiere regeneración. [Auditoría y créditos](docs/ARBOLEDA.md).
