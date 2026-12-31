@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dty61h7hr62xc"
-path="res://.godot/imported/arbol_muerto.glb-92ff2480c86534e431389d1636263803.scn"
+uid="uid://us3n54h0r5ls"
+path="res://.godot/imported/pino_alto_a.glb-e9138eb26cc5c0dcde8dfa977a14fea6.scn"
 
 [deps]
 
-source_file="res://modelos/mundo/vegetacion/arbol_muerto.glb"
-dest_files=["res://.godot/imported/arbol_muerto.glb-92ff2480c86534e431389d1636263803.scn"]
+source_file="res://modelos/mundo/vegetacion/pino_alto_a.glb"
+dest_files=["res://.godot/imported/pino_alto_a.glb-e9138eb26cc5c0dcde8dfa977a14fea6.scn"]
 
 [params]
 

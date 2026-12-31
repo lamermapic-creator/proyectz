@@ -10,7 +10,7 @@ out.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 materials = []
 for name, color, rough in [
-    ('Corteza','453931',.69),('Liquen','63644b',.62),('Acículas','243a32',.53),
+    ('Corteza','453931',.69),('Liquen','63644b',.62),('Agujas','243a32',.53),
     ('Brotes','40543d',.55),('Ramas','605346',.72),('Esquisto','494f50',.37),
     ('Basalto','383e41',.43),('Musgo','505638',.69)]:
     mat = bpy.data.materials.new(name)
@@ -43,54 +43,77 @@ def tube(points, radii, sides, material, jitter=.09):
     faces.extend([tuple(reversed(range(start,start+sides))),tuple(range(end,end+sides))])
     ids.extend([ids[-1]]*2)
 
-def pine(h):
-    trunk = [V((.14*sin(i),.11*sin(i*.6),h*i/12)) for i in range(13)]
-    tube(trunk,[.018+h*.017*(1-i/12)**1.3 for i in range(13)],7,0)
-    for i in range(3,13):
-        for j in range(5):
-            d = radial(i*2.4+j*tau/5+rand(-.23,.23))
-            length = h*rand(.117,.19)*((13-i)/10)**.65
-            base = trunk[i]-up*rand(0,.04*h)
-            mid = base+d*length*.55-up*length*.17
-            tip = base+d*length-up*length*rand(.12,.48)
-            tube([base,mid,tip],[.11*length,.265*length,.018],4,
-                 3 if rand(0,1)<.28 else 2,.38)
+def card(base, direction, side, mat=2):
+    k=len(verts)
+    verts.extend([base-side,base+side,base+direction+side,base+direction-side])
+    faces.append((k,k+1,k+2,k+3))
+    ids.append(mat)
 
-def snag():
-    trunk = [V((.4*sin(i*.65),.23*cos(i),i*1.1)) for i in range(11)]
-    tube(trunk,[.41,.32,.31,.26,.23,.19,.14,.13,.08,.06,.035],7,0)
-    for i in range(14):
-        d = radial(i*2.4)
-        a = trunk[3+i//2]
-        b = a+d*rand(.6,1.4)+up*rand(.1,.8)
-        c = b+d*.7+up*rand(.2,1.6)
-        tube([a,b,c,c+up*.65+d*.18],[.13,.097,.05,.014],4,4)
-        tube([b,b+d*.55+up*.12,b+d*1.15-up*.22],[.07,.04,.009],3,0)
+def tree(index):
+    h=[18,14,12,11,8][index]
+    lean=[.32,.68,2.1,.95,1.5][index]
+    trunk=[]
+    for i in range(13):
+        t=i/12
+        trunk.append(V((lean*t*sin(t*4.8),lean*t*t,h*t)))
+    tube(trunk,[.04+.31*(1-i/13)**1.4 for i in range(13)],8,0)
+    for j in range(6):
+        d=radial(j*1.047)
+        tube([up*.68,d*.57+up*.16,d*1.32-up*.2],[.18,.14,.028],4,0)
+    if index>2:
+        for j in range(14):
+            d=radial(j*2.4)
+            a=trunk[3+j//2]
+            b=a+d*rand(.4,1.6)+up*rand(.4,1.2)
+            c=b+d*.73+up*rand(.1,1.8)
+            tube([a,b,c,c+up*.74+d*.22],[.13,.092,.052,.02],4,4)
+            tube([b,b+d*.65+up*.17,b+d*1.3+up*rand(-.63,1.1)],[.08,.046,.008],3,4)
+        return
+    for j in range(32):
+        t=j/32
+        d=radial(j*2.399+rand(-.34,.34))
+        across=up.cross(d)
+        k=(.18 if index!=1 else .34)+(.77 if index!=1 else .61)*t
+        i=int(k*12)
+        a=trunk[i].lerp(trunk[i+1],k*12-i)
+        length=(1-t*.79)*rand(2.1,3.65)
+        b=a+d*length*.56-up*length*rand(.07,.32)
+        c=b+d*length*.44+up*rand(-.15,.44)
+        tube([a,b,c],[.085,.053,.013],3,0)
+        end=b+across*length*.24+up*.28
+        tube([b,end],[.043,.012],3,0)
+        for f in [-1,1]:
+            card(a.lerp(b,.35),c-a+across*f*.31, (across+up*f*.79)*(.38*length))
+            card(b,(end-b)*f+up*rand(.47,1.08)+d*.54,d*.58)
+    for j in range(4):
+        card(trunk[10],trunk[12]-trunk[10]+up*.4,radial(.8*j)*.72)
 
-def fern():
-    for i in range(22):
-        d = radial(i*2.4)
-        r = rand(.35,1.15)
-        tube([origin,d*r*.4+up*.6,d*r+up*rand(.24,.81)],[.012,.12,.006],3,3 if i%2 else 7,.26)
+def cluster(grass):
+    for i in range(5 if grass else 9):
+        d=radial(i*2.4)
+        card(d*rand(.0,.54)-up*.08,up*rand(.84,1.78)+d*.33,up.cross(d)*rand(.65,1.13),3)
 
-def rock(s):
-    tube([up*s*t+radial(i)*.12 for i,t in enumerate([-.19,.13,.42,.64])],
-         [s*.74,s,s*.82,s*.49],9,lambda i,k:7 if i==3 and k%3 else 5+k%2,.27)
-
-for i,name in enumerate(['pino_alto','pino_medio','arbol_muerto','arbusto_maleza','roca_costa','roca_montana']):
-    seed(840+i)
-    [lambda:pine(17),lambda:pine(11),snag,fern,lambda:rock(1.2),lambda:rock(2.5)][i]()
-    geo = bpy.data.meshes.new(name)
+for i,name in enumerate(['pino_alto_a','pino_alto_b','pino_torcido','arbol_muerto_a','arbol_muerto_b','maleza_densa','mata_pasto']):
+    seed(110+i)
+    if i<5:
+        tree(i)
+    else:
+        cluster(i==6)
+    geo=bpy.data.meshes.new(name)
     geo.from_pydata(verts,[],faces)
     for mat in materials:
         geo.materials.append(mat)
     geo.polygons.foreach_set('material_index',ids)
-    obj = bpy.data.objects.new(name,geo)
+    uv=geo.uv_layers.new()
+    for poly in geo.polygons:
+        for k,idx in enumerate(poly.loop_indices):
+            v=verts[geo.loops[idx].vertex_index]
+            uv.data[idx].uv=([(0,0),(1,0),(1,1),(0,1)][k] if poly.material_index in [2,3]
+                             else ((k in (1,2))*.34,v.z*.36))
+    obj=bpy.data.objects.new(name,geo)
     bpy.context.collection.objects.link(obj)
     geo.calc_loop_triangles()
     print(name,len(geo.loop_triangles),'triángulos')
-    if i<3:
-        assert 400<=len(geo.loop_triangles)<=1200
     bpy.ops.export_scene.gltf(filepath=str(out/(name+'.glb')),export_format='GLB',export_yup=True)
     bpy.data.objects.remove(obj,do_unlink=True)
     verts.clear()

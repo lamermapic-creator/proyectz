@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b78fskgcavlv5"
-path="res://.godot/imported/pino_medio.glb-5cad011a20f7fd48bd43660f099143d9.scn"
+uid="uid://4k2tu0kbc4ky"
+path="res://.godot/imported/pino_alto_b.glb-4ab4edfc8565160a7fc0515afc762b9a.scn"
 
 [deps]
 
-source_file="res://modelos/mundo/vegetacion/pino_medio.glb"
-dest_files=["res://.godot/imported/pino_medio.glb-5cad011a20f7fd48bd43660f099143d9.scn"]
+source_file="res://modelos/mundo/vegetacion/pino_alto_b.glb"
+dest_files=["res://.godot/imported/pino_alto_b.glb-4ab4edfc8565160a7fc0515afc762b9a.scn"]
 
 [params]
 
