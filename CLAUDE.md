@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Terrain3D 1.1.0 está habilitado en `project.godot`. Distribución oficial en `addons/terrain_3d/` con su licencia. Tras importar por primera vez, reiniciar el editor si no aparece el nodo `Terrain3D`.
+
 - En zombis, `Zombi.recibir_disparo` decide entre perforación y rotura. `Arsenal` le entrega la energía de rotura por separado del daño. Si un golpe o atropello ya tiene efecto propio, pasar `efecto_aplicado = true` a `Zombi.recibir_danio` para evitar una segunda emisión.
 - Mantener el orden de `ParticulasLiquidas.Patron` sincronizado con `abanico_sangre.gdshader`. Verificar los impactos con `tests/rotura_zombis.gd` y la transferencia de sangre a los pies del zombi con `tests/sangre_fluida.gd`.
 
