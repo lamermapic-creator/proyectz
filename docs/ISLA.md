@@ -4,6 +4,8 @@ Abrir `res://escenas/mundo/isla_principal.tscn` en Godot 4.7.2 y ejecutar con **
 
 La aparición está en Barrio Viejo. La moto está cinco metros al este y tres al norte. Acercarse y pulsar **F**. Para inspeccionar la isla, pulsar **F7** o **F8** (el editor puede reservar F8 para detener la partida). Usar el ratón para mirar, WASD para volar, E/Q para subir o bajar y Mayús para acelerar. Repetir la tecla de inspección para volver.
 
+[Vista aérea](capturas/isla-aerea.png) · [Aparición en Barrio Viejo](capturas/isla-barrio.png)
+
 ## Coordenadas de referencia
 
 X crece hacia el este, Z hacia el sur, Y es altura. El origen del terreno está centrado. El plano de agua está en Y = 0. En el delta y la cantera se indica la cota sumergida.

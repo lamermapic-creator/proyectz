@@ -12,8 +12,13 @@ void vertex() {
 }
 void fragment() {
 	float t = TIME*.68;
+	// Filtrar las ondas que ocupan menos de un píxel en la cámara aérea.
+	float huella = max(length(dFdx(mundo)),length(dFdy(mundo)));
+	float detalle = 1.0-smoothstep(.12,1.4,huella);
 	float altura = ola(mundo,t);
 	vec2 grad = vec2(ola(mundo+vec2(.04,0.),t),ola(mundo+vec2(0.,.04),t))-altura;
+	grad *= detalle;
+	altura = mix(ola(mundo*.022,t*.12)*.28,altura,detalle);
 	float mar = smoothstep(610.,930.,length(mundo));
 	vec3 n = normalize(vec3(-grad.x,1.,-grad.y));
 	NORMAL = mat3(VIEW_MATRIX) * n;
