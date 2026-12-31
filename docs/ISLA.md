@@ -14,7 +14,7 @@ Cada par en `texturas/mundo/pbr/` contiene albedo RGB con altura en alfa y norma
 
 `mapa_mascaras.png` corresponde al EXR píxel a píxel. Sumar 1024 a X y Z para obtener columna y fila. Rojo protege vías, puentes y raíles. Verde protege construcciones, accesos y bombeo. Azul marca bosque húmedo y baja hacia cero en los humedales.
 
-`VegetacionMundo` usa 64 sectores de 256 m. El pasto y los helechos se generan en subsectores de 32 m, uno por fotograma, hasta 90 m con una transición de 18 m. Los árboles detallados se muestran hasta 255–270 m y las rocas hasta 350 m. Las copas lejanas usan siluetas recortadas que miran a la cámara. Los dos pinos altos generan cilindros en capa 1 por sector. Las tarjetas de follaje, los arbustos y el pasto no tienen colisión. Las sombras, el agua y la niebla requieren medir el rendimiento con la GPU y resolución de destino. Un paso de 16,67 ms corresponde a 60 FPS.
+`VegetacionMundo` usa 64 sectores de 256 m. El pasto y los helechos se generan en subsectores de 32 m, uno por fotograma, hasta 90 m con una transición de 18 m. Los árboles detallados se muestran hasta 255–270 m y las rocas hasta 350 m. Las copas lejanas usan siluetas recortadas que miran a la cámara. Los dos pinos altos y los troncos grandes de la [arboleda](ARBOLEDA.md) generan cilindros en capa 1 por sector. Las tarjetas de follaje, los arbustos y el pasto no tienen colisión. Las sombras, el agua y la niebla requieren medir el rendimiento con la GPU y resolución de destino. Un paso de 16,67 ms corresponde a 60 FPS.
 
 ## Interiores y controles de edición
 

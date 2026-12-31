@@ -30,6 +30,29 @@ func verificar():
 		var m := mask.get_pixel(int(p.x)+1024,int(p.z)+1024)
 		if m.r>0.2 or m.g>0.2 or p.y<1.2 or absf(mapa.get_height(p)-p.y)>0.0001:
 			errores += 1
+	var vistos := {}
+	for i in range(9, v.MODELOS.size()):
+		var modelo: Node = v.MODELOS[i].instantiate()
+		var piezas := modelo.find_children("*","MeshInstance3D",true,false)
+		if piezas.size()!=1:
+			errores += 1
+			modelo.free()
+			continue
+		var mesh: Mesh = piezas[0].mesh
+		if absf(mesh.get_aabb().position.y)>.001 or mesh.get_faces().size()>45000:
+			errores += 1
+		for j in mesh.get_surface_count():
+			var material := mesh.surface_get_material(j) as StandardMaterial3D
+			if not material or not material.albedo_texture:
+				errores += 1
+				continue
+			var hoja := j==1 or i in [16,17]
+			if hoja:
+				if material.transparency!=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR or material.cull_mode!=BaseMaterial3D.CULL_DISABLED:
+					errores += 1
+			elif material.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:
+				errores += 1
+		modelo.free()
 	var altos := 0
 	var col := 0
 	for s in v.get_children():
@@ -38,11 +61,24 @@ func verificar():
 				if hijo.collision_layer!=1:
 					errores+=1
 				col += hijo.get_child_count()
+				for forma in hijo.get_children():
+					if not forma is CollisionShape3D or not forma.shape is CylinderShape3D:
+						errores += 1
 			elif hijo is MultiMeshInstance3D:
+				var malla: Mesh = hijo.multimesh.mesh
+				var nombre := malla.resource_name
+				vistos[nombre] = true
+				if nombre.begins_with("ribera_"):
+					if malla.get_surface_count()!=2 or not malla.surface_get_material(1) is ShaderMaterial or malla.surface_get_material(0) is ShaderMaterial:
+						errores += 1
 				if hijo.visibility_range_end<=0:
 					errores += 1
-				if hijo.multimesh.mesh.resource_name.begins_with("pino_alto_"):
+				if nombre in ["pino_alto_a","pino_alto_b","ribera_alto","ribera_inclinado","arbol_muerto_ribera"]:
 					altos += hijo.multimesh.instance_count
+	for nombre in ["ribera_alto","ribera_medio","ribera_inclinado","ribera_quebrado","arbol_muerto_ribera","canto_rio","roca_lavada"]:
+		if not vistos.has(nombre):
+			push_error("Falta especie "+nombre)
+			errores += 1
 	if col != altos or col == 0 or v.get_child_count()!=64:
 		errores += 1
 	for asset in t.assets.texture_list:
