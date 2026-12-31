@@ -6,6 +6,8 @@ El jugador aparece en (-607, 10.6, 634), frente al porche del prólogo en Barrio
 
 [Vista aérea](capturas/isla-aerea.png) · [Aparición en Barrio Viejo](capturas/isla-barrio.png) · [Interior del prólogo](capturas/isla-casa.png) · [Acceso al taller de Elena](capturas/isla-taller.png)
 
+[Cantera](capturas/isla-revision-cantera.png) · [Torre](capturas/isla-revision-torre.png) · [Bombeo](capturas/isla-revision-portal.png) · [Pavimento](capturas/isla-revision-suelo.png) · [Centro](capturas/isla-revision-centro.png) · [Calle](capturas/isla-revision-calle.png) · [Patio de carga](capturas/isla-revision-patio.png)
+
 ## Biomas y rendimiento
 
 La isla abre con la pintura y el bosque guardados. `recursos/terrain_data/isla_assets.tres` registra roca, musgo, barro y asfalto en ese orden. El Auto Shader combina las dos primeras capas según la pendiente y la altitud. El horneado pinta barro hasta 3 m, lo mezcla con musgo hasta 4,5 m y asigna asfalto en las vías y zonas construidas por encima de esa franja.
@@ -15,6 +17,21 @@ Cada par en `texturas/mundo/pbr/` contiene albedo RGB con altura en alfa y norma
 `mapa_mascaras.png` corresponde al EXR píxel a píxel. Sumar 1024 a X y Z para obtener columna y fila. Rojo protege vías, puentes y raíles. Verde protege construcciones, accesos y bombeo. Azul marca bosque húmedo y baja hacia cero en los humedales.
 
 `VegetacionMundo` usa 64 sectores de 256 m. El pasto y los helechos se generan en subsectores de 32 m, uno por fotograma, hasta 90 m con una transición de 18 m. Los árboles detallados se muestran hasta 255–270 m y las rocas hasta 350 m. Las copas lejanas usan siluetas recortadas que miran a la cámara. Los dos pinos altos y los troncos grandes de la [arboleda](ARBOLEDA.md) generan cilindros en capa 1 por sector. Las tarjetas de follaje, los arbustos y el pasto no tienen colisión. Las sombras, el agua y la niebla requieren medir el rendimiento con la GPU y resolución de destino. Un paso de 16,67 ms corresponde a 60 FPS.
+
+### Sustitución por escaneos CC0
+
+Reemplazar estos ocho PNG dentro de `res://texturas/mundo/pbr/`. Conservar sus archivos `.import`, la lista y los identificadores de `recursos/terrain_data/isla_assets.tres`.
+
+| ID y uso | RGB albedo sRGB, alfa altura lineal | RGB normal OpenGL, alfa rugosidad lineal |
+|---|---|---|
+| 0 · roca | `roca_acantilado_albedo_height.png` | `roca_acantilado_normal_roughness.png` |
+| 1 · suelo | `pasto_musgo_albedo_height.png` | `pasto_musgo_normal_roughness.png` |
+| 2 · costa | `barro_costa_albedo_height.png` | `barro_costa_normal_roughness.png` |
+| 3 · carretera | `tierra_asfalto_roto_albedo_height.png` | `tierra_asfalto_roto_normal_roughness.png` |
+
+Para AmbientCG o Poly Haven usar mapas repetibles de 1024 × 1024, RGBA de 8 bits, mismo encuadre y orientación por par. Si solo hay normal DirectX, invertir el verde antes de empaquetar. Usar altura con blanco en las crestas. Si hay oclusión, multiplicar la normal decodificada por la oclusión antes de volver a codificarla. Mantener mipmaps y los cuatro canales. Reimportar los PNG en Godot. No hay que hornear alturas ni regenerar árboles. Evitar ejecutar `pbr_isla.py` después de sustituirlos porque volvería a escribir los PNG procedurales.
+
+Terrain3D proyecta en laderas y aplica variación de baja frecuencia y doble escala en el suelo. El auto shader mezcla roca y musgo. La cantera tiene una mezcla específica de roca y sedimento. El asfalto de puentes y Barrio Viejo usa el mismo par del ID 3. La carretera se reserva en rojo y las construcciones en verde. El generador exige 5 m adicionales de margen para los árboles, 12 m respecto a centros de vehículos y 2 m de margen para las piedras.
 
 ## Interiores y controles de edición
 
@@ -37,7 +54,7 @@ X crece hacia el este, Z hacia el sur, Y es altura. El origen del terreno está 
 | Delta | 140 | -20 | 700 |
 | Cantera inundada | -371 | -10 | -323 |
 
-La casa del prólogo queda en (-607, 6, 606). El taller de Elena está en (-564, 6, 6). Seguir los raíles hasta el edificio de bombeo cerca de (-394, 6, -170). La boca oculta termina en un cierre provisional. La instalación subterránea no forma parte del blockout. El hospital está en (435, 6, 171). Los tres puentes de este a oeste cruzan en Z = 36, 216 y 396. Desde (-180, 6, -54) sale la carretera de montaña.
+La casa del prólogo queda en (-607, 6, 606). El taller de Elena está en (-564, 6, 6). Seguir los raíles hasta el edificio de bombeo cerca de (-394, 6, -170). La galería ferroviaria tiene 46 m y termina en una compuerta. Las cinco torres están en el campo `torres` de `isla_meta.json` en orden X, Y de la base, Z y altura de celosía. La instalación subterránea no forma parte del blockout. El hospital está en (435, 6, 171). Los tres puentes de este a oeste cruzan en Z = 36, 216 y 396. Desde (-180, 6, -54) sale la carretera de montaña.
 
 ## Archivos y regeneración
 
@@ -61,6 +78,7 @@ godot --headless --editor --import
 godot --headless -s scripts/mundo/hornear_isla.gd
 godot --headless --fixed-fps 60 -s tests/isla_principal.gd
 godot --headless --fixed-fps 60 -s tests/interiores_isla.gd
+godot --headless --fixed-fps 60 -s tests/mapa_isla.gd
 ```
 
 La síntesis de materiales utiliza NumPy, SciPy y Pillow. Si cambia la máscara o el relieve, reabrir la escena después del horneado y activar **VegetacionMundo → Regenerar** una vez para reemplazar `recursos/vegetacion_isla.res`. Si falta la caché, el generador calcula las posiciones al abrir. Validar con `godot --headless --fixed-fps 60 -s tests/biomas_isla.gd`. La prueba compara las alturas del EXR con las regiones, comprueba la pintura y repite la distribución.

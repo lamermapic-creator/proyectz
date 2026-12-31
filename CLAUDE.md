@@ -1,5 +1,6 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Validar carreteras, bases de las cinco torres, márgenes de vehículos y continuidad PBR con `tests/mapa_isla.gd`. Mantener PobladorProps antes de VegetacionMundo al regenerar la caché. Ver sustitución de escaneos en `docs/ISLA.md`.
 - Vegetación de ribera en `docs/ARBOLEDA.md`. Mantener las fuentes GLB fuera del proyecto y preservar los créditos CC BY. Al añadir especies, no cambiar los seis códigos de la distribución horneada.
 - La escena de isla instancia siete casas abiertas y el taller de Elena en `Interiores`. Sus huecos se reservan en `tools/blender/generar_isla.py`. No reponer las cajas con colisión en esos solares. Comprobar accesos, rampa y cámara con `tests/interiores_isla.gd`.
 - La vegetación de la isla se lee desde `recursos/vegetacion_isla.res`. Si cambia la máscara, regenerar la distribución según `docs/ISLA.md`. Comprobar `tests/biomas_isla.gd` y `tests/isla_principal.gd`. Mantener el orden de las cuatro capas de `isla_assets.tres` sincronizado con el horneado.

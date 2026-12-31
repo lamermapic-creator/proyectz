@@ -4,7 +4,7 @@ const SUPERFICIE := preload("res://shaders/superficies_isla.gdshader")
 const RUIDO := preload("res://texturas/mundo/pbr/roca_acantilado_albedo_height.png")
 # Identificadores de la paleta del generador de Blender.
 const PALETA := {
-	"Oxido":["82482e",2], "Acero":["404847",2], "Goma":["22211f",0],
+	"HormigonGaleria":["514f48",0], "Oxido":["82482e",2], "Acero":["404847",2], "Goma":["22211f",0],
 	"Cemento":["7d776a",0], "Cal":["a19380",0], "Madera":["725339",0],
 	"Moho":["424839",0], "Teja":["6a4237",1], "Tela":["786a53",0],
 	"625f55": ["85857c",0], "807568": ["847a70",0], "343b3c": ["4c5352",2],
@@ -21,6 +21,8 @@ func _ready() -> void:
 			var clave := original.resource_name
 			if name == "BlockoutMundo" and pieza.get_parent().name == "puentes_carreteras" and clave == "625f55":
 				clave = "calzada"
+			if pieza.get_parent().name == "cantera_oculta" and clave == "625f55":
+				clave = "HormigonGaleria"
 			if not materiales.has(clave):
 				var datos: Array = PALETA.get(clave,["444645",3])
 				var mat := ShaderMaterial.new()

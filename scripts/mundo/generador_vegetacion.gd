@@ -37,6 +37,9 @@ var celdas := {}
 var mascaras: Image
 var pendientes: Array[Vector2i] = []
 var centro := Vector2i.MAX
+var copas_lejanas: Array[MultiMeshInstance3D] = []
+var arboles_vivos: Array[MultiMeshInstance3D] = []
+var cenital := false
 
 func follaje(textura: Texture2D, pino := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -70,9 +73,27 @@ func construir(forzar: bool) -> void:
 		hijo.free()
 	montar(datos)
 
+# El verde ya incluye 4 m de margen. Reservar además el radio de copa
+# contra muros y arcenes. Los vehículos se comprueban fuera del mapa vial.
+func libre(mapa: Image, u: int, v: int, radio: int, autos: Array) -> bool:
+	var centro := Vector2(u-1024,v-1024)
+	for auto_pos: Vector2 in autos:
+		if centro.distance_squared_to(auto_pos)<pow(7.0+radio,2):
+			return false
+	for i in range(-radio,radio+1):
+		for j in range(-radio,radio+1):
+			if i*i+j*j>radio*radio:
+				continue
+			var m := mapa.get_pixel(u+i,v+j)
+			if m.r>.2 or m.g>.2:
+				return false
+	return true
+
 func distribuir(suelo: Terrain3D) -> Datos:
 	var datos := Datos.new()
 	var mascara := MASCARA.get_image()
+	var props := get_node_or_null("../PobladorProps")
+	var autos: Array = props.autos if props else []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42176
 	# Una muestra por celda estratificada. Los árboles comparten una retícula
@@ -103,6 +124,8 @@ func distribuir(suelo: Terrain3D) -> Datos:
 					if p.y>4 and ny>0.87 and Vector2(p.x+371,p.z+323).length()>155:
 						continue
 					tipo = 4 if p.y<=4 else 5
+				if not libre(mascara,u,v,5 if tipo<3 else (2 if tipo>=4 else 1),autos):
+					continue
 				datos.puntos.append(p)
 				datos.tipos.append(tipo)
 	return datos
@@ -144,6 +167,9 @@ func montar(datos: Datos) -> void:
 	hierba = mallas[8]
 	pastos_ribera = [mallas[16],mallas[17]]
 	maleza = mallas[3]
+	copas_lejanas.clear()
+	arboles_vivos.clear()
+	cenital = false
 	helechos.clear()
 	celdas.clear()
 	centro = Vector2i.MAX
@@ -207,7 +233,9 @@ func montar(datos: Datos) -> void:
 			var lote: Array = sectores[i][tipo]
 			if lote.is_empty():
 				continue
-			instanciar(sector,lote,mallas[tipo],0.,DISTANCIA[tipo])
+			var grupo := instanciar(sector,lote,mallas[tipo],0.,DISTANCIA[tipo])
+			if tipo in VIVOS:
+				arboles_vivos.append(grupo)
 			if tipo in VIVOS or tipo==13:
 				var lejanas := []
 				for t: Transform3D in lote:
@@ -221,7 +249,7 @@ func montar(datos: Datos) -> void:
 					var b := t.basis.scaled_local(Vector3.ONE*mallas[tipo].get_aabb().size.y/13.)
 					lejanas.append(Transform3D(b,t.origin+b.y*6.5))
 				if not lejanas.is_empty():
-					instanciar(sector,lejanas,copa,DISTANCIA[tipo],3400.)
+					copas_lejanas.append(instanciar(sector,lejanas,copa,DISTANCIA[tipo],3400.))
 		# Registrar las formas del cuerpo ya montado en una sola entrada al árbol.
 		add_child(sector)
 
@@ -251,6 +279,15 @@ func _process(_dt: float):
 	var terreno := get_node_or_null("../Terrain3D") as Terrain3D
 	if not cam or not terreno or not hierba:
 		return
+	# De canto, los impostores verticales se convierten en rayas. En F7
+	# usar la geometría con LOD de la isla próxima y omitir esas tarjetas.
+	var desde_arriba := cam.global_position.y>185. and cam.global_basis.z.y>(.74 if cenital else .8)
+	if desde_arriba!=cenital:
+		cenital = desde_arriba
+		for copa in copas_lejanas:
+			copa.visible = not cenital
+		for grupo in arboles_vivos:
+			grupo.visibility_range_end = 490. if cenital else 270.
 	var nuevo := Vector2i(floori(cam.global_position.x/32),floori(cam.global_position.z/32))
 	if nuevo != centro:
 		centro = nuevo

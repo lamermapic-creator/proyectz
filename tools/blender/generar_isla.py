@@ -48,9 +48,19 @@ h = -20+(h+20)*smooth((bank+32)/66)
 for i in range(3):
     d = abs(x+105-i*84+36*np.sin(z*.021+i))
     h -= (h+6)*smooth((z-480)/185)*smooth((30-d)/21)*(h>0)
-r = np.hypot((x+371)*.86,z+323)+rock*.6
-pit = np.maximum(-20,-10+np.floor(r/23)*4)
-h = h+(pit-h)*smooth((161-r)/38)
+# Bancos de extracción desplazados y planos de corte oblicuos.
+u,v = (x+371)*.84,z+323
+fractura = 2.2*rock+1.5*fine
+pit = np.full_like(h,-10)
+for i, radio in enumerate([21,42,66,81,103,121,139]):
+    a,b = u+7*math.sin(i*1.8), v+6*math.cos(i*1.1)
+    r = np.maximum.reduce((np.hypot(a,b)*.91, 1.31*a+.29*b,
+                           -.66*a-1.09*b, .49*a-1.11*b, -.97*a+.8*b))
+    borde = r+fractura+3*np.sin(.07*a+.043*b+i)+fine*i
+    pit += (4 if i<3 else 5)*smooth((borde-radio)/3.5)
+pit += (.66*fine+.28*rock)*smooth((r-16)/18)
+h += (pit-h)*smooth((169-borde)/31)
+del pit, borde, a, b, u, v, fractura
 
 def pad(a,b,w,d,y):
     global h
@@ -58,8 +68,8 @@ def pad(a,b,w,d,y):
     h += (y-h)*k
 
 for p in [(-487,516,242,196,6),(-630,27,152,152,6),(-90,180,115,242,6),
-          (505,123,133,305,6),(566,-415,96,84,9),(-395,-175,67,26,6),
-          (-150,-620,16,17,180),(-120,584,46,39,4),(719,112,68,187,6),(554,528,96,68,5)]:
+          (505,123,133,305,6),(566,-415,96,84,9),(-395,-175,67,36,6),
+          (-150,-620,16,17,180),(-177,-610,8,8,179),(-120,584,46,39,4),(719,112,68,187,6),(554,528,96,68,5)]:
     pad(*p)
 roads = np.zeros_like(h)
 def road(points,width=12):
@@ -95,6 +105,11 @@ for b in [-54,36,126,216]:
 for a in [683,762]:
     flat((a,-54),(a,279))
 road([(540,396,6),(540,528,5),(611,528,5)])
+# Explanadas de carga con acceso desde los almacenes, sin dedos de hormigón en tierra.
+pad(-788,42,23,80,6)
+flat((-789,36),(-630,36))
+road([(540,528,5),(540,565,5),(618,565,5)])
+road([(540,565,5),(489,565,5)])
 road([(-277,576,6),(-120,584,4)])
 road([(540,-54,6),(550,-224,7),(566,-415,9)])
 # Serpentinas con descansos y curvas de radio amplio.
@@ -159,8 +174,6 @@ zones = dict(centro_urbano=(470,126),barrio_viejo=(-637,576),zona_industrial=(-6
              delta=(140,700),cantera_oculta=(-371,-323),bombeo=(-394,-170))
 meta = dict(min_height=float(h.min()),max_height=float(h.max()),size=N,
             zonas={k:[a,round(height(a,b),2),b] for k,(a,b) in zones.items()},puentes=bridges,ruta=route)
-(DATA/'isla_meta.json').write_text(json.dumps(meta,indent=2)+'\n')
-
 # Mallas por conjunto y material. Solo las estructuras portantes llevan -col.
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.scene.unit_settings.system = 'METRIC'
@@ -174,6 +187,18 @@ for hexcolor in palette:
 # R reserva la calzada y arcenes. G acumula proyecciones de las estructuras.
 mask = np.zeros((N,N,3), dtype='u1')
 mask[:,:,0] = (roads > .01)*255
+# Patios de maniobra continuos hasta los muelles. La explanada ya es horizontal.
+def patio(x0,z0,x1,z1):
+    area = np.s_[z0+1024:z1+1025,x0+1024:x1+1025]
+    assert np.ptp(h[area])<.01
+    mask[area][...,0] = 255
+
+patio(-804,14,-760,64)
+patio(-779,-22,-760,103)
+patio(-800,103,-760,112)
+for centro in [490,579,618]:
+    patio(centro-15,513,centro+15,587)
+
 mask[:,:,2] = np.rint(255*smooth((h-3)/4)*(1-smooth((z-430)/120))).astype('u1')
 for a,d,b in bridges:
     mask[b+1013:b+1036,a+1021:d+1028,0] = 255
@@ -215,39 +240,67 @@ def building(a,b,y,w,d,l):
     cube(a,b,y-1,w,d,l+1,random.choice([0,1,3,5]))
     cube(a,b,y+l,w+.6,d+.6,.6,2)
     cube(a+2,b,y+l+.6,w*.36,d*.45,2,3)
-    for j in range(2,l-1,5):
+    for j in range(2,l-2,5):
         for side in [-1,1]:
-            cube(a,b+side*d/2,y+j,w*.83,.13,1.7,6,False)
-            cube(a+side*w/2,b,y+j,.13,d*.8,1.7,6,False)
-    cube(a,b+d/2,y,3,.3,3,8,False)
+            cube(a,b+side*(d/2+.08),y+j,w*.83,.28,1.7,6,False)
+            cube(a+side*(w/2+.08),b,y+j,.28,d*.8,1.7,6,False)
+    cube(a,b+d/2+.24,y,3,.34,3,8,False)
     # Molduras salientes, paños oscuros retranqueados y balcones rotos.
     if a>0 or -210<a<0:
         for sign in (-1,1):
-            for j in range(2,l-1,5):
+            for j in range(2,l-2,5):
                 for u in [-.41,-.2,0,.2,.41]:
-                    cube(a+w*u,b+sign*(d/2+.16),y+j-.17,.32,.41,2.14,3,False)
-                cube(a,b+sign*(d/2+.17),y+j-.3,w*.87,.63,.28,0,False)
+                    cube(a+w*u,b+sign*(d/2+.31),y+j-.17,.45,.52,2.14,3,False)
+                cube(a,b+sign*(d/2+.26),y+j-.36,w*.87,.82,.34,0,False)
                 if j%15==7:
                     cube(a-2,b+sign*(d/2+1),y+j-.43,w*.39,2.2,.29,0)
                     cube(a-2,b+sign*(d/2+2),y+j+.73,w*.39,.13,.14,2,False)
                     for n in [-1,0,1]:
                         cube(a-2+n*w*.18,b+sign*(d/2+2),y+j-.3,.14,.14,1.12,2,False)
-        cube(a,b,y+l-.58,w+1,d+1,.4,3,False)
+        cube(a,b,y+l-.71,w+1,d+1,.53,3,False)
         cube(a-w*.29,b+d*.24,y+l+.6,3.6,2,2,0)
         for k in range(5):
             cube(a-w*.29,b+d*.24+1.02,y+l+.9+k*.27,3.3,.12,.13,2,False)
 
 def house(a,b,y):
-    building(a,b,y,16,14,8)
-    cube(a,b+7.14,y,3.1,.3,5.6,8,False)
-    cube(a,b+8.5,y+5.9,7,3.6,.33,3)
+    # Girar todo el conjunto alrededor de su solar, incluidos porche y chimenea.
+    giro = random.choice([0,0,1,2,3])*math.pi/2
+    ancho = random.choice([14,16,17])
+    fondo = random.choice([12,14,15])
+    alto = random.choice([7,8,9])
+    def pieza(u,v,h,w,d,l,m,solid=True):
+        cube(a+u*math.cos(giro)+v*math.sin(giro),b+v*math.cos(giro)-u*math.sin(giro),
+             y+h,w,d,l,m,solid,giro)
+    pieza(0,0,-1,ancho,fondo,alto+1,random.choice([0,1,3,5]))
+    frente=fondo/2
+    pieza(0,frente+.17,0,3.1,.42,5.6,8,False)
+    pieza(0,frente+1.5,5.9,7,3.6,.33,3)
     for side in [-1,1]:
-        cube(a+side*3,b+10,y,.26,.26,6,2)
-        cube(a+side*5,b+7.2,y+3.6,3,.2,2.8,6,False)
-    cube(a+8.7,b-2,y,1.35,12,1.35,10)
+        pieza(side*3,frente+3,0,.26,.26,6,2)
+        pieza(side*5,frente+.09,3.6,3,.3,2.8,6,False)
+        pieza(side*ancho/2,0,3,.43,6,2.5,6,False)
+    teja = random.choice([2,3,4,8,9,0])
     for k in range(4):
-        cube(a,b,y+8.6+k*.6,18,16-k*4,.61,4)
-    cube(a-6,b-3,y+8,1,1,5,3)
+        pieza(0,0,alto+k*.69,ancho+1.6,(fondo+2)*(4-k)/4,.69,teja)
+    pieza(-5,-3,alto-.2,1,1,5,3)
+
+def plaza(a,b,y):
+    cube(a,b,y-.7,32,23,.81,0)
+    for lado in [-1,1]:
+        cube(a+lado*11,b,y+.11,3.5,16,.88,3)
+        cube(a+lado*11,b,y+.99,3,15,.48,10,False)
+        for j in [-6,5]:
+            cube(a+lado*7,b+j,y+.11,1.7,4,1,8)
+
+def ruina(a,b,y):
+    cube(a,b,y-1,26,22,1.5,0)
+    for i in range(4):
+        for j in [-9,9]:
+            cube(a-10+i*6,b+j,y+.5,1,1,random.uniform(5,10),0)
+    cube(a-11,b,y+.5,1,19,7,3)
+    for i in range(14):
+        cube(a+random.uniform(-9,9),b+random.uniform(-8,8),y+.45,
+             random.uniform(2,5),random.uniform(1,4),random.uniform(.6,3),random.choice([0,1,3]),True,i)
 
 for a in [-145,-75,435,505,575]:
     for b in [-9,81,171,261,351]:
@@ -260,14 +313,32 @@ for a in [-145,-75,435,505,575]:
                 cube(a+random.uniform(-20,20),b+random.uniform(18,29),6,4,3,random.uniform(.6,3),0,True,i)
         else:
             for dz in [-18,18]:
-                building(a,b+dz,6,random.randint(21,38),26,random.randint(35,108) if a>0 else random.randint(12,42))
+                u,v = a+random.randint(-4,4), b+dz+random.randint(-2,2)
+                tipo = random.random()
+                if tipo<.15:
+                    plaza(u,v,6)
+                elif tipo<.26:
+                    ruina(u,v,6)
+                else:
+                    w,d = random.randint(22,37),random.randint(18,27)
+                    if random.random()<.35:
+                        w,d = d,min(w,27)
+                    building(u,v,6,w,d,random.randint(26,108) if a>0 else random.randint(12,42))
 for b in [-9,81,171,261]:
-    for a in [667,705,742]:
+    for a in [656,706,739]:
         for offset in [-18,18]:
-            house(a,b+offset,6)
+            if random.random()<.78:
+                house(a+random.randint(-1,1),b+offset+random.randint(-4,4),6)
 for a in [490,579,618]:
     building(a,492,5,29,42,10)
-    cube(a,654,-20,16,190,25,0)
+    for i in range(4):
+        cube(a-9+6*i,513.2,5,4.8,.45,5.5,2,False)
+    for i in [-1,1]:
+        cube(a+8*i,546,5,6,14,3.65,8 if i==1 else 2)
+        for j in range(6):
+            cube(a+8*i,540+2*j,8.65,6,.18,.12,3,False)
+    for i in range(6):
+        cube(a-12+i*4,580,5,.17,10,.04,7,False)
 export('centro_urbano')
 for a in range(-667,-277,60):
     for b in range(366,696,60):
@@ -279,7 +350,8 @@ for a in range(-667,-277,60):
                 random.choice([0,1,3,5])
                 mask[b+1024-14:b+1024+17,a+da+1024-12:a+da+1024+13,1]=255
             else:
-                house(a+da,base,6)
+                if random.random()<.83:
+                    house(a+da,base,6)
 random.choice([0,1,3,5])
 mask[1024+591:1024+637,1024-622:1024-591,1]=255
 export('barrio_viejo')
@@ -296,10 +368,18 @@ mask[1024-10:1024+29,1024-588:1024-540,1]=255
 for a in [-755,-721,-688]:
     cube(a,-85,6,6,6,47,4)
     cube(a,-85,49,6.2,6.2,2,5,False)
-for b in [0,52,104]:
-    cube(-872,b,-16,200,13,22,0)
+# Terminal de mercancías. Portones, muelles de carga, pilas y topes.
+for b in [-5,83]:
+    building(-792,b,6,26,35,11)
+    cube(-775,b,5.75,8,35,1.34,0)
+    for k in [-11,0,11]:
+        cube(-778.8,b+k,7,1,7,6,2,False)
+        cube(-774,b+k,7.09,7,5,3.8,9 if k else 8)
+    for k in range(7):
+        cube(-787+4*k,b+23,6,.22,9,.056,7,False)
+cube(-625,120,6,3.5,.5,1.12,8)
 # Ramal de carga con traviesas y dos carriles hasta bombeo.
-for a,b,c,d in [(-625,120,-625,-91),(-625,-91,-495,-166),(-495,-166,-394,-166)]:
+for a,b,c,d in [(-625,120,-625,-91),(-625,-91,-495,-166),(-495,-166,-356,-166)]:
     length=math.hypot(c-a,d-b)
     theta=math.atan2(b-d,c-a)
     for t in np.linspace(0,1,int(length)+2):
@@ -313,15 +393,64 @@ export('zona_industrial')
 for a,b in [(-140,566),(-105,605),(-92,563),(-135,610)]:
     house(a,b,4)
 export('suburbios_sur')
+def barra(p,q,r,m=2,solid=False,n=6):
+    """Perfil tubular entre centros, en orden X,Z,altura."""
+    from mathutils import Vector
+    a,b = [Vector((u,-v,w)) for u,v,w in (p,q)]
+    rot = (b-a).to_track_quat('Z','Y')
+    vs = [c+rot@Vector((r*math.cos(j*math.tau/n),r*math.sin(j*math.tau/n),0))
+          for c in (a,b) for j in range(n)]
+    fs = [(j,(j+1)%n,n+(j+1)%n,n+j) for j in range(n)]
+    mesh('Estructura-col' if solid else 'Detalles',vs,fs+[tuple(reversed(range(n))),tuple(range(n,2*n))],m)
+
 def mast(a,b,y,l):
-    for i in [-2,2]:
-        for j in [-2,2]:
-            cube(a+i,b+j,y,.55,.55,l,4)
+    def aro(k):
+        r = 3.3-2.37*k/l
+        return [(a+i*r,b+j*r,y+k) for i,j in [(-1,-1),(1,-1),(1,1),(-1,1)]]
+    for x0,z0,_ in aro(0):
+        cube(x0,z0,y,1.34,1.34,.47,2)
     for k in range(0,l,6):
-        cube(a,b,y+k,5,5,.42,5 if k%12 else 9)
-    cube(a,b,y+l,.65,.65,12,9)
+        lo,hi = aro(k),aro(k+6)
+        for j in range(4):
+            barra(lo[j],hi[j],.225,9 if (k//12)%2 else 5,k==0)
+            barra(hi[j-1],hi[j],.14)
+            barra(lo[j-1],hi[j],.096,8)
+            barra(lo[j],hi[j-1],.096,8)
+    cube(a,b,y+l-.17,5.2,5.2,.38,2)
+    for i in (-1,1):
+        for k in [-2.4,0,2.4]:
+            cube(a+k,b+2.4*i,y+l+.21,.1,.1,1.25,2,False)
+            if not k:
+                cube(a+2.4*i,b,y+l+.21,.1,.1,1.25,2,False)
+        for h0 in [.8,1.41]:
+            cube(a,b+2.4*i,y+l+h0,4.9,.11,.1,8,False)
+            cube(a+2.4*i,b,y+l+h0,.11,4.9,.1,8,False)
+        barra((a+i*2.3,b,y+l+.18),(a,b,y+l+4),.12)
+        barra((a,b,y+l+5),(a+i*1.7,b,y+l+5),.11)
+        cube(a+i*1.7,b,y+l+3.5,.48,.75,3.1,5,False)
+    cube(a,b,y+l+.2,1.4,1.4,.83,8,False)
+    barra((a,b,y+l),(a,b,y+l+9),.31,9)
+    barra((a,b,y+l+8.9),(a,b,y+l+14),.14,5)
+    cube(a,b,y+l+13.9,.43,.43,.55,9,False)
+
+def claro(a,b):
+    # Toda la zapata y otros 5 metros libres de calzada y estructuras.
+    candidatos = []
+    for i in range(a-85,a+86,3):
+        for j in range(b-85,b+86,3):
+            zona = np.s_[j+1013:j+1036,i+1013:i+1036]
+            if mask[zona][:,:,:2].any() or h[zona].min()<5:
+                continue
+            candidatos.append((np.ptp(h[zona])+.018*math.hypot(i-a,j-b)-.018*height(i,j),i,j))
+    _,i,j = min(candidatos)
+    suelo = h[j+1018:j+1031,i+1018:i+1031]
+    return i,j,float(suelo.min())-1,float(suelo.max())+.56
+
 building(-150,-631,179,18,9,7)
-mast(-156,-615,180,60)
+# El acceso llega por el este. La torre queda al suroeste del refugio.
+assert not mask[408:421,841:854,0].any()
+cube(-177,-610,175,11,11,5,0)
+mast(-177,-610,180,60)
 # Complejo de refrigeración de la costa noreste.
 for a in [515,562,609]:
     building(a,-445,9,33,42,17)
@@ -331,10 +460,13 @@ for a in [533,603]:
         cube(a,-383,9+i*4,w,w,4,5)
 # Los árboles se distribuyen por sectores en Godot, sin geometría duplicada.
 export('estacion_norte')
+meta['torres'] = [[-177,180,-610,60]]
 for a,b in [(-703,681),(690,344),(-538,-625),(694,-486)]:
-    y=height(a,b)
-    cube(a,b,y-10,12,12,11,0)
-    mast(a,b,y+1,72)
+    a,b,base,y=claro(a,b)
+    cube(a,b,base,12,12,y-base,0)
+    mast(a,b,y,72)
+    meta['torres'].append([a,y,b,72])
+(DATA/'isla_meta.json').write_text(json.dumps(meta,indent=2)+'\n')
 export('torres_radio')
 for a,d,b in bridges:
     # Tablero a ras de las dos plataformas, sin solapamiento de superficies.
@@ -344,16 +476,64 @@ for a,d,b in bridges:
         cube(center,b+side,6,.99*(d-a),.6,1.3,2)
     for i in range(a+24,d,36):
         cube(i,b,-22,4,13,27,0)
-    for i in range(a+5,d,10):
-        cube(i,b,6.025,5,.21,.02,7,False)
+    # La señalización la pinta el shader del tablero.
 export('puentes_carreteras')
-for b in [-172,-160]:
-    cube(-383,b,6,32,4,9,0)
-cube(-383,-166,15,32,16,3,0)
-cube(-367,-166,6,1,9,9,6)
-building(-402,-188,6,29,11,7)
-for i in range(3):
-    cube(-402+5*i,-199,5,3,14,3,2)
+# Galería de 46 m. La vía entra desde el oeste y termina ante la compuerta.
+for lado in [-1,1]:
+    b = -166+lado*6
+    cube(-376,b,5,46,2.4,11,2)
+    cube(-399,b,5,3.5,3.8,12,0)
+    cube(-401,b,5,1,1.2,11,8)
+    for i in range(5):
+        cube(-403-2*i,b+lado*(1+i*.82),5,2.2,3.8,11-1.68*i,0)
+        cube(-403-2*i,b+lado*(1+i*.82),16-1.68*i,2.27,4,.26,2,False)
+    for j in range(9):
+        cube(-398+5*j,b-lado*1.25,6,.46,.52,9.4,8,False)
+    barra((-401,b-lado*1.66,13.5),(-354,b-lado*1.66,13.5),.35,9)
+    for j in range(8):
+        u,w = -411+j*.81,b+lado*(6+j*.43)
+        cube(u,w,5.84,.7+j*.07,1,.56+.19*(j%4),3,True,j)
+        for dx in (-.5,.3,.8):
+            barra((u,w,6.1),(u+dx,w+.42,7.4+dx),.09,10)
+cube(-376,-166,15,46,14.4,2,2)
+cube(-400,-166,15.2,3.2,16,2.3,0)
+cube(-401.68,-166,15.18,.41,16,.49,8,False)
+cube(-401.72,-166,16,.36,7,1.18,2,False)
+for j in range(8):
+    barra((-402,-169+j*.8,16.12),(-402,-168.52+j*.8,17.05),.16,7)
+for j in range(9):
+    cube(-398+5*j,-166,14.6,.5,10,.49,8,False)
+cube(-353,-166,6,1,10,9,6)
+for i in range(12):
+    cube(-353.6,-166,6.4+.7*i,.35,10,.18,2,False)
+# Sala de bombas. Ventanas retranqueadas dentro de marcos de acero.
+cube(-402,-188,5,29,12,10,3)
+cube(-402,-188,14.98,30,13,.62,2)
+cube(-402,-188,5,29.6,12.6,2,0)
+for a in [-414,-409,-404,-399,-394,-389]:
+    cube(a,-181.8,10,3.67,.47,3.15,6,False)
+    for dx in [-1.86,0,1.86]:
+        cube(a+dx,-181.48,9.91,.24,.36,3.5,2,False)
+    for y in [9.82,13.21]:
+        cube(a,-181.53,y,4,.68,.25,0,False)
+
+cube(-416.76,-188,6,.64,5.4,6.4,8)
+for j in range(8):
+    cube(-417.14,-188,6.33+j*.73,.22,5.54,.15,2,False)
+for a in [-415,-389]:
+    barra((a,-181.41,6),(a,-181.41,15.2),.21,8)
+barra((-416,-181.45,15.13),(-388,-181.45,15.13),.25,8)
+for a in [-408,-399]:
+    cube(a,-188,15.6,6,5,3,0)
+    for j in range(6):
+        cube(a,-185.44,16+j*.4,5,.23,.15,2,False)
+    barra((a,-188,18.5),(a,-188,21.6),.88,8)
+    barra((a,-188,21.52),(a,-188,21.9),1.1,2)
+    barra((a,-193,8),(a,-209,8),.85,8)
+    for b in [-196,-202,-208]:
+        cube(a,b,height(a,b)-1,2.2,.52,8-height(a,b),0)
+        barra((a,b-.15,8),(a,b+.15,8),1,2)
+    barra((a,-209,8),(a,-209,height(a,-209)-1),.85,8)
 export('cantera_oculta')
 axis=list(range(0,N,8))+[N-1]
 n=len(axis)
