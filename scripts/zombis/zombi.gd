@@ -101,6 +101,8 @@ var _muerte_t := 0.0
 ## cuerpo cae con física (scripts/fisica/ragdoll.gd); al levantarse se mezcla con la animación
 var _ragdoll: Ragdoll = null
 var _impulso_golpe := Vector3.ZERO
+const RastroSangre := preload("res://scripts/fisica/rastro_sangre.gd")
+var _suelas := [RastroSangre.new(), RastroSangre.new()]
 var _bala := {} # contexto solo durante recibir_disparo; el contrato cuerpo a cuerpo no cambia
 var _reaccion_balas := ImpactoBalistico.new()
 var _pieza_golpe := "UpperTorso"
@@ -228,7 +230,8 @@ var _energia_local := {}
 
 
 ## Varios impactos próximos pueden abrir la misma zona del modelo.
-func romper_bloques(pieza: String, punto: Vector3, direccion: Vector3, energia: float, sesgo_sangre := Vector3.ZERO) -> bool:
+func romper_bloques(pieza: String, punto: Vector3, direccion: Vector3, energia: float,
+		sesgo_sangre := Vector3.ZERO, patron := Efectos.Patron.BALA) -> bool:
 	if not rig.modelo.begins_with("zombi_") or not rig.P.has(pieza) or energia <= 0.0:
 		return false
 	var parte: Node3D = rig.P[pieza]
@@ -258,15 +261,35 @@ func romper_bloques(pieza: String, punto: Vector3, direccion: Vector3, energia: 
 		return false
 	_piezas_rotas[pieza] = rotura
 	var eyeccion := (-salida + sesgo_sangre).normalized()
-	Efectos.blood_at(self, punto, eyeccion, clampf(total / 40.0, 1.15, 2.1), 1.2, 0.94)
-	Efectos.chorro(parte, local, parte.global_basis.inverse() * eyeccion, clampf(total / 31.0, 1.22, 1.9), 0.92, 0.11)
+	var potencia := clampf(sqrt(total / 39.0), 0.85, 2.1)
+	var duracion := 1.09 if "Torso" in pieza else (0.46 if pieza == "Head" else 0.73)
+	var pulso := 0.12
+	var apertura := 0.65
+	if patron == Efectos.Patron.GOLPE:
+		duracion *= 0.48
+		pulso = 0.19
+		apertura = 1.2
+	elif patron == Efectos.Patron.CORTE:
+		duracion *= 1.18
+		pulso = 0.088
+		apertura = 0.47
+	Efectos.blood_at(self, punto, eyeccion, potencia, 1.2, apertura, patron, sesgo_sangre)
+	Efectos.chorro(parte, local, parte.global_basis.inverse() * eyeccion, potencia, duracion, pulso)
 	if total >= 48.0:
 		Efectos.sonido(self, "Sever", punto, clampf(total / 180.0, 0.35, 0.70))
 	return true
 
 
 ## Entrada opcional de las armas: conserva el punto exacto y separa balas de golpes/atropellos.
-func recibir_disparo(cantidad: float, pieza: String, impulso: Vector3, punto: Vector3) -> bool:
+func recibir_disparo(cantidad: float, pieza: String, impulso: Vector3, punto: Vector3, energia_rotura := 0.0) -> bool:
+	# La reacción visual pertenece al blanco. Las llamadas sin perfil de arma
+	# también perforan, sin inferir la energía de rotura a partir del daño crítico.
+	if cantidad > 0.0 and rig.P.has(pieza):
+		var dir := impulso.normalized()
+		if dir.is_zero_approx():
+			dir = -global_basis.z
+		if not romper_bloques(pieza, punto, dir, energia_rotura):
+			Efectos.perforar(rig.P[pieza], punto, dir, clampf(sqrt(cantidad / 30.0), 0.45, 1.65), pieza)
 	_bala = {"pieza": pieza, "punto_local": ImpactoBalistico.punto_local(rig, pieza, punto)}
 	if _ragdoll != null and is_instance_valid(_ragdoll):
 		_ragdoll.disparo(pieza, impulso, punto)
@@ -322,7 +345,16 @@ func separar_extremidad(pieza: String, direccion: Vector3) -> void:
 		_ragdoll.separar(pieza, direccion)
 
 
-func recibir_danio(cantidad: float, pieza: String, impulso: Vector3) -> bool:
+func recibir_danio(cantidad: float, pieza: String, impulso: Vector3, efecto_aplicado := false) -> bool:
+	# Contactos sin una posición detallada, por ejemplo una caída contra una pared.
+	if not efecto_aplicado and _bala.is_empty() and cantidad >= 5.0 and rig.P.has(pieza) and not impulso.is_zero_approx():
+		var parte: Node3D = rig.P[pieza]
+		var salida := -impulso.normalized()
+		var normal := parte.global_basis.inverse() * salida
+		var local := normal * Vector3(parte.get_meta("size")) * 0.5
+		var intensidad := clampf(sqrt(cantidad / 30.0), 0.45, 1.45)
+		Efectos.blood_at(self, parte.to_global(local), salida, intensidad, 1.0, 1.1, Efectos.Patron.GOLPE)
+		Efectos.chorro(parte, local, normal, intensidad, 0.32, 0.17)
 	if _bala.is_empty() and _ragdoll != null and is_instance_valid(_ragdoll):
 		# en el suelo (o muerto): el golpe sacude el cuerpo
 		_ragdoll.golpe(pieza, impulso * 0.15)
@@ -1686,9 +1718,17 @@ func _process(dt: float) -> void:
 			var volumen := 0.22 + minf(vh * 0.02, 0.21)
 			var agua := get_tree().get_first_node_in_group("volumen_agua") if profundidad_agua > 0.045 else null
 			var apoyado_en_agua := false
+			var tamano: Vector3 = pie.get_meta("size")
+			var planta := pie.global_position - Vector3.UP * tamano.y * 0.5
+			var suela := _suelas[apoyo_actual % 2] as RastroSangre
+			if suela.carga > 0.0 or get_tree().has_group(Efectos.Pelicula.GRUPO):
+				# Los pies del zombi no tienen IK. Proyectar al apoyo real.
+				var consulta := PhysicsRayQueryParameters3D.create(planta + Vector3.UP * 0.65, planta - Vector3.UP * 1.15, 1)
+				var apoyo := get_world_3d().direct_space_state.intersect_ray(consulta)
+				if not apoyo.is_empty():
+					suela.contacto(self, apoyo.position, -global_basis.z, agua != null)
 			if agua != null:
-				var tamano: Vector3 = pie.get_meta("size")
-				apoyado_en_agua = agua.paso_en_agua(pie.global_position - Vector3.UP * tamano.y * 0.5, velocity, volumen)
+				apoyado_en_agua = agua.paso_en_agua(planta, velocity, volumen)
 			if not apoyado_en_agua and DisplayServer.get_name() != "headless":
 				var consulta := PhysicsRayQueryParameters3D.create(pie.global_position + Vector3.UP * 0.4, pie.global_position + Vector3.DOWN * 0.8, 1)
 				var piso := get_world_3d().direct_space_state.intersect_ray(consulta)

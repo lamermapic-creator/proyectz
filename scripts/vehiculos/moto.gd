@@ -1765,7 +1765,8 @@ func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vec
 	var frontal := smoothstep(0.55, 0.95, absf(direccion.dot(adelante())))
 	var salida := (direccion + lateral * signf(desvio) * frontal * 0.26).normalized()
 	var impulso := salida * velocidad_impacto * 0.77 + Vector3.UP * velocidad_impacto * 0.13
-	var murio: bool = objetivo.recibir_danio((velocidad_impacto - 4.5) * 2.45, pieza, impulso)
+	var danio := (velocidad_impacto - 4.5) * 2.45
+	var murio: bool = objetivo.recibir_danio(danio, pieza, impulso, true) if objetivo is Zombi else objetivo.recibir_danio(danio, pieza, impulso)
 	if not murio and objetivo.en_pie():
 		objetivo.derribar(impulso, 2.5)
 	var rd: Ragdoll = objetivo.get("_ragdoll")
@@ -1777,7 +1778,7 @@ func _atropellar_contacto(cuerpo: CollisionObject3D, punto: Vector3, normal: Vec
 	atropellos += 1
 	_golpe_susp(3.0, 2.0)
 	var intensidad := smoothstep(ATROPELLO_MIN, 42.0, velocidad_impacto)
-	Efectos.blood_at(self, punto, direccion + Vector3.UP * 0.26, lerpf(0.48, 1.85, intensidad), 1.0, 0.84)
+	Efectos.blood_at(self, punto, direccion + Vector3.UP * 0.26, lerpf(0.48, 1.85, intensidad), 1.0, 0.84, Efectos.Patron.ATROPELLO)
 	Efectos.sonido(self, "Blunt", punto, 1.4, 0.75)
 	Ruido.emitir(self, punto, C.RUIDO.GolpeContundente, Ruido.GOLPE, piloto if piloto != null else self)
 	return clampf(0.07 + velocidad_impacto * 0.002, 0.08, 0.19)

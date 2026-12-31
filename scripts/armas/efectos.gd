@@ -5,6 +5,7 @@ class_name Efectos
 static var _decals := 0
 static var _manchas: Array[MeshInstance3D] = []
 const CAPA_CASQUILLOS := ObjetoDinamico.RESTOS
+const Patron := ParticulasLiquidas.Patron
 const Pelicula := preload("res://scripts/fisica/pelicula_sangre.gd")
 const SANGRE_HUMEDA := preload("res://scripts/armas/sangre_humeda.gdshader")
 const PERFORACION := preload("res://scripts/armas/perforacion.gdshader")
@@ -128,7 +129,7 @@ static func burst(ctx: Node, pos: Vector3, normal: Vector3, color: Color, count:
 
 
 ## mancha plana sobre una superficie (agujero de bala, charco de sangre)
-static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: float, life: float, superficie: Node3D = null, sangre := false) -> void:
+static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: float, life: float, superficie: Node3D = null, sangre := false, velocidad := Vector3.ZERO) -> void:
 	var padre: Node = superficie if superficie != null else _raiz(ctx)
 	if sangre:
 		for i in range(_manchas.size() - 1, -1, -1):
@@ -181,6 +182,13 @@ static func splat(ctx: Node, pos: Vector3, normal: Vector3, color: Color, size: 
 	var z := x.cross(n).normalized()
 	var b := Basis(x, n, z).rotated(n, randf() * TAU)
 	var oval := randf_range(0.72, 1.18)
+	if sangre:
+		var rasante := velocidad.slide(n)
+		if rasante.length_squared() > 0.5:
+			var eje := rasante.normalized()
+			b = Basis(n.cross(eje), n, eje)
+			oval = lerpf(1.04, 2.25, smoothstep(0.05, 0.98, rasante.length() / velocidad.length()))
+		mi.set_instance_shader_parameter("forma", randf())
 	var ancho := size if sangre else 1.0
 	mi.global_transform = Transform3D(b * Basis.from_scale(Vector3(ancho, 1.0, ancho * oval)), pos + n * (0.004 if sangre else 0.009))
 	mi.tree_exiting.connect(func():
@@ -264,7 +272,7 @@ static func perforar(parte: Node3D, punto: Vector3, direccion: Vector3, fuerza: 
 		perfil = Vector3(0.95, 0.62, 0.13)
 	elif "Hand" in zona or "Foot" in zona:
 		perfil = Vector3(0.63, 0.24, 0.11)
-	blood_at(parte, marca.global_position, salida, fuerza * perfil.x, 0.89)
+	blood_at(parte, marca.global_position, salida, fuerza * perfil.x, 0.89, 0.58, Patron.BALA)
 	chorro(parte, local, normal, fuerza * perfil.x, perfil.y, perfil.z)
 
 
@@ -327,6 +335,7 @@ class ChorroSangre extends Node3D:
 	var apertura := 0.0
 	var presion := 1.0
 	var deposito: Node
+	var restantes := 0
 	var anterior := Vector3.ZERO
 	var arrastre := Vector3.ZERO
 	var azar := RandomNumberGenerator.new()
@@ -337,6 +346,9 @@ class ChorroSangre extends Node3D:
 		while deposito != null and not deposito.get_parent() is RigPersonaje:
 			deposito = deposito.get_parent()
 		direccion = normal.normalized() if not normal.is_zero_approx() else Vector3.UP
+		restantes = 0
+		if deposito != null and deposito.get_parent().get_parent() is Zombi and duracion > 0.3:
+			restantes = azar.randi_range(3, 6) if duracion >= 0.6 else azar.randi_range(1, 3)
 		fuerza = intensidad
 		vida = duracion * azar.randf_range(1.14, 1.56)
 		intervalo = maxf(0.035, periodo * azar.randf_range(0.84, 1.16))
@@ -352,6 +364,20 @@ class ChorroSangre extends Node3D:
 	func _physics_process(dt: float) -> void:
 		vida -= dt
 		if vida <= 0.0:
+			# El goteo residual sigue a la pieza incluso cuando el ragdoll ya se ha asentado.
+			if restantes > 0 and is_instance_valid(deposito):
+				siguiente -= dt
+				if siguiente <= 0.0:
+					var reserva := float(deposito.get_meta("reserva_sangre", 1.0))
+					if reserva > 0.005:
+						var agua := get_tree().get_first_node_in_group("volumen_agua")
+						var diametro := azar.randf_range(0.108, 0.17) * sqrt(reserva)
+						var pos := global_position + global_basis * direccion * 0.045
+						Efectos._crear_gota(self, pos, Vector3.DOWN * 0.6 + arrastre.limit_length(1.6) * 0.24, diametro, agua, true)
+						deposito.set_meta("reserva_sangre", maxf(0.0, reserva - pow(diametro, 3)))
+					restantes -= 1
+					siguiente = azar.randf_range(0.16, 0.43)
+				return
 			queue_free()
 			return
 		# La herida hereda parte de la velocidad de la pieza al caer.
@@ -770,8 +796,8 @@ class GotaSangre extends MeshInstance3D:
 					if Efectos._iniciar_reguero(self, suelo, golpe.position, normal, arranque, caudal, agua):
 						volumen -= caudal * caudal * caudal
 				var charco := cerca and suelo is StaticBody3D and normal.y > 0.993 and diametro >= 0.078
-				if not charco or not Pelicula.verter(suelo, golpe.position, normal, volumen, agua):
-					Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), tamano, 49, suelo, true)
+				if not charco or not Pelicula.verter(suelo, golpe.position, normal, volumen, agua, velocidad):
+					Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), tamano, 49, suelo, true, velocidad)
 				queue_free()
 				return
 			# Jugador y moto también usan la capa 1. La gota atraviesa sus cajas de juego.
@@ -815,14 +841,19 @@ static func _abanico(ctx: Node, pos: Vector3, salida: Vector3, fuerza: float, ap
 	Abanico.sangre(ctx, pos, salida, fuerza, apertura, densidad)
 
 
-static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, densidad := 1.0, apertura := 0.58) -> void:
+static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, densidad := 1.0, apertura := 0.58,
+		patron := Patron.LIBRE, barrido := Vector3.ZERO) -> void:
 	var agua := ctx.get_tree().get_first_node_in_group("volumen_agua")
 	if agua != null and bool(agua.call("contiene", pos)):
 		agua.call("disolver_sangre", pos, clampf(fuerza * sqrt(maxf(0.0, densidad)) * 0.72, 0.06, 2.0))
 		return
 	var salida := normal.normalized()
 	if fuerza >= 0.35 and densidad > 0.0:
-		_abanico(ctx, pos, salida, fuerza, apertura, densidad)
+		Abanico.sangre(ctx, pos, salida, fuerza, apertura, densidad, patron, barrido)
+	var tangente := barrido.slide(salida).normalized()
+	if tangente.is_zero_approx():
+		tangente = salida.cross(Vector3.UP if absf(salida.y) < 0.93 else Vector3.RIGHT).normalized()
+	var inclinacion := randf_range(-0.38, 0.38)
 	# Las gotas finas se dibujan junto a la principal, sin rayos adicionales.
 	var carga := smoothstep(32.0, 84.0, GotaSangre.activas)
 	var cam := ctx.get_viewport().get_camera_3d()
@@ -833,7 +864,21 @@ static func blood_at(ctx: Node, pos: Vector3, normal: Vector3, fuerza := 1.0, de
 		var escala := randf_range(0.055, 0.155) if i % 3 == 0 else randf_range(0.038, 0.087)
 		var diametro := escala * clampf(fuerza, 0.70, 1.70) * 1.34
 		var dispersion := Vector3(randf_range(-apertura, apertura), randf_range(-apertura, apertura), randf_range(-apertura, apertura))
-		var velocidad := (salida + dispersion).normalized() * randf_range(3.0, 12.0) * minf(fuerza, 2.2)
+		var rapidez := randf_range(3.0, 12.0) * minf(fuerza, 2.2)
+		match patron:
+			Patron.BALA:
+				dispersion = dispersion * (0.39 if i % 3 else 1.24) + tangente * inclinacion
+				rapidez *= 1.16
+			Patron.CORTE:
+				dispersion = tangente * randf_range(-0.62, 2.2) + dispersion * 0.22
+			Patron.GOLPE:
+				dispersion += Vector3.DOWN * 0.74 + tangente * inclinacion
+				rapidez *= 0.56
+				diametro *= 1.18
+			Patron.ATROPELLO:
+				dispersion.y = absf(dispersion.y) * 0.62
+				rapidez *= 1.23
+		var velocidad := (salida + dispersion).normalized() * rapidez
 		_crear_gota(ctx, pos + salida * 0.025, velocidad, diametro, agua)
 
 

@@ -30,7 +30,7 @@ static var _cuadro := -1
 static var _consultas := 0
 
 
-static func verter(suelo: StaticBody3D, punto: Vector3, normal: Vector3, volumen: float, agua: Node) -> bool:
+static func verter(suelo: StaticBody3D, punto: Vector3, normal: Vector3, volumen: float, agua: Node, velocidad := Vector3.ZERO) -> bool:
 	var arbol := suelo.get_tree()
 	var mejor: MeshInstance3D
 	var distancia := 1.4 * 1.4
@@ -59,7 +59,7 @@ static func verter(suelo: StaticBody3D, punto: Vector3, normal: Vector3, volumen
 		mejor = new()
 		suelo.add_child(mejor)
 		mejor._preparar(punto, normal, agua)
-	mejor._depositar(punto, volumen)
+	mejor._depositar(punto, volumen, velocidad)
 	return true
 
 
@@ -90,11 +90,29 @@ func _indice(local: Vector3) -> int:
 	return MEDIO + roundi(local.x / PASO) + (MEDIO + roundi(local.z / PASO)) * LADO
 
 
-func _depositar(punto: Vector3, volumen: float) -> void:
-	var i := _indice(to_local(punto))
+func _depositar(punto: Vector3, volumen: float, velocidad: Vector3) -> void:
+	var local := to_local(punto)
+	var i := _indice(local)
 	_activas[i] = true
 	_cambios[i] = true
 	_apoyo[i] = 1
+	# El momento tangencial reparte la misma masa a lo largo de la trayectoria.
+	var tangente := global_basis.inverse() * velocidad.slide(_normal)
+	var pasos := mini(4, floori(tangente.length() / 2.5))
+	if pasos > 0:
+		var avance := tangente.normalized() * PASO
+		for k in range(1, pasos + 1):
+			var destino := local + avance * k
+			if maxf(absf(destino.x), absf(destino.z)) > MEDIO * PASO - PASO:
+				break
+			var j := _indice(destino)
+			if not _permite(j):
+				break
+			var parte := volumen * 0.23
+			masa[j] += parte
+			volumen -= parte
+			_activas[j] = true
+			_cambios[j] = true
 	masa[i] += volumen
 	edad = 0.0
 	set_physics_process(true)

@@ -28,8 +28,18 @@ func contacto(actor: PhysicsBody3D, punto: Vector3, frente: Vector3, mojado: boo
 		return
 	_ultimo = punto
 	var recogida := 0.0
+	var eje := Vector3(frente.x, 0.0, frente.z).normalized() * 0.29
 	for capa in arbol.get_nodes_in_group(Pelicula.GRUPO):
-		recogida += capa.recoger(punto)
+		if punto.distance_squared_to(capa.global_position) > 2.4 * 2.4:
+			continue
+		# Si el centro está seco, la puntera o el talón aún pueden pisar el borde.
+		# Un solo contacto por capa evita cargar tres veces la misma suela.
+		var parte: float = capa.recoger(punto)
+		if not _rueda and parte <= 0.0:
+			parte = capa.recoger(punto + eje)
+			if parte <= 0.0:
+				parte = capa.recoger(punto - eje)
+		recogida += parte
 	if recogida > 0:
 		carga += recogida
 		return

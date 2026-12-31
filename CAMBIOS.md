@@ -1,3 +1,10 @@
+## Sangre de los zombis según el impacto
+
+- Un disparo directo al zombi ya genera una herida aunque no pase por el arsenal. Cuando dispara el jugador, el zombi genera el efecto una sola vez.
+- La bala concentra las gotas en la trayectoria del disparo, el corte las arrastra en un arco, el golpe las dispersa en un abanico corto y la moto las proyecta en el sentido del atropello. La zona alcanzada y la energía del impacto modulan el sangrado.
+- Las gotas que llegan de lado dejan manchas alargadas y empujan el líquido en la dirección de llegada. Los zombis cercanos recogen sangre con cada pie y dejan huellas que se atenúan al caminar. Si el centro de la suela queda fuera del charco, se comprueban también la punta y el talón.
+- [Comparación en Godot con tres zombis](docs/capturas/sangre-zombis.png). De izquierda a derecha se ven un disparo, un corte y un golpe contundente.
+
 ## Sangre en movimiento y huellas
 
 - Las gotas cercanas se atraen, amortiguan el movimiento entre ellas y pueden unirse. Al fusionarse conservan el volumen y la cantidad de movimiento. Los chorros de un mismo cuerpo consumen una reserva compartida y pierden presión con el tiempo.

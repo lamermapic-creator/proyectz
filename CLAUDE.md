@@ -1,5 +1,8 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- En zombis, `Zombi.recibir_disparo` decide entre perforación y rotura. `Arsenal` le entrega la energía de rotura por separado del daño. Si un golpe o atropello ya tiene efecto propio, pasar `efecto_aplicado = true` a `Zombi.recibir_danio` para evitar una segunda emisión.
+- Mantener el orden de `ParticulasLiquidas.Patron` sincronizado con `abanico_sangre.gdshader`. Verificar los impactos con `tests/rotura_zombis.gd` y la transferencia de sangre a los pies del zombi con `tests/sangre_fluida.gd`.
+
 - Sangre. `Efectos.GotaSangre` usa rayos Jolt y relajación local por pares a 32 studs de la cámara. Un chorro obtiene la reserva de la raíz de piezas del rig. Las partículas finas son visuales. Solo las gotas físicas y las transferencias del líquido acumulado deben alimentar el agua.
 - `scripts/fisica/pelicula_sangre.gd` conserva el volumen proporcional al diámetro al cubo en una cuadrícula de 25 × 25. Actualiza a 15 Hz hasta 36 celdas por capa y limita las consultas de apoyo a 36 por paso físico entre todas las capas. Las superficies inclinadas usan `RegueroSangre`. `rastro_sangre.gd` mantiene una carga independiente para cada bota y para el neumático trasero. Los shaders dibujan espesor, secado y huellas.
 - Prueba funcional con `godot --headless --fixed-fps 60 -s tests/sangre_fluida.gd`. Añadir `-- --carga` al final mide 270 impactos en 540 pasos, omite el calentamiento e informa de mediana y percentil 95 en ms. Comparar en la misma máquina sin otros procesos de Godot. La prueba sin renderizado no mide los FPS del juego.

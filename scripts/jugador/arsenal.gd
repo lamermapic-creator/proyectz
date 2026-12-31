@@ -1195,16 +1195,17 @@ func shoot() -> void:
 					dmg *= 0.75
 				intensidad = clampf(sqrt(dmg / 30.0), 0.45, 1.65)
 				var energia_impacto: float = dmg / float(w.HeadMult) if pieza == "Head" else dmg
-				if obj is Zombi and obj.rig.P.has(pieza):
-					if not obj.romper_bloques(pieza, punto_bala, dir, energia_impacto):
-						Efectos.perforar(obj.rig.P[pieza], punto_bala, dir, intensidad, pieza)
-				else:
+				if not obj is Zombi:
 					Efectos.blood_at(J, punto_bala, normal, intensidad)
 				var estaba_vivo: bool = obj.vivo()
 				var killed := false
 				if obj.has_method("recibir_disparo"):
 					var factor := 0.75 if punto_bala.distance_to(origin) > float(w.Range) * 0.5 else 1.0
-					killed = obj.recibir_disparo(dmg, pieza, dir * ImpactoBalistico.impulso(equipado) * factor * energia, punto_bala)
+					var impulso := dir * ImpactoBalistico.impulso(equipado) * factor * energia
+					if obj is Zombi:
+						killed = obj.recibir_disparo(dmg, pieza, impulso, punto_bala, energia_impacto)
+					else:
+						killed = obj.recibir_disparo(dmg, pieza, impulso, punto_bala)
 				elif estaba_vivo:
 					killed = obj.recibir_danio(dmg, pieza, dir * (45.0 if n_balas == 1 else 12.0) * energia)
 				if obj is Zombi and not incide_agua:
@@ -1478,17 +1479,18 @@ func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary, ba
 	var contundente: bool = str(w.get("Sound", "Flesh")) == "Blunt"
 	var fuerza := clampf(dmg / 45.0, 0.5, 1.5)
 	var rotura := false
+	var patron := Efectos.Patron.GOLPE if contundente else Efectos.Patron.CORTE
 	var sesgo := barrido.slide(look).normalized() * (0.57 if contundente else 1.05)
 	var salida := (-look + sesgo).normalized()
 	if man is Zombi:
 		var entrada := look if man.en_pie() else imp_v.normalized()
 		var factor := 1.52 if equipado in ["Machete", "Hacha"] else 1.20
-		rotura = man.romper_bloques(pieza, ppos, entrada, dmg * factor, sesgo)
+		rotura = man.romper_bloques(pieza, ppos, entrada, dmg * factor, sesgo, patron)
 		if not rotura and (not contundente or crit):
 			Efectos.herida(man.rig.P[pieza], ppos, -look, 0.35 * fuerza, not contundente)
 	# Registrar la postura al tocar, antes de que el propio impacto lo derribe.
 	impacto.golpe("golpe", man, pieza, ppos, clampf(dmg / 3.0, 5.0, 18.0), look)
-	var killed: bool = man.recibir_danio(dmg, pieza, imp_v)
+	var killed: bool = man.recibir_danio(dmg, pieza, imp_v, true) if man is Zombi else man.recibir_danio(dmg, pieza, imp_v)
 	if man is Zombi and equipado in ["Machete", "Hacha"]:
 		man.trauma_cortante(pieza, float(w.Damage) if crit else dmg, look, ppos)
 	Ruido.emitir(J, ppos, C.RUIDO.GolpeContundente if contundente else C.RUIDO.GolpeCarne, Ruido.GOLPE, J)
@@ -1507,7 +1509,7 @@ func _aplicar_contacto_arma(man, pieza: String, ppos: Vector3, w: Dictionary, ba
 			man.empujar(look * float(w.Knockback) * 0.8, float(w.get("Stagger", 0.45)))
 	# La propia rotura ya emite el chorro y el abanico principal.
 	if not rotura:
-		Efectos.blood_at(J, ppos, salida, fuerza * (1.05 if contundente else 1.45), 1.25, 1.16 if contundente else 0.58)
+		Efectos.blood_at(J, ppos, salida, fuerza * (1.05 if contundente else 1.45), 1.25, 1.16 if contundente else 0.58, patron, barrido)
 		if man is Zombi:
 			var parte: Node3D = man.rig.P[pieza]
 			Efectos.chorro(parte, parte.to_local(ppos), parte.global_basis.inverse() * salida, fuerza,
@@ -2074,16 +2076,17 @@ func _cc_impacto(tipo: String, d: Dictionary) -> bool:
 			var piel := parte.to_global(parte.to_local(punto).clamp(-mitad, mitad))
 			var energia := danio * (1.85 if tipo == "pisoton" else (1.48 if tipo == "patada" else 1.0))
 			var sesgo := (punto - anterior).slide(dir_imp).normalized() * 0.66
-			if not man.romper_bloques(pieza, piel, dir_imp, energia, sesgo):
+			if not man.romper_bloques(pieza, piel, dir_imp, energia, sesgo, Efectos.Patron.GOLPE):
 				var salida := (-dir_imp + sesgo).normalized()
 				var intensidad := clampf(energia / 18.0, 0.66, 1.35)
-				Efectos.blood_at(J, piel, salida, intensidad, 1.05, 1.25 if tipo == "pisoton" else 0.91)
+				Efectos.blood_at(J, piel, salida, intensidad, 1.05, 1.25 if tipo == "pisoton" else 0.91, Efectos.Patron.GOLPE)
 				Efectos.chorro(parte, parte.to_local(piel), parte.global_basis.inverse() * salida,
 					intensidad, 0.21 if tipo == "puno" else 0.36, 0.13)
 				if not parte.has_node("BloquesRestantes"):
 					Efectos.herida(parte, piel, -dir_imp, 0.30, false)
 		# (al que está en el suelo, el golpe sacude su cuerpo desde la pieza: hacia abajo si es un pisotón)
-		var killed: bool = man.recibir_danio(danio, pieza, dir_imp * dv * (4.0 if not man.en_pie() else 1.0))
+		var impulso := dir_imp * dv * (4.0 if not man.en_pie() else 1.0)
+		var killed: bool = man.recibir_danio(danio, pieza, impulso, true) if man is Zombi and tipo in ["puno", "patada", "pisoton"] else man.recibir_danio(danio, pieza, impulso)
 		_confirmar(killed, false)
 		if killed:
 			cc_ultimo_impacto = {"tipo": tipo, "dv": dv, "pieza": pieza, "cae": false, "muere": true, "danio": danio, "t": ahora()}

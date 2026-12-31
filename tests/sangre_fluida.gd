@@ -137,6 +137,8 @@ func probar() -> void:
 	Efectos.chorro(tronco, Vector3.ZERO, Vector3.UP, 1.0, 0.5, 0.1)
 	await esperar(10)
 	verificar(not tronco.has_node("ChorroSangre") and not brazo.has_node("ChorroSangre"), "dos heridas dejan de emitir al agotarse la reserva")
+	mundo.free()
+	await probar_zombi()
 	print("SANGRE_FLUIDA comprobaciones=", pruebas, " fallos=", fallos)
 	quit(int(fallos > 0))
 
@@ -161,3 +163,66 @@ func medir_carga() -> void:
 	tiempos.sort()
 	print("CARGA_SANGRE mediana_ms=", tiempos[239], " p95_ms=", tiempos[455], " nodos=", get_node_count())
 	quit()
+
+
+func probar_zombi() -> void:
+	var mundo := Node3D.new()
+	root.add_child(mundo)
+	current_scene = mundo
+	var piso := bloque(Vector3(0, -0.5, 0), Vector3(48, 1, 48))
+	var z := Zombi.new()
+	z.variante_visual = "civil"
+	z.position = Vector3.UP * Zombi.CENTRO
+	z.deambula = false
+	mundo.add_child(z)
+	z.set_physics_process(false)
+	z.set_process(false)
+	var observador := Node3D.new()
+	mundo.add_child(observador)
+	observador.add_to_group("jugador")
+	await esperar(3)
+	var pecho: Node3D = z.rig.P.UpperTorso
+	z.recibir_disparo(22.0, "UpperTorso", Vector3.FORWARD, pecho.global_position + Vector3.BACK * 0.4)
+	var nubes := get_nodes_in_group(Efectos.Abanico.GRUPO)
+	verificar(nubes.size() == 1 and nubes[0].patron == Efectos.Patron.BALA, "el zombi emite una sola vez al recibir el disparo")
+	var emisor := pecho.get_node_or_null("ChorroSangre") as Efectos.ChorroSangre
+	verificar(emisor != null and emisor.restantes > 0 and pecho.has_node("Heridas/Perforacion"), "perforación y goteo residual anclados al modelo")
+	await esperar(98)
+	verificar(get_node_count_in_group(Pelicula.GRUPO) > 0, "la sangre de un zombi real llega al suelo")
+	verificar(z.rig.P.HumanoidRootPart.get_meta("reserva_sangre", 1.0) < 1.0, "el zombi consume su reserva")
+	# Repetir la misma fase de apoyo sobre sangre fresca y después sobre suelo limpio.
+	z.position.x = 12.0
+	z.velocity = Vector3.FORWARD * 4.0
+	z._fase = PI * 0.5 - 0.01
+	z._process(0.016)
+	var pie: Node3D = z.rig.P.LeftFoot
+	var planta := pie.global_position
+	planta.y = 0.0
+	planta.x += 3.0
+	z.position.x += 3.0
+	verificar(Pelicula.verter(piso, planta, Vector3.UP, 0.02, null), "el charco de prueba tiene apoyo")
+	z._fase = PI * 0.5 - 0.01
+	z._process(0.016)
+	verificar(z._suelas[1].carga > 0, "el pie del zombi recoge sangre")
+	z.position.z -= 2.0
+	z._fase = PI * 0.5 - 0.01
+	z._process(0.016)
+	verificar(get_node_count_in_group(Rastro.GRUPO) > 0, "el zombi deja huella en el apoyo siguiente")
+	z.recibir_danio(12.0, "RightUpperArm", Vector3.LEFT)
+	verificar(z.rig.P.RightUpperArm.has_node("ChorroSangre"), "un golpe físico directo también sangra")
+	var entrada := pecho.global_position + Vector3.BACK * 0.4
+	var variantes := {}
+	for i in 3:
+		z.recibir_disparo(8.0, "UpperTorso", Vector3.FORWARD, entrada)
+		var ultimo := pecho.get_node("ChorroSangre") as Efectos.ChorroSangre
+		variantes[Vector3(ultimo.torsion, ultimo.apertura, ultimo.presion)] = true
+	verificar(variantes.size() == 3, "cada impacto repetido cambia el chorro sobre el mismo zombi")
+	var centro := Vector3(-16, 0, 0)
+	var capa := Pelicula.new()
+	piso.add_child(capa)
+	capa._preparar(centro, Vector3.UP, null)
+	capa._depositar(centro, 0.01, Vector3(9, -4, 0))
+	var derecha := capa._indice(Vector3.RIGHT * Pelicula.PASO)
+	var izquierda := capa._indice(Vector3.LEFT * Pelicula.PASO)
+	verificar(capa.masa[derecha] > capa.masa[izquierda] and absf(volumen(capa) - 0.01) < 0.000001,
+		"el impacto oblicuo alarga la mancha hacia la salida sin crear líquido")

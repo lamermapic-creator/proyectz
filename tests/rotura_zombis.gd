@@ -127,7 +127,7 @@ func probar_arma(mundo: Node3D, arma: String, x: float) -> bool:
 				return false
 			z.derribar(Vector3.ZERO, 2.0)
 		var contacto := j.arsenal._cc_impacto(arma, {"danio": danio, "alcance": 4.0})
-		var visible := get_nodes_in_group(Efectos.Abanico.GRUPO).any(func(n): return n.global_position.distance_to(blanco) < 1.0)
+		var visible := get_nodes_in_group(Efectos.Abanico.GRUPO).any(func(n): return n.patron == Efectos.Patron.GOLPE and n.global_position.distance_to(blanco) < 1.0)
 		print("IMPACTO ", arma, " contacto=", contacto, " sangre=", visible, " salud=", z.health)
 		return contacto and visible and is_equal_approx(z.health, 100.0 - danio)
 	j.arsenal.dar_arma(arma, true)
@@ -159,7 +159,9 @@ func probar_arma(mundo: Node3D, arma: String, x: float) -> bool:
 	var rotura := z._piezas_rotas.get("UpperTorso") as Bloques
 	var perdidos := perfil.bloques_restantes() - rotura.bloques_restantes() if rotura else 0
 	var proporcion := float(perdidos) / perfil.bloques_restantes()
-	var salpica := get_nodes_in_group(Efectos.Abanico.GRUPO).any(func(n): return n.global_position.distance_to(blanco) < 1.6)
+	var esperado := Efectos.Patron.BALA if datos.Kind == "Gun" else (Efectos.Patron.CORTE if arma == "Machete" else Efectos.Patron.GOLPE)
+	var cercanas := get_nodes_in_group(Efectos.Abanico.GRUPO).filter(func(n): return n.global_position.distance_to(blanco) < 1.6)
+	var salpica: bool = cercanas.size() == 1 and cercanas[0].patron == esperado
 	var vida := is_equal_approx(z.health, maxf(0.0, 100.0 - float(datos.Damage)))
 	print("IMPACTO ", arma, " rotura=", proporcion, " sangre=", salpica, " salud=", z.health)
 	return vida and salpica and pecho.has_node("ChorroSangre") and proporcion > (0.20 if arma in ["Francotirador", "Machete"] else 0.01)

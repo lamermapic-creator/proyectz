@@ -2,6 +2,9 @@ class_name ParticulasLiquidas
 extends MultiMeshInstance3D
 ## Un lote por impacto. Las partículas finas viajan en el shader y las gotas
 ## que interactúan con el mundo siguen en GotaSangre y GotasCanal.
+## Cada familia orienta tanto las gotas con colisión como el aerosol visual.
+enum Patron { LIBRE, BALA, CORTE, GOLPE, ATROPELLO }
+var patron := Patron.LIBRE
 const GRUPO := &"abanicos_impacto"
 const GRUPO_AGUA := &"aerosol_agua"
 const MAXIMOS := 10
@@ -113,14 +116,27 @@ static func _emitir(ctx: Node, pos: Vector3, es_agua: bool, energia: float) -> P
 	return nube
 
 
-static func sangre(ctx: Node, pos: Vector3, salida: Vector3, fuerza: float, apertura: float, densidad: float) -> void:
+static func sangre(ctx: Node, pos: Vector3, salida: Vector3, fuerza: float, apertura: float, densidad: float,
+		tipo := Patron.LIBRE, barrido := Vector3.ZERO) -> void:
 	var nube := _emitir(ctx, pos, false, fuerza)
 	if nube == null:
 		return
 	var eje := salida.normalized() if not salida.is_zero_approx() else Vector3.UP
 	var base := Basis.looking_at(eje, Vector3.RIGHT if absf(eje.y) > 0.97 else Vector3.UP)
-	nube.global_basis = base.rotated(eje, fposmod(nube.orden * 2.39996, TAU))
+	nube.patron = tipo
+	nube.set_instance_shader_parameter("patron", int(tipo))
+	var tangente := barrido.slide(eje)
+	if tipo == Patron.CORTE and tangente.length_squared() > 0.001:
+		var x := tangente.normalized()
+		base = Basis(x, x.cross(eje), -eje)
+	elif tipo == Patron.BALA or tipo == Patron.LIBRE:
+		base = base.rotated(eje, fposmod(nube.orden * 2.39996, TAU))
+	nube.global_basis = base
 	nube.duracion = nube._azar.randf_range(0.38, 0.54)
+	if tipo == Patron.GOLPE:
+		nube.duracion *= 0.76
+	elif tipo == Patron.CORTE:
+		nube.duracion *= 1.15
 	nube.set_instance_shader_parameter("duracion", nube.duracion)
 	nube.set_instance_shader_parameter("apertura", clampf(apertura * nube._azar.randf_range(0.73, 1.4), 0.32, 1.55))
 	nube.set_instance_shader_parameter("densidad", clampf(densidad * 0.92, 0.18, 1.0))
