@@ -48,7 +48,7 @@ shader = ExtResource("agua")
 
 [sub_resource type="PlaneMesh" id="plano"]
 material = SubResource("mar")
-size = Vector2(9000,9000)
+size = Vector2(18000,18000)
 
 [sub_resource type="FastNoiseLite" id="Ruido"]
 seed = 319
@@ -164,6 +164,9 @@ far = 6000.0
 near = 0.5
 fov = 46.0
 
+[node name="PobladorProps" type="Node3D" parent="."]
+script = ExtResource("props")
+
 [node name="VegetacionMundo" type="Node3D" parent="."]
 script = ExtResource("bosque")
 
@@ -187,9 +190,6 @@ material = SubResource("bruma")
 
 [node name="VisionSubacuatica" type="CanvasLayer" parent="."]
 script = ExtResource("sumergido")
-
-[node name="PobladorProps" type="Node3D" parent="."]
-script = ExtResource("props")
 
 [node name="Interiores" type="Node3D" parent="."]
 script = ExtResource("acabados")

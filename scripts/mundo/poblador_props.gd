@@ -6,6 +6,11 @@ const MODELOS := [
 	preload(BASE+"poste_luz_inclinado.glb"), preload(BASE+"barrera_concreto.glb"),
 	preload(BASE+"valla_metalica_rota.glb"), preload(BASE+"barril_oxidado.glb"),
 	preload(BASE+"monticulo_escombros.glb")]
+const MASCARA := preload("res://texturas/mundo/mapa_mascaras.png")
+var reservas: Array[Rect2] = []
+var autos: Array[Vector2] = []
+var mapa: Image
+
 @export var regenerar := false:
 	set(valor):
 		if valor and is_node_ready() and Engine.is_editor_hint():
@@ -15,6 +20,9 @@ func _ready():
 	poblar()
 
 func poblar():
+	mapa = MASCARA.get_image()
+	reservas.clear()
+	autos.clear()
 	for hijo in get_children():
 		hijo.free()
 	# Sobre la calzada de 12 m se reserva al menos la franja central de 6 m.
@@ -57,6 +65,26 @@ func colocar(id: int,x: float,z: float,angulo: float,altura := 0.0):
 		p.y = terreno.data.get_height(p)
 		if not p.is_finite() or p.y<1.2 or terreno.data.get_normal(p).y<.98:
 			return
+	# Envolvente de la pieza girada, incluido el voladizo del poste.
+	var medio: Vector2 = [Vector2(2.25,5),Vector2(2.25,5),Vector2(3,.52),Vector2(3,.8),Vector2(4.3,.36),Vector2(.75,.75),Vector2(2.3,1.7)][id]
+	var dx := absf(cos(angulo))
+	var dz := absf(sin(angulo))
+	var radio := Vector2(medio.x*dx+medio.y*dz,medio.x*dz+medio.y*dx)
+	var centro := Vector2(x,z)
+	if id==2:
+		centro += Vector2(1.6,0).rotated(-angulo)
+	var huella := Rect2(centro-radio,2*radio).grow(.35)
+	for ocupada in reservas:
+		if ocupada.intersects(huella):
+			return
+	if altura==0.0:
+		for u in range(floori(huella.position.x),ceili(huella.end.x)+1):
+			for v in range(floori(huella.position.y),ceili(huella.end.y)+1):
+				if mapa.get_pixel(u+1024,v+1024).g>.2:
+					return
+	reservas.append(huella)
+	if id<=1:
+		autos.append(centro)
 	var obj := MODELOS[id].instantiate() as Node3D
 	obj.position = p
 	obj.rotation.y = angulo

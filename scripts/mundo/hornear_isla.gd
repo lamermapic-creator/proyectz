@@ -47,10 +47,16 @@ func pintar(cotas: PackedFloat32Array, zonas: PackedByteArray, color: Image) -> 
 	var natural := Terrain3DUtil.enc_auto(true)
 	var costa := Terrain3DUtil.enc_base(2) | Terrain3DUtil.enc_overlay(1)
 	var asfalto := Terrain3DUtil.enc_base(3) | Terrain3DUtil.enc_overlay(1)
+	var cantera := Terrain3DUtil.enc_base(0) | Terrain3DUtil.enc_overlay(2)
 	var tonos := color.get_data()
 	for i in cotas.size():
 		var y := cotas[i]
-		if y < 4.5:
+		var x := i%2048-653
+		var z := i/2048-701
+		if y < 4.5 and y > -4.0 and x*x+z*z<145*145:
+			var limo := .38+.24*sin(.084*x+.039*z)+.21*cos(.113*z-.052*x)
+			ids[i] = cantera | Terrain3DUtil.enc_blend(roundi(255*clampf(limo,0.,1.)))
+		elif y < 4.5:
 			ids[i] = costa | Terrain3DUtil.enc_blend(roundi(255*smoothstep(3.0,4.5,y)))
 		elif zonas[3*i] > 51:
 			ids[i] = asfalto

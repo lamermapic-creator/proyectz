@@ -14,7 +14,7 @@ func _ready() -> void:
 		$Respaldo.show()
 	libre.set_as_top_level(true)
 	libre.environment = $Ambiente.environment.duplicate()
-	libre.environment.fog_density = 0.000065
+	libre.environment.fog_density = 0.00046
 	libre.environment.fog_height_density = 0.0
 	libre.environment.volumetric_fog_enabled = false
 	set_process(false)

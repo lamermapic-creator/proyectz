@@ -70,9 +70,27 @@ func construir(forzar: bool) -> void:
 		hijo.free()
 	montar(datos)
 
+# El verde ya incluye 4 m de margen. Reservar además el radio de copa
+# contra muros y arcenes. Los vehículos se comprueban fuera del mapa vial.
+func libre(mapa: Image, u: int, v: int, radio: int, autos: Array) -> bool:
+	var centro := Vector2(u-1024,v-1024)
+	for auto_pos: Vector2 in autos:
+		if centro.distance_squared_to(auto_pos)<pow(7.0+radio,2):
+			return false
+	for i in range(-radio,radio+1):
+		for j in range(-radio,radio+1):
+			if i*i+j*j>radio*radio:
+				continue
+			var m := mapa.get_pixel(u+i,v+j)
+			if m.r>.2 or m.g>.2:
+				return false
+	return true
+
 func distribuir(suelo: Terrain3D) -> Datos:
 	var datos := Datos.new()
 	var mascara := MASCARA.get_image()
+	var props := get_node_or_null("../PobladorProps")
+	var autos: Array = props.autos if props else []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42176
 	# Una muestra por celda estratificada. Los árboles comparten una retícula
@@ -103,6 +121,8 @@ func distribuir(suelo: Terrain3D) -> Datos:
 					if p.y>4 and ny>0.87 and Vector2(p.x+371,p.z+323).length()>155:
 						continue
 					tipo = 4 if p.y<=4 else 5
+				if not libre(mascara,u,v,5 if tipo<3 else (2 if tipo>=4 else 1),autos):
+					continue
 				datos.puntos.append(p)
 				datos.tipos.append(tipo)
 	return datos

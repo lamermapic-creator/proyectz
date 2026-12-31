@@ -25,8 +25,12 @@ float fondo(vec2 uv, mat4 inv) {
 void fragment() {
 	float huella = max(length(dFdx(mundo)),length(dFdy(mundo)));
 	float t = TIME*.53;
-	vec2 larga = oleaje(mundo*.63,t)*(1.-smoothstep(.45,3.,huella));
-	vec2 corta = oleaje(mundo.yx*3.65+larga*.3,-t*1.64).yx*(1.-smoothstep(.08,.56,huella));
+	mat2 giro = mat2(vec2(.155944,.987766),vec2(-.987766,.155944));
+	mat2 sesgo = mat2(vec2(-.617273,.786749),vec2(-.786749,-.617273));
+	vec2 dominio = giro*mundo;
+	vec2 deriva = oleaje(dominio*.041,t*.21);
+	vec2 larga = transpose(giro)*oleaje(dominio*.517+deriva*1.71,t)*(1.-smoothstep(.45,3.,huella));
+	vec2 corta = transpose(sesgo)*oleaje(sesgo*mundo*2.71828+larga*.72+deriva,-t*1.64)*(1.-smoothstep(.08,.56,huella));
 	float mar = smoothstep(590.,930.,length(mundo));
 	vec2 pendiente = (.036*larga+.021*corta)*mix(.54,1.,mar);
 	NORMAL = mat3(VIEW_MATRIX)*normalize(vec3(pendiente.x,1.,pendiente.y));
@@ -44,10 +48,10 @@ void fragment() {
 	vec3 transmision = .56*exp(-espesor*vec3(7.8,5.1,6.3));
 	vec3 agua = mix(tinte,texture(escena,uv).rgb,transmision);
 	float orilla = 1.-smoothstep(.02,.47,profundidad_vertical);
-	float espuma = orilla*smoothstep(.27,1.05,corta.y+.53*larga.x+sin(28.*profundidad_vertical)*.29);
+	float espuma = orilla*smoothstep(.27,1.05,corta.y+.53*larga.x+deriva.x*.26);
 	float fresnel = .035+.965*pow(1.-vista,5.);
 	ALBEDO = agua*(1.-orilla*.2)+vec3(.115,.108,.075)*espuma;
 	EMISSION = vec3(.078,.101,.11)*fresnel*(FRONT_FACING?1.:.09);
-	ROUGHNESS = .32+.06*larga.y+espuma*.3;
+	ROUGHNESS = .37+.049*deriva.x+.031*larga.y+espuma*.3;
 	SPECULAR = FRONT_FACING?.43:.06;
 }
