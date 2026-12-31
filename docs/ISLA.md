@@ -6,6 +6,8 @@ El jugador aparece en (-607, 10.6, 634), frente al porche del prólogo en Barrio
 
 [Vista aérea](capturas/isla-aerea.png) · [Aparición en Barrio Viejo](capturas/isla-barrio.png) · [Interior del prólogo](capturas/isla-casa.png) · [Acceso al taller de Elena](capturas/isla-taller.png)
 
+[Cantera](capturas/isla-revision-cantera.png) · [Torre](capturas/isla-revision-torre.png) · [Bombeo](capturas/isla-revision-portal.png) · [Pavimento](capturas/isla-revision-suelo.png) · [Centro](capturas/isla-revision-centro.png) · [Calle](capturas/isla-revision-calle.png) · [Patio de carga](capturas/isla-revision-patio.png)
+
 ## Biomas y rendimiento
 
 La isla abre con la pintura y el bosque guardados. `recursos/terrain_data/isla_assets.tres` registra roca, musgo, barro y asfalto en ese orden. El Auto Shader combina las dos primeras capas según la pendiente y la altitud. El horneado pinta barro hasta 3 m, lo mezcla con musgo hasta 4,5 m y asigna asfalto en las vías y zonas construidas por encima de esa franja.
