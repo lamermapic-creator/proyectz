@@ -789,13 +789,12 @@ class GotaSangre extends MeshInstance3D:
 				var expansion := clampf(1.0 + presion * 0.06, 1.0, 2.4)
 				var tamano := clampf(diametro * expansion * 2.05, 0.09, 0.82)
 				var arranque := velocidad.slide(normal).limit_length(6.0) * 0.52
-				var cerca := is_in_group(&"gotas_cohesivas")
 				var volumen := diametro * diametro * diametro
-				if corre and diametro > 0.12 and suelo is StaticBody3D and normal.y >= -0.1 and (arranque.length_squared() > 1.5 or normal.y < 0.969):
+				if corre and diametro > 0.12 and suelo is StaticBody3D and normal.y <= 0.993 and normal.y >= -0.1 and (arranque.length_squared() > 1.5 or normal.y < 0.969):
 					var caudal := diametro * 0.82
 					if Efectos._iniciar_reguero(self, suelo, golpe.position, normal, arranque, caudal, agua):
 						volumen -= caudal * caudal * caudal
-				var charco := cerca and suelo is StaticBody3D and normal.y > 0.993 and diametro >= 0.078
+				var charco := suelo is StaticBody3D and normal.y > 0.993
 				if not charco or not Pelicula.verter(suelo, golpe.position, normal, volumen, agua, velocidad):
 					Efectos.splat(self, golpe.position, normal, Color8(59, 6, 9), tamano, 49, suelo, true, velocidad)
 				queue_free()

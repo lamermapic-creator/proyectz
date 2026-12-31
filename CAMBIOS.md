@@ -2,6 +2,12 @@
 
 El botón + del menú muestra las novedades de la sangre y las huellas. Windows usa 0.0.1.5 en los campos numéricos de cuatro componentes.
 
+## Una superficie de sangre compartida
+
+- Las gotas físicas sobre suelo estático casi horizontal, incluidas las pequeñas, alimentan el mismo campo de espesor. La sangre cruza entre parcelas por diferencia de espesor y por el impulso del impacto. El borde y el brillo dependen del espesor y del secado.
+- La simulación admite 24 parcelas. Si todas están ocupadas y no hay ninguna en reposo que se pueda reciclar, los impactos fuera de ellas conservan una marca visual. Las paredes y las pendientes pronunciadas mantienen sus regueros.
+- [Prueba visual en Forward+ con 80 depósitos sobre dos parcelas](docs/capturas/charco-continuo.png).
+
 ## Sangre de los zombis según el impacto
 
 - Un disparo directo al zombi ya genera una herida aunque no pase por el arsenal. Cuando dispara el jugador, el zombi genera el efecto una sola vez.

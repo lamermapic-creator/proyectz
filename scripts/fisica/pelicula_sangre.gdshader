@@ -5,10 +5,16 @@ uniform vec2 origen;
 uniform float secado = 0.0;
 
 void fragment() {
-	vec2 p = UV * 25.0 + origen;
+	vec2 celda = UV * 23.0 - 11.5;
+	vec2 p = celda + origen;
 	vec2 distorsion = vec2(sin(p.y * 3.4 + cos(p.x * 4.2)), cos(p.x * 3.7 + sin(p.y * 2.9)));
-	float altura = texture(espesor, UV + 0.0048 * distorsion).r;
-	float umbral = 0.082 + 0.012 * sin(12.0 * p.x + p.y) + 0.023 * secado;
+	// Reconstrucción continua del espesor. Las cuatro muestras cruzan el
+	// borde por los texeles compartidos y suavizan la silueta de cada gota.
+	vec2 uv = 0.5 + (celda + 0.095 * distorsion) / 25.0;
+	vec2 d = vec2(0.009, 0.009);
+	float altura = 0.25 * (texture(espesor, uv + d).r + texture(espesor, uv - d).r
+		+ texture(espesor, uv + vec2(d.x, -d.y)).r + texture(espesor, uv - vec2(d.x, -d.y)).r);
+	float umbral = 0.049 + 0.009 * sin(12.0 * p.x + p.y) + 0.023 * secado;
 	vec2 gradiente = vec2(dFdx(altura), dFdy(altura));
 	if (altura < umbral) { discard; }
 	float centro = smoothstep(0.065, 0.87, altura);

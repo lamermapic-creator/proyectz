@@ -120,8 +120,24 @@ func probar() -> void:
 	for r in get_nodes_in_group(Efectos.RegueroSangre.RASTROS):
 		baja = baja or (r.suelo == mesa and r.punta.y < 1.25 and absf(r.punta.x - 2.0) < 0.01)
 	verificar(baja, "el reguero sigue la pared vertical")
-	for i in 16:
-		Pelicula.verter(suelo, Vector3(-4 + (i % 2) * 1.6, 0, floori(i * 0.5) * 1.4 - 5.0), Vector3.UP, 0.003, null)
+	var pista := bloque(Vector3(80, -0.5, 0), Vector3(120, 1, 20))
+	await esperar(2)
+	var inicio := Vector3(30, 0, 0)
+	Pelicula.verter(pista, inicio, Vector3.UP, 0.001, null)
+	var borde := inicio + Vector3.RIGHT * Pelicula.PASO * 11
+	Pelicula.verter(pista, borde, Vector3.UP, 0.04, null)
+	await esperar(30)
+	var izq := Pelicula._parcela(pista, inicio, Vector3.UP, null, false)
+	var der := Pelicula._parcela(pista, borde + Vector3.RIGHT * Pelicula.PASO, Vector3.UP, null, false)
+	verificar(der != null and der != izq and volumen(der) > 0, "el flujo atraviesa la unión")
+	if der != null:
+		verificar(absf(volumen(der) + volumen(izq) - 0.041) < 0.000001, "el margen no duplica el líquido")
+		verificar(der._imagen.get_pixel(0, 12).r > 0, "espesor compartido en la unión")
+		var previo := volumen(der)
+		Pelicula.verter(pista, borde, Vector3.UP, 0.01, null, Vector3.RIGHT * 10)
+		verificar(volumen(der) > previo and absf(volumen(der) + volumen(izq) - 0.051) < 0.000001, "impacto rasante entre parcelas")
+	for i in 30:
+		Pelicula.verter(pista, Vector3(35 + i * 3, 0, 4), Vector3.UP, 0.003, null)
 	verificar(get_node_count_in_group(Pelicula.GRUPO) == Pelicula.MAXIMAS, "presupuesto de charcos")
 	var rig := RigPersonaje.new()
 	mundo.add_child(rig)
