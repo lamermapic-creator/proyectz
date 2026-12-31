@@ -4,7 +4,7 @@ Abrir `res://escenas/mundo/isla_principal.tscn` en Godot 4.7.2 y ejecutar con **
 
 El jugador aparece en (-607, 10.6, 634), frente al porche del prólogo en Barrio Viejo. La moto está seis unidades al este y tres al norte. Acercarse y pulsar **F**. Para inspeccionar la isla, pulsar **F7** o **F8** (el editor puede reservar F8 para detener la partida). Usar el ratón para mirar, WASD para volar, E/Q para subir o bajar y Mayús para acelerar. Repetir la tecla de inspección para volver.
 
-[Vista aérea](capturas/isla-aerea.png) · [Aparición en Barrio Viejo](capturas/isla-barrio.png)
+[Vista aérea](capturas/isla-aerea.png) · [Aparición en Barrio Viejo](capturas/isla-barrio.png) · [Interior del prólogo](capturas/isla-casa.png) · [Acceso al taller de Elena](capturas/isla-taller.png)
 
 ## Biomas y rendimiento
 
