@@ -37,6 +37,9 @@ var celdas := {}
 var mascaras: Image
 var pendientes: Array[Vector2i] = []
 var centro := Vector2i.MAX
+var copas_lejanas: Array[MultiMeshInstance3D] = []
+var arboles_vivos: Array[MultiMeshInstance3D] = []
+var cenital := false
 
 func follaje(textura: Texture2D, pino := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -164,6 +167,9 @@ func montar(datos: Datos) -> void:
 	hierba = mallas[8]
 	pastos_ribera = [mallas[16],mallas[17]]
 	maleza = mallas[3]
+	copas_lejanas.clear()
+	arboles_vivos.clear()
+	cenital = false
 	helechos.clear()
 	celdas.clear()
 	centro = Vector2i.MAX
@@ -227,7 +233,9 @@ func montar(datos: Datos) -> void:
 			var lote: Array = sectores[i][tipo]
 			if lote.is_empty():
 				continue
-			instanciar(sector,lote,mallas[tipo],0.,DISTANCIA[tipo])
+			var grupo := instanciar(sector,lote,mallas[tipo],0.,DISTANCIA[tipo])
+			if tipo in VIVOS:
+				arboles_vivos.append(grupo)
 			if tipo in VIVOS or tipo==13:
 				var lejanas := []
 				for t: Transform3D in lote:
@@ -241,7 +249,7 @@ func montar(datos: Datos) -> void:
 					var b := t.basis.scaled_local(Vector3.ONE*mallas[tipo].get_aabb().size.y/13.)
 					lejanas.append(Transform3D(b,t.origin+b.y*6.5))
 				if not lejanas.is_empty():
-					instanciar(sector,lejanas,copa,DISTANCIA[tipo],3400.)
+					copas_lejanas.append(instanciar(sector,lejanas,copa,DISTANCIA[tipo],3400.))
 		# Registrar las formas del cuerpo ya montado en una sola entrada al árbol.
 		add_child(sector)
 
@@ -271,6 +279,15 @@ func _process(_dt: float):
 	var terreno := get_node_or_null("../Terrain3D") as Terrain3D
 	if not cam or not terreno or not hierba:
 		return
+	# De canto, los impostores verticales se convierten en rayas. En F7
+	# usar la geometría con LOD de la isla próxima y omitir esas tarjetas.
+	var desde_arriba := cam.global_position.y>185. and cam.global_basis.z.y>(.74 if cenital else .8)
+	if desde_arriba!=cenital:
+		cenital = desde_arriba
+		for copa in copas_lejanas:
+			copa.visible = not cenital
+		for grupo in arboles_vivos:
+			grupo.visibility_range_end = 490. if cenital else 270.
 	var nuevo := Vector2i(floori(cam.global_position.x/32),floori(cam.global_position.z/32))
 	if nuevo != centro:
 		centro = nuevo

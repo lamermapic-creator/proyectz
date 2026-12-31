@@ -187,6 +187,18 @@ for hexcolor in palette:
 # R reserva la calzada y arcenes. G acumula proyecciones de las estructuras.
 mask = np.zeros((N,N,3), dtype='u1')
 mask[:,:,0] = (roads > .01)*255
+# Patios de maniobra continuos hasta los muelles. La explanada ya es horizontal.
+def patio(x0,z0,x1,z1):
+    area = np.s_[z0+1024:z1+1025,x0+1024:x1+1025]
+    assert np.ptp(h[area])<.01
+    mask[area][...,0] = 255
+
+patio(-804,14,-760,64)
+patio(-779,-22,-760,103)
+patio(-800,103,-760,112)
+for centro in [490,579,618]:
+    patio(centro-15,513,centro+15,587)
+
 mask[:,:,2] = np.rint(255*smooth((h-3)/4)*(1-smooth((z-430)/120))).astype('u1')
 for a,d,b in bridges:
     mask[b+1013:b+1036,a+1021:d+1028,0] = 255
