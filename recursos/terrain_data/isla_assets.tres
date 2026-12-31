@@ -1,0 +1,49 @@
+[gd_resource type="Terrain3DAssets" format=3]
+
+[ext_resource type="Texture2D" path="res://texturas/mundo/pbr/roca_acantilado_albedo_height.png" id="a0"]
+[ext_resource type="Texture2D" path="res://texturas/mundo/pbr/roca_acantilado_normal_roughness.png" id="n0"]
+[ext_resource type="Texture2D" path="res://texturas/mundo/pbr/pasto_musgo_albedo_height.png" id="a1"]
+[ext_resource type="Texture2D" path="res://texturas/mundo/pbr/pasto_musgo_normal_roughness.png" id="n1"]
+[ext_resource type="Texture2D" path="res://texturas/mundo/pbr/barro_costa_albedo_height.png" id="a2"]
+[ext_resource type="Texture2D" path="res://texturas/mundo/pbr/barro_costa_normal_roughness.png" id="n2"]
+[ext_resource type="Texture2D" path="res://texturas/mundo/pbr/tierra_asfalto_roto_albedo_height.png" id="a3"]
+[ext_resource type="Texture2D" path="res://texturas/mundo/pbr/tierra_asfalto_roto_normal_roughness.png" id="n3"]
+
+[sub_resource type="Terrain3DTextureAsset" id="t0"]
+name = "roca_acantilado"
+id = 0
+albedo_texture = ExtResource("a0")
+normal_texture = ExtResource("n0")
+uv_scale = 0.14
+detiling_rotation = 0.35
+detiling_shift = 0.5
+
+[sub_resource type="Terrain3DTextureAsset" id="t1"]
+name = "pasto_musgo"
+id = 1
+albedo_texture = ExtResource("a1")
+normal_texture = ExtResource("n1")
+uv_scale = 0.29
+detiling_rotation = 0.35
+detiling_shift = 0.5
+
+[sub_resource type="Terrain3DTextureAsset" id="t2"]
+name = "barro_costa"
+id = 2
+albedo_texture = ExtResource("a2")
+normal_texture = ExtResource("n2")
+uv_scale = 0.25
+detiling_rotation = 0.35
+detiling_shift = 0.5
+
+[sub_resource type="Terrain3DTextureAsset" id="t3"]
+name = "tierra_asfalto_roto"
+id = 3
+albedo_texture = ExtResource("a3")
+normal_texture = ExtResource("n3")
+uv_scale = 0.21
+detiling_rotation = 0.35
+detiling_shift = 0.5
+
+[resource]
+texture_list = Array[Terrain3DTextureAsset]([SubResource("t0"), SubResource("t1"), SubResource("t2"), SubResource("t3")])

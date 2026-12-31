@@ -1,4 +1,5 @@
 [gd_scene format=3]
+[ext_resource type="Script" path="res://scripts/mundo/generador_vegetacion.gd" id="bosque"]
 
 [ext_resource type="Shader" path="res://scripts/nivel/cielo_exterior.gdshader" id="cielo_shader"]
 
@@ -6,7 +7,7 @@
 [ext_resource type="PackedScene" path="res://escenas/jugador.tscn" id="j"]
 [ext_resource type="Script" path="res://scripts/vehiculos/moto.gd" id="m"]
 [ext_resource type="Shader" path="res://shaders/oceano_oscuro.gdshader" id="agua"]
-[ext_resource type="Texture2D" path="res://texturas/mundo/grano.png" id="grano"]
+[ext_resource type="Terrain3DAssets" path="res://recursos/terrain_data/isla_assets.tres" id="assets"]
 [ext_resource type="PackedScene" path="res://modelos/mundo/barrio_viejo.glb" id="barrio_viejo"]
 [ext_resource type="PackedScene" path="res://modelos/mundo/cantera_oculta.glb" id="cantera_oculta"]
 [ext_resource type="PackedScene" path="res://modelos/mundo/centro_urbano.glb" id="centro_urbano"]
@@ -17,16 +18,10 @@
 [ext_resource type="PackedScene" path="res://modelos/mundo/torres_radio.glb" id="torres_radio"]
 [ext_resource type="PackedScene" path="res://modelos/mundo/zona_industrial.glb" id="zona_industrial"]
 
-[sub_resource type="Terrain3DTextureAsset" id="tierra"]
-name = "Suelo húmedo"
-albedo_texture = ExtResource("grano")
-uv_scale = 0.35
-
-[sub_resource type="Terrain3DAssets" id="assets"]
-texture_list = Array[Terrain3DTextureAsset]([SubResource("tierra")])
-
 [sub_resource type="Terrain3DMaterial" id="material"]
 world_background = 0
+auto_shader_enabled = true
+_shader_parameters = {&"auto_base_texture": 0, &"auto_overlay_texture": 1, &"auto_slope": 2.6, &"auto_height_reduction": 0.13}
 show_checkered = false
 
 [sub_resource type="ShaderMaterial" id="mar"]
@@ -95,7 +90,7 @@ directional_shadow_max_distance = 175.0
 [node name="Terrain3D" type="Terrain3D" parent="."]
 data_directory = "res://recursos/terrain_data"
 material = SubResource("material")
-assets = SubResource("assets")
+assets = ExtResource("assets")
 free_editor_textures = false
 collision_mode = 3
 collision_layer = 1
@@ -138,3 +133,6 @@ rotation_degrees = Vector3(-43,0,0)
 far = 6000.0
 near = 0.5
 fov = 46.0
+
+[node name="VegetacionMundo" type="Node3D" parent="."]
+script = ExtResource("bosque")
