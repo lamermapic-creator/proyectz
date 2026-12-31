@@ -30,6 +30,7 @@ func verificar():
 		var m := mask.get_pixel(int(p.x)+1024,int(p.z)+1024)
 		if m.r>0.2 or m.g>0.2 or p.y<1.2 or absf(mapa.get_height(p)-p.y)>0.0001:
 			errores += 1
+	var altos := 0
 	var col := 0
 	for s in v.get_children():
 		for hijo in s.get_children():
@@ -37,9 +38,12 @@ func verificar():
 				if hijo.collision_layer!=1:
 					errores+=1
 				col += hijo.get_child_count()
-			elif hijo is MultiMeshInstance3D and hijo.visibility_range_end<=0:
-				errores += 1
-	if col != datos.tipos.count(0) or v.get_child_count()!=64:
+			elif hijo is MultiMeshInstance3D:
+				if hijo.visibility_range_end<=0:
+					errores += 1
+				if hijo.multimesh.mesh.resource_name.begins_with("pino_alto_"):
+					altos += hijo.multimesh.instance_count
+	if col != altos or col == 0 or v.get_child_count()!=64:
 		errores += 1
 	for asset in t.assets.texture_list:
 		for tex in [asset.albedo_texture,asset.normal_texture]:
