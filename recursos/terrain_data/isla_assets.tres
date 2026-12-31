@@ -14,8 +14,8 @@ name = "roca_acantilado"
 id = 0
 albedo_texture = ExtResource("a0")
 normal_texture = ExtResource("n0")
-uv_scale = 0.14
-detiling_rotation = 0.35
+uv_scale = 0.098
+detiling_rotation = 0.62
 detiling_shift = 0.5
 
 [sub_resource type="Terrain3DTextureAsset" id="t1"]
@@ -23,8 +23,8 @@ name = "pasto_musgo"
 id = 1
 albedo_texture = ExtResource("a1")
 normal_texture = ExtResource("n1")
-uv_scale = 0.29
-detiling_rotation = 0.35
+uv_scale = 0.182
+detiling_rotation = 0.62
 detiling_shift = 0.5
 
 [sub_resource type="Terrain3DTextureAsset" id="t2"]
@@ -32,8 +32,8 @@ name = "barro_costa"
 id = 2
 albedo_texture = ExtResource("a2")
 normal_texture = ExtResource("n2")
-uv_scale = 0.25
-detiling_rotation = 0.35
+uv_scale = 0.157
+detiling_rotation = 0.62
 detiling_shift = 0.5
 
 [sub_resource type="Terrain3DTextureAsset" id="t3"]
@@ -41,8 +41,8 @@ name = "tierra_asfalto_roto"
 id = 3
 albedo_texture = ExtResource("a3")
 normal_texture = ExtResource("n3")
-uv_scale = 0.21
-detiling_rotation = 0.35
+uv_scale = 0.135
+detiling_rotation = 0.62
 detiling_shift = 0.5
 
 [resource]

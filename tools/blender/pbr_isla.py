@@ -25,6 +25,9 @@ def sat(v):
 
 def pack(name,relief,rgb,rough,depth):
     def save(channels,suffix):
+        # El último texel duplica la primera muestra en ambos ejes, incluso en las normales.
+        channels[-1] = channels[0]
+        channels[:,-1] = channels[:,0]
         Image.fromarray(np.rint(sat(channels)*255).astype('u1')).save(out/(name+'_'+suffix+'.png'))
     h = sat(relief)
     def grad(axis):
@@ -41,25 +44,26 @@ for i,name in enumerate(['pasto_musgo','roca_acantilado','barro_costa','tierra_a
     patch = field(5)*.55+field(17)*.28+field(54)*.17
     grit = field(126)*.5+field(300)*.35+grain*.23
     if i==0:
-        moss = sat(.52+patch*.8+grit*.22)
-        blades = sat((field(47,8)-1.18)*1.8)*sat(field(92)+.7)
-        h = .34+.24*moss+.16*blades+.12*grit
-        base = [83,65,49]+moss[:,:,None]*[7,36,13]+blades[:,:,None]*[51,44,24]
-        rough = .73-.18*moss
+        moss = sat(.52+patch*.21+grit*.16)
+        blades = sat((field(54,8)-1.05)*1.6)*sat(field(157)+.63)
+        h = .45+.07*moss+.085*blades+.075*grit
+        base = [74,76,57]+moss[:,:,None]*[5,10,4]+blades[:,:,None]*[32,27,15]
+        rough = .79-.09*moss
     elif i==1:
-        split = stone(53,22)
-        fissure = np.exp(-split/4)
-        h = .35+.33*sat(split/54)-.22*fissure+.095*patch+.06*grit
-        base = [101,103,102]+sat(patch-.1)[:,:,None]*[-12,-4,-31]
-        rough = .51-.15*fissure
+        # Vetas quebradas con distinta orientación, sin celdas de adoquines.
+        ridge = field(13,3)+.38*field(41,2)+.16*field(136)
+        fissure = np.exp(-abs(ridge)*13)*sat(.6+field(9))
+        h = .52+.048*ridge-.19*fissure+.032*patch+.056*grit
+        base = [93,96,94]+patch[:,:,None]*[4,5,4]-fissure[:,:,None]*[23,24,23]
+        rough = .68-.09*fissure
     elif i==2:
-        pebble = sat((field(106)+.32*grit-1)*2)*sat(patch+.7)
-        h = .35+.11*patch+.35*pebble+.06*grit
-        base = [96,84,70]+pebble[:,:,None]*[32,34,33]
-        rough = .32+.26*pebble+.09*patch
+        pebble = sat((field(196)+.32*grit-1.15)*2)
+        h = .44+.027*patch+.16*pebble+.055*grit
+        base = [87,81,69]+pebble[:,:,None]*[17,17,16]
+        rough = .45+.13*pebble+.034*patch
     else:
-        cracks = np.exp(-stone(32,18)/2)*sat(field(5)+.56)
-        h = .52+.07*patch+.13*grit-.37*cracks
-        base = [66,65,61]+sat(patch-.23)[:,:,None]*[40,30,18]
-        rough = .61+.13*patch
-    pack(name,h,base+((h-.5)*91+grit*9+grain*4)[:,:,None],rough+grit*.095,2.1)
+        cracks = np.exp(-stone(19,14)/1.8)*sat(field(8)+.4)
+        h = .52+.016*patch+.064*grit-.32*cracks
+        base = [54,55,54]+patch[:,:,None]*[3,3,2]
+        rough = .64+.047*patch
+    pack(name,h,base+((h-.5)*42+grit*6+grain*3)[:,:,None],rough+grit*.047,1.32)

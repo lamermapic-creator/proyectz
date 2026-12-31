@@ -10,21 +10,21 @@ void fragment(){
 	float lado=barrio?min(red.x,red.y):min(abs(p.y-36.),min(abs(p.y-216.),abs(p.y-396.)));
 	float ancho=barrio?6.:8.;
 	if(barrio && lado>ancho){discard;}
-	vec2 uv=p*.22;
+	vec2 uv=p*.135;
 	vec4 g=texture(desgaste,uv);
-	float mancha=texture(desgaste,p*.039).r;
-	float grieta=1.-smoothstep(.23,.42,g.a);
-	float charco=smoothstep(.26,.35,mancha+.05*g.a)*(1.-grieta);
-	float musgo=smoothstep(ancho-2.,ancho+.2,lado+1.6*(g.g-.21));
+	float humedad=texture(relieve,mat2(vec2(.81,.586),vec2(-.586,.81))*p*.017).a;
+	float grieta=1.-smoothstep(.29,.41,g.a);
+	float charco=smoothstep(.642,.733,humedad)*(1.-grieta);
+	float musgo=smoothstep(ancho-2.,ancho+.2,lado+5.2*(g.g-.21));
 	float eje=barrio && red.x<red.y?p.y:p.x;
 	float pintura=(1.-smoothstep(.06,.13,lado))*step(4.,mod(eje,9.));
 	pintura+=1.-smoothstep(.04,.1,abs(lado-ancho+1.2));
-	pintura*=smoothstep(.13,.32,g.r)*smoothstep(.17,.28,mancha);
+	pintura*=smoothstep(.12,.31,g.r)*.7;
 	if(barrio){pintura*=smoothstep(7.,11.,max(red.x,red.y));}
-	vec3 base=mix(vec3(.048,.047,.044),vec3(.077,.083,.037),musgo);
-	ALBEDO=mix(base*(.48+2.*g.r)*(1.-.76*grieta)*(1.-.42*charco),vec3(.4,.35,.22),pintura);
+	vec3 base=mix(vec3(.034,.036,.036),vec3(.077,.083,.037),musgo);
+	ALBEDO=mix(base*( .78+g.r)*(1.-.76*grieta)*(1.-.15*charco),vec3(.4,.35,.22),pintura);
 	NORMAL_MAP=texture(relieve,uv).xyz;
 	NORMAL_MAP_DEPTH=mix(.48,.06,charco);
-	ROUGHNESS=mix(.73,.115,charco);
+	ROUGHNESS=mix(.74,.34,charco);
 	SPECULAR=.52;
 }
