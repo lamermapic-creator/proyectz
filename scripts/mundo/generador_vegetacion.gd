@@ -13,11 +13,25 @@ const MODELOS := [
 	preload("res://modelos/mundo/vegetacion/pino_torcido.glb"),
 	preload("res://modelos/mundo/vegetacion/arbol_muerto_b.glb"),
 	preload("res://modelos/mundo/vegetacion/mata_pasto.glb"),
+	preload("res://modelos/mundo/vegetacion/ribera_alto.glb"),
+	preload("res://modelos/mundo/vegetacion/ribera_medio.glb"),
+	preload("res://modelos/mundo/vegetacion/ribera_inclinado.glb"),
+	preload("res://modelos/mundo/vegetacion/ribera_quebrado.glb"),
+	preload("res://modelos/mundo/vegetacion/arbol_muerto_ribera.glb"),
+	preload("res://modelos/mundo/vegetacion/canto_rio.glb"),
+	preload("res://modelos/mundo/vegetacion/roca_lavada.glb"),
+	preload("res://modelos/mundo/vegetacion/pasto_ribera.glb"),
+	preload("res://modelos/mundo/vegetacion/maleza_ribera.glb"),
 ]
-const DISTANCIA := [270.,270.,255.,90.,350.,350.,270.,255.]
+# Los primeros seis índices son también los códigos de la distribución horneada.
+const GRANDES := [0,1,9,11,13]
+const VIVOS := [0,1,6,9,10,11,12]
+const SECOS := [2,7,13]
+const DISTANCIA := [270.,270.,255.,90.,350.,350.,270.,255.,90.,270.,270.,270.,270.,255.,350.,350.,90.,90.]
 const TEX := "res://texturas/mundo/vegetacion/"
 var hierba: Mesh
 var maleza: Mesh
+var pastos_ribera: Array[Mesh] = []
 var helechos := {}
 var celdas := {}
 var mascaras: Image
@@ -28,6 +42,7 @@ func follaje(textura: Texture2D, pino := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/follaje_viento.gdshader")
 	m.set_shader_parameter("hojas",textura)
+	m.set_shader_parameter("altura",14.0 if pino else 1.3)
 	m.set_shader_parameter("agujas",pino)
 	m.set_shader_parameter("relieve",preload(TEX+"ramas_pino_normal.png"))
 	return m
@@ -108,13 +123,26 @@ func montar(datos: Datos) -> void:
 		var malla := pieza.mesh.duplicate() as Mesh
 		malla.resource_name = modelo.resource_path.get_file().get_basename()
 		for i in malla.get_surface_count():
-			match malla.surface_get_material(i).resource_name:
+			var original := malla.surface_get_material(i) as StandardMaterial3D
+			match original.resource_name.get_slice(".",0):
+				"MaderaHumeda","canto_rio","roca_lavada":
+					var opaco := original.duplicate() as StandardMaterial3D
+					opaco.albedo_color = Color(.72,.75,.75) if original.resource_name.begins_with("Madera") else Color(.56,.6,.65)
+					malla.surface_set_material(i,opaco)
+				"HojaRibera","pasto_ribera","maleza_ribera":
+					var alto := malla.get_aabb().size.y
+					var hojas := follaje(original.albedo_texture)
+					hojas.set_shader_parameter("altura",alto)
+					hojas.set_shader_parameter("tinte",Vector3(.53,.49,.42))
+					hojas.set_shader_parameter("fuerza",.105 if alto>3 else .06)
+					malla.surface_set_material(i,hojas)
 				"Corteza","Ramas": malla.surface_set_material(i,corteza)
 				"Agujas": malla.surface_set_material(i,ramas)
 				"Brotes": malla.surface_set_material(i,pasto if modelo==MODELOS[8] else brotes)
 		mallas.append(malla)
 		raiz.free()
 	hierba = mallas[8]
+	pastos_ribera = [mallas[16],mallas[17]]
 	maleza = mallas[3]
 	helechos.clear()
 	celdas.clear()
@@ -123,7 +151,10 @@ func montar(datos: Datos) -> void:
 	var anterior := -1
 	var sectores := []
 	for i in 64:
-		sectores.append([[],[],[],[],[],[],[],[]])
+		var lotes := []
+		for tipo in MODELOS.size():
+			lotes.append([])
+		sectores.append(lotes)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 271
 	for i in datos.puntos.size():
@@ -131,14 +162,18 @@ func montar(datos: Datos) -> void:
 		var tipo := datos.tipos[i]
 		var sector := int(p.x+1024)/256 + 8*(int(p.z+1024)/256)
 		if tipo < 3:
-			var variantes := [2,7] if tipo==2 else [0,1,6]
+			var variantes := SECOS.duplicate() if tipo==2 else VIVOS.duplicate()
+			if tipo!=2 and p.y>50:
+				variantes = [0,1,6]
 			variantes.erase(anterior)
 			tipo = variantes[rng.randi()%variantes.size()]
 			anterior = tipo
+		elif tipo in [4,5] and i%3==0:
+			tipo += 10
 		var escala := rng.randf_range(0.74,1.23)
 		var giro := Basis(Vector3.UP,rng.randf()*TAU)
-		giro *= Basis(Vector3.RIGHT,rng.randf_range(-1,1)*(0.052 if tipo in [0,1,2,6,7] else 0.26))
-		p.y -= 0.16 if tipo in [0,1,2,6,7] else 0.05
+		giro *= Basis(Vector3.RIGHT,rng.randf_range(-1,1)*(0.052 if (tipo in VIVOS or tipo in SECOS) else 0.26))
+		p.y -= 0.16 if (tipo in VIVOS or tipo in SECOS) else 0.05
 		var desigual := Vector3(rng.randf_range(.86,1.14),1,rng.randf_range(.82,1.19))
 		var pose := Transform3D(giro.scaled_local(desigual*escala),p)
 		if tipo==3:
@@ -168,22 +203,25 @@ func montar(datos: Datos) -> void:
 		troncos.collision_mask = 0
 		troncos.set_meta("superficie_audio","Madera")
 		sector.add_child(troncos)
-		for tipo in 8:
+		for tipo in MODELOS.size():
 			var lote: Array = sectores[i][tipo]
 			if lote.is_empty():
 				continue
 			instanciar(sector,lote,mallas[tipo],0.,DISTANCIA[tipo])
-			if tipo in [0,1,6]:
+			if tipo in VIVOS or tipo==13:
 				var lejanas := []
 				for t: Transform3D in lote:
-					if tipo in [0,1]:
+					if tipo in GRANDES:
 						var forma := CollisionShape3D.new()
 						forma.shape = cilindro
 						forma.transform = Transform3D(t.basis.orthonormalized(),t.origin+t.basis.y.normalized()*3.25)
 						troncos.add_child(forma)
-					var b := t.basis.scaled_local(Vector3.ONE*[1.35,1.06,.92][0 if tipo==0 else (1 if tipo==1 else 2)])
+					if tipo==13:
+						continue
+					var b := t.basis.scaled_local(Vector3.ONE*mallas[tipo].get_aabb().size.y/13.)
 					lejanas.append(Transform3D(b,t.origin+b.y*6.5))
-				instanciar(sector,lejanas,copa,DISTANCIA[tipo],3400.)
+				if not lejanas.is_empty():
+					instanciar(sector,lejanas,copa,DISTANCIA[tipo],3400.)
 		# Registrar las formas del cuerpo ya montado en una sola entrada al árbol.
 		add_child(sector)
 
@@ -234,6 +272,7 @@ func _process(_dt: float):
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 10817+celda.x+celda.y*64
 	var lote := []
+	var ribera := []
 	for i in 470:
 		var x := celda.x*32+rng.randf_range(.05,31.95)
 		var z := celda.y*32+rng.randf_range(.05,31.95)
@@ -245,12 +284,17 @@ func _process(_dt: float):
 		if not p.is_finite() or p.y<1.2 or p.y>106:
 			continue
 		var b := Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3(1,rng.randf_range(.5,1.4),1))
-		lote.append(Transform3D(b,p))
+		if i%3==0 or (p.y<5. and i%2==0):
+			ribera.append(Transform3D(b,p))
+		else:
+			lote.append(Transform3D(b,p))
 	var sector := (celda.x+32)/8+8*((celda.y+32)/8)
 	var local := Node3D.new()
 	local.name = "Sotobosque_%d_%d" % [celda.x,celda.y]
 	if not lote.is_empty():
 		instanciar(local,lote,hierba,0.,90.)
+	if not ribera.is_empty():
+		instanciar(local,ribera,pastos_ribera[abs(celda.x+celda.y)%2],0.,90.)
 	if helechos.has(celda):
 		instanciar(local,helechos[celda],maleza,0.,90.)
 	get_child(sector).add_child(local)

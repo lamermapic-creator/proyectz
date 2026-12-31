@@ -2,6 +2,10 @@
 
 El botón + del menú muestra las novedades de la sangre y las huellas. Windows usa 0.0.1.5 en los campos numéricos de cuatro componentes.
 
+## Vegetación de ribera
+
+Barrio Viejo y la isla combinan los pinos con árboles de copa ancha, troncos secos, matas y rocas de Nicholas-3D. El viento usa altura local, sin mover los troncos. La distribución se conserva y no requiere regeneración. [Auditoría y créditos](docs/ARBOLEDA.md).
+
 ## Barrio Viejo y taller de Elena
 
 - El jugador aparece frente a la casa del prólogo. Se puede entrar en siete casas y conducir por la rampa del taller. El centro y los suburbios del sur tienen nuevas fachadas.
