@@ -49,7 +49,7 @@ for i in range(3):
     d = abs(x+105-i*84+36*np.sin(z*.021+i))
     h -= (h+6)*smooth((z-480)/185)*smooth((30-d)/21)*(h>0)
 r = np.hypot((x+371)*.86,z+323)+rock*.6
-pit = np.maximum(-20,-10+np.floor(r/19)*4)
+pit = np.maximum(-20,-10+np.floor(r/23)*4)
 h = h+(pit-h)*smooth((161-r)/38)
 
 def pad(a,b,w,d,y):
@@ -59,7 +59,7 @@ def pad(a,b,w,d,y):
 
 for p in [(-487,516,242,196,6),(-630,27,152,152,6),(-90,180,115,242,6),
           (505,123,133,305,6),(566,-415,96,84,9),(-395,-175,67,26,6),
-          (-150,-620,16,17,180),(-120,584,46,39,4)]:
+          (-150,-620,16,17,180),(-120,584,46,39,4),(719,112,68,187,6),(554,528,96,68,5)]:
     pad(*p)
 roads = np.zeros_like(h)
 def road(points,width=12):
@@ -90,6 +90,11 @@ for b in [-54,36,126,216,306,396]:
 flat((-637,336),(-630,130),(-630,-95),(-498,-170),(-394,-170))
 flat((-630,36),(-340,36),(-180,36))
 flat((-277,396),(-180,396))
+for b in [-54,36,126,216]:
+    flat((610,b),(762,b))
+for a in [683,762]:
+    flat((a,-54),(a,279))
+road([(540,396,6),(540,528,5),(611,528,5)])
 road([(-277,576,6),(-120,584,4)])
 road([(540,-54,6),(550,-224,7),(566,-415,9)])
 # Serpentinas con descansos y curvas de radio amplio.
@@ -206,10 +211,16 @@ def building(a,b,y,w,d,l):
     cube(a,b+d/2,y,3,.3,3,8,False)
 
 def house(a,b,y):
-    building(a,b,y,16,14,5)
+    building(a,b,y,16,14,8)
+    cube(a,b+7.14,y,3.1,.3,5.6,8,False)
+    cube(a,b+8.5,y+5.9,7,3.6,.33,3)
+    for side in [-1,1]:
+        cube(a+side*3,b+10,y,.26,.26,6,2)
+        cube(a+side*5,b+7.2,y+3.6,3,.2,2.8,6,False)
+    cube(a+8.7,b-2,y,1.35,12,1.35,10)
     for k in range(4):
-        cube(a,b,y+5.6+k*.6,18,16-k*4,.61,4)
-    cube(a-6,b-3,y+5,1,1,5,3)
+        cube(a,b,y+8.6+k*.6,18,16-k*4,.61,4)
+    cube(a-6,b-3,y+8,1,1,5,3)
 
 for a in [-145,-75,435,505,575]:
     for b in [-9,81,171,261,351]:
@@ -223,6 +234,13 @@ for a in [-145,-75,435,505,575]:
         else:
             for dz in [-18,18]:
                 building(a,b+dz,6,random.randint(21,38),26,random.randint(35,108) if a>0 else random.randint(12,42))
+for b in [-9,81,171,261]:
+    for a in [667,705,742]:
+        for offset in [-18,18]:
+            house(a,b+offset,6)
+for a in [490,579,618]:
+    building(a,492,5,29,42,10)
+    cube(a,654,-20,16,190,25,0)
 export('centro_urbano')
 for a in range(-667,-277,60):
     for b in range(366,696,60):
