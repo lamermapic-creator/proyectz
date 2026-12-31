@@ -1,5 +1,6 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- Isla de pruebas en `escenas/mundo/isla_principal.tscn`. Leer `docs/ISLA.md` antes de regenerar las regiones. Abrir con F6, inspeccionar con F7. Validar con `tests/isla_principal.gd`.
 - Terrain3D 1.1.0 está habilitado en `project.godot`. Distribución oficial en `addons/terrain_3d/` con su licencia. Tras importar por primera vez, reiniciar el editor si no aparece el nodo `Terrain3D`.
 
 - En zombis, `Zombi.recibir_disparo` decide entre perforación y rotura. `Arsenal` le entrega la energía de rotura por separado del daño. Si un golpe o atropello ya tiene efecto propio, pasar `efecto_aplicado = true` a `Zombi.recibir_danio` para evitar una segunda emisión.

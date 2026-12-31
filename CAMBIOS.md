@@ -2,6 +2,10 @@
 
 El botón + del menú muestra las novedades de la sangre y las huellas. Windows usa 0.0.1.5 en los campos numéricos de cuatro componentes.
 
+## Isla de supervivencia
+
+Nueva [escena independiente de mundo abierto](docs/ISLA.md) con 64 regiones Terrain3D, ocho conjuntos de edificios e infraestructura, vegetación, mar y río. Incluye el jugador, una moto y cámara libre. El menú y los mapas anteriores se conservan.
+
 ## Herramientas para mapas
 
 Se instaló [Terrain3D 1.1.0](https://github.com/TokisanGames/Terrain3D/releases/tag/v1.1.0-stable) para esculpir y pintar terrenos en el editor. Los niveles actuales se conservan sin cambios.

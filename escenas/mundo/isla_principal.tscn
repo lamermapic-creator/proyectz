@@ -1,0 +1,140 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://scripts/nivel/cielo_exterior.gdshader" id="cielo_shader"]
+
+[ext_resource type="Script" path="res://scripts/mundo/isla.gd" id="isla"]
+[ext_resource type="PackedScene" path="res://escenas/jugador.tscn" id="j"]
+[ext_resource type="Script" path="res://scripts/vehiculos/moto.gd" id="m"]
+[ext_resource type="Shader" path="res://shaders/oceano_oscuro.gdshader" id="agua"]
+[ext_resource type="Texture2D" path="res://texturas/mundo/grano.png" id="grano"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/barrio_viejo.glb" id="barrio_viejo"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/cantera_oculta.glb" id="cantera_oculta"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/centro_urbano.glb" id="centro_urbano"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/estacion_norte.glb" id="estacion_norte"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/puentes_carreteras.glb" id="puentes_carreteras"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/suburbios_sur.glb" id="suburbios_sur"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/terreno_preview.glb" id="terreno_preview"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/torres_radio.glb" id="torres_radio"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/zona_industrial.glb" id="zona_industrial"]
+
+[sub_resource type="Terrain3DTextureAsset" id="tierra"]
+name = "Suelo húmedo"
+albedo_texture = ExtResource("grano")
+uv_scale = 0.35
+
+[sub_resource type="Terrain3DAssets" id="assets"]
+texture_list = Array[Terrain3DTextureAsset]([SubResource("tierra")])
+
+[sub_resource type="Terrain3DMaterial" id="material"]
+world_background = 0
+show_checkered = false
+
+[sub_resource type="ShaderMaterial" id="mar"]
+shader = ExtResource("agua")
+
+[sub_resource type="PlaneMesh" id="plano"]
+material = SubResource("mar")
+size = Vector2(9000,9000)
+
+[sub_resource type="FastNoiseLite" id="Ruido"]
+seed = 319
+frequency = 0.09
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture3D" id="Volumen"]
+noise = SubResource("Ruido")
+seamless = true
+seamless_blend_skirt = 0.15
+
+[sub_resource type="ShaderMaterial" id="MaterialCielo"]
+shader = ExtResource("cielo_shader")
+shader_parameter/cenit = Color(0.22, 0.28, 0.32, 1)
+shader_parameter/horizonte = Color(0.59, 0.64, 0.64, 1)
+shader_parameter/nubes_sombra = Color(0.4, 0.47, 0.56, 1)
+shader_parameter/nubes_luz = Color(0.79, 0.81, 0.82, 1)
+shader_parameter/ruido_nube = SubResource("Volumen")
+
+[sub_resource type="Sky" id="cielo"]
+sky_material = SubResource("MaterialCielo")
+radiance_size = 2
+
+[sub_resource type="Environment" id="ambiente"]
+background_mode = 2
+sky = SubResource("cielo")
+ambient_light_source = 2
+ambient_light_color = Color(0.67,0.72,0.76,1)
+ambient_light_energy = 0.7
+tonemap_mode = 2
+fog_enabled = true
+fog_light_color = Color(0.54,0.6,0.62,1)
+fog_density = 0.00042
+fog_height = 5.0
+fog_height_density = 0.008
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.002
+volumetric_fog_length = 110.0
+volumetric_fog_albedo = Color(0.56,0.63,0.65,1)
+adjustment_enabled = true
+adjustment_saturation = 0.71
+adjustment_contrast = 1.07
+
+[node name="IslaPrincipal" type="Node3D"]
+script = ExtResource("isla")
+
+[node name="Ambiente" type="WorldEnvironment" parent="."]
+environment = SubResource("ambiente")
+
+[node name="Luz" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-39, -48, 0)
+light_color = Color(0.96,0.95,0.91,1)
+light_energy = 1.14
+light_angular_distance = 2.8
+shadow_enabled = true
+directional_shadow_max_distance = 175.0
+
+[node name="Terrain3D" type="Terrain3D" parent="."]
+data_directory = "res://recursos/terrain_data"
+material = SubResource("material")
+assets = SubResource("assets")
+free_editor_textures = false
+collision_mode = 3
+collision_layer = 1
+
+[node name="Respaldo" parent="." instance=ExtResource("terreno_preview")]
+visible = false
+
+[node name="Oceano" type="MeshInstance3D" parent="."]
+mesh = SubResource("plano")
+cast_shadow = 0
+
+[node name="BlockoutMundo" type="Node3D" parent="."]
+
+[node name="barrio_viejo" parent="BlockoutMundo" instance=ExtResource("barrio_viejo")]
+
+[node name="cantera_oculta" parent="BlockoutMundo" instance=ExtResource("cantera_oculta")]
+
+[node name="centro_urbano" parent="BlockoutMundo" instance=ExtResource("centro_urbano")]
+
+[node name="estacion_norte" parent="BlockoutMundo" instance=ExtResource("estacion_norte")]
+
+[node name="puentes_carreteras" parent="BlockoutMundo" instance=ExtResource("puentes_carreteras")]
+
+[node name="suburbios_sur" parent="BlockoutMundo" instance=ExtResource("suburbios_sur")]
+
+[node name="torres_radio" parent="BlockoutMundo" instance=ExtResource("torres_radio")]
+
+[node name="zona_industrial" parent="BlockoutMundo" instance=ExtResource("zona_industrial")]
+
+[node name="Jugador" parent="." instance=ExtResource("j")]
+position = Vector3(-637,10.6,576)
+
+[node name="Moto" type="CharacterBody3D" parent="."]
+position = Vector3(-632,7.5,573)
+script = ExtResource("m")
+
+[node name="Inspeccion" type="Camera3D" parent="."]
+position = Vector3(0,1310,1540)
+rotation_degrees = Vector3(-43,0,0)
+far = 6000.0
+near = 0.5
+fov = 46.0
