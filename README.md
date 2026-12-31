@@ -1,6 +1,6 @@
 # Proyecto Z
 
-Proyecto Z está en **0.0.1 · Pre Pre Pre Alpha**.
+Proyecto Z está en **0.0.0.1.05 · Pre Pre Pre Alpha**.
 
 Juego de zombis en tercera persona, realista y de sigilo, hecho en **Godot 4.7.2** (empezó en Roblox).
 Desde **Jugar** puedes entrar en la Zona de pruebas o en el [Barrio del Canal](docs/BARRIO_DEL_CANAL.md). En el barrio elige **Mapa libre** o **Sobrevivir**. Hay 16 locales con equipo, cinco puentes y cinco motos [Faro](docs/MODELO_MOTO.md). La más cercana está a la derecha y un poco detrás del punto de inicio. En Sobrevivir, recoge tres suministros en las dos orillas y escapa por el norte.

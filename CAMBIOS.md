@@ -1,3 +1,7 @@
+# 0.0.0.1.05 · Pre Pre Pre Alpha
+
+El botón + del menú muestra las novedades de la sangre y las huellas. Windows usa 0.0.1.5 en los campos numéricos de cuatro componentes.
+
 ## Sangre de los zombis según el impacto
 
 - Un disparo directo al zombi ya genera una herida aunque no pase por el arsenal. Cuando dispara el jugador, el zombi genera el efecto una sola vez.

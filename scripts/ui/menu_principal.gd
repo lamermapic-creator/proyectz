@@ -8,6 +8,12 @@ const ROJO := Color("e27b52")
 const TEXTO := Color("e2ded3")
 const SUAVE := Color("969f9d")
 const NOVEDADES := {
+	"0.0.0.1.05": [
+		"Las balas, los cortes, los golpes y los atropellos dejan salpicaduras distintas.",
+		"La sangre forma charcos y fluye por paredes y pendientes.",
+		"Los zombis y el jugador dejan huellas al pisar sangre.",
+		"La rueda trasera de la moto también deja un rastro.",
+	],
 	"0.0.1": [
 		"Proyecto Z entra en Pre Pre Pre Alpha.",
 		"El Barrio del Canal tiene ciclo de día y noche, con fases lunares.",
@@ -186,8 +192,8 @@ func _crear_ui() -> void:
 		b.focus_neighbor_bottom = b.get_path_to(_botones.get_child((i + 1) % 4))
 	_rect(_referencia, Vector2(76, 657), Vector2(1128, 1), Color(0.6, 0.65, 0.63, 0.20))
 	_texto(_referencia, "↑ ↓  NAVEGAR     ENTER  SELECCIONAR", Vector2(76, 674), 11, SUAVE)
-	var version := _texto(_referencia, EstiloUI.version_texto(), Vector2(930, 670), 13, SUAVE)
-	version.size.x = 217
+	var version := _texto(_referencia, EstiloUI.version_texto(), Vector2(870, 670), 13, SUAVE)
+	version.size.x = 277
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_boton_novedades = Button.new()
 	_boton_novedades.name = "Novedades"
