@@ -2,7 +2,7 @@
 
 Abrir `res://escenas/mundo/isla_principal.tscn` en Godot 4.7.2 y ejecutar con **F6**. Esperar a que termine la importación inicial de modelos. Las **64 regiones de Terrain3D 1.1.0 ya están horneadas**. No se requiere Blender ni activar una casilla para jugar.
 
-La aparición está en Barrio Viejo. La moto está cinco metros al este y tres al norte. Acercarse y pulsar **F**. Para inspeccionar la isla, pulsar **F7** o **F8** (el editor puede reservar F8 para detener la partida). Usar el ratón para mirar, WASD para volar, E/Q para subir o bajar y Mayús para acelerar. Repetir la tecla de inspección para volver.
+El jugador aparece en (-607, 10.6, 634), frente al porche del prólogo en Barrio Viejo. La moto está seis unidades al este y tres al norte. Acercarse y pulsar **F**. Para inspeccionar la isla, pulsar **F7** o **F8** (el editor puede reservar F8 para detener la partida). Usar el ratón para mirar, WASD para volar, E/Q para subir o bajar y Mayús para acelerar. Repetir la tecla de inspección para volver.
 
 [Vista aérea](capturas/isla-aerea.png) · [Aparición en Barrio Viejo](capturas/isla-barrio.png)
 
@@ -14,7 +14,13 @@ Cada par en `texturas/mundo/pbr/` contiene albedo RGB con altura en alfa y norma
 
 `mapa_mascaras.png` corresponde al EXR píxel a píxel. Sumar 1024 a X y Z para obtener columna y fila. Rojo protege vías, puentes y raíles. Verde protege construcciones, accesos y bombeo. Azul marca bosque húmedo y baja hacia cero en los humedales.
 
-`VegetacionMundo` usa 64 sectores de 256 m. Los MultiMesh de arbustos terminan a 140 m, las rocas a 350 m y los árboles a 390–450 m. Desde lejos los pinos pasan a copas de cinco lados sin sombras. Solo el pino alto genera cilindros de capa 1, agrupados por sector. Las sombras, el agua y la niebla requieren medir el rendimiento con la GPU y resolución de destino. Un paso de 16,67 ms corresponde a 60 FPS.
+`VegetacionMundo` usa 64 sectores de 256 m. El pasto y los helechos se generan en subsectores de 32 m, uno por fotograma, hasta 90 m con una transición de 18 m. Los árboles detallados se muestran hasta 255–270 m y las rocas hasta 350 m. Las copas lejanas usan siluetas recortadas que miran a la cámara. Los dos pinos altos generan cilindros en capa 1 por sector. Las tarjetas de follaje, los arbustos y el pasto no tienen colisión. Las sombras, el agua y la niebla requieren medir el rendimiento con la GPU y resolución de destino. Un paso de 16,67 ms corresponde a 60 FPS.
+
+## Interiores y controles de edición
+
+Entrar por la puerta abierta frente al inicio. Hay otras seis casas transitables, cuatro en Z = 546 y dos en Z = 486. El taller de Elena se abre hacia el sur. Conducir en dirección norte por X = -564 desde Z = 31 para entrar por la rampa. Las fachadas del centro urbano y de los suburbios del sur siguen siendo exteriores.
+
+Los nodos **PobladorProps** y **VegetacionMundo** se inicializan solos. No hay que pulsar nada. Para reconstruir los objetos de carretera en el editor usar **PobladorProps → Regenerar**. El entorno submarino sigue a la cámara activa cuando su coordenada Y baja de cero y restaura el entorno previo al emerger. Con F7 y Q se puede inspeccionar el río sin mover al jugador.
 
 ## Coordenadas de referencia
 
@@ -40,17 +46,21 @@ La casa del prólogo queda en (-607, 6, 606). El taller de Elena está en (-564,
 - `texturas/mundo/` incluye isla_heightmap.exr en metros (canal R de 32 bits), isla_heightmap_16bit.png normalizado entre -20 y 180, suelo.png y grano.png.
 - `recursos/terrain_data/` contiene isla_meta.json y las regiones .res de 256 × 256. Cada píxel representa un metro. La silueta y los hitos se estimaron a partir de la perspectiva de referencia.
 - `scripts/mundo/isla.gd` activa la cámara y selecciona un solo suelo al iniciar. Si faltan regiones, sustituye Terrain3D por la malla de respaldo de menor resolución.
-- `shaders/oceano_oscuro.gdshader` comparte nivel entre mar, río y cantera. El agua es visual. Los edificios son volúmenes de prueba sin interiores jugables.
+- `shaders/oceano_oscuro.gdshader` comparte nivel entre mar, río y cantera. El agua es visual. El efecto subacuático no añade natación ni flotación.
 
 Con el editor cerrado, desde la raíz, estos comandos regeneran los recursos y sustituyen cualquier edición manual del terreno. Se probaron con Blender 4.3.2 y Godot 4.7.2.
 
 ```sh
 python3 tools/blender/pbr_isla.py
+python3 tools/blender/texturas_vegetacion.py
 blender --background --python tools/blender/generar_isla.py
 blender --background --python tools/blender/generar_vegetacion.py
+blender --background --python tools/blender/generar_props.py
+blender --background --python tools/blender/generar_edificios_interiores.py
 godot --headless --editor --import
 godot --headless -s scripts/mundo/hornear_isla.gd
 godot --headless --fixed-fps 60 -s tests/isla_principal.gd
+godot --headless --fixed-fps 60 -s tests/interiores_isla.gd
 ```
 
 La síntesis de materiales utiliza NumPy, SciPy y Pillow. Si cambia la máscara o el relieve, reabrir la escena después del horneado y activar **VegetacionMundo → Regenerar** una vez para reemplazar `recursos/vegetacion_isla.res`. Si falta la caché, el generador calcula las posiciones al abrir. Validar con `godot --headless --fixed-fps 60 -s tests/biomas_isla.gd`. La prueba compara las alturas del EXR con las regiones, comprueba la pintura y repite la distribución.

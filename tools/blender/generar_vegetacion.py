@@ -93,19 +93,24 @@ def cluster(grass):
         d=radial(i*2.4)
         card(d*rand(.0,.54)-up*.08,up*rand(.84,1.78)+d*.33,up.cross(d)*rand(.65,1.13),3)
 
-for i,name in enumerate(['pino_alto_a','pino_alto_b','pino_torcido','arbol_muerto_a','arbol_muerto_b','maleza_densa','mata_pasto']):
+for i,name in enumerate(['pino_alto_a','pino_alto_b','pino_torcido','arbol_muerto_a','arbol_muerto_b','maleza_densa','mata_pasto','roca_costa','roca_montana']):
     seed(110+i)
     if i<5:
         tree(i)
-    else:
+    elif i<7:
         cluster(i==6)
+    else:
+        seed(837+i)
+        s=1.2 if i==7 else 2.5
+        tube([up*s*t+radial(j)*.12 for j,t in enumerate([-.19,.13,.42,.64])],
+             [s*.74,s,s*.82,s*.49],9,lambda j,k:7 if j==3 and k%3 else 5+k%2,.27)
     geo=bpy.data.meshes.new(name)
     geo.from_pydata(verts,[],faces)
     for mat in materials:
         geo.materials.append(mat)
     geo.polygons.foreach_set('material_index',ids)
-    uv=geo.uv_layers.new()
-    for poly in geo.polygons:
+    uv=geo.uv_layers.new() if i<7 else None
+    for poly in geo.polygons if uv else []:
         for k,idx in enumerate(poly.loop_indices):
             v=verts[geo.loops[idx].vertex_index]
             uv.data[idx].uv=([(0,0),(1,0),(1,1),(0,1)][k] if poly.material_index in [2,3]
