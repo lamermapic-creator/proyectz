@@ -1,13 +1,79 @@
 extends SceneTree
 ## Verifica olas, vadeo, resistencia y flotación en el mapa real.
+const Pelicula := preload("res://scripts/fisica/pelicula_sangre.gd")
+const LIMITE_CUADROS := 10800
+var _cerrada := false
+
 
 func _initialize() -> void:
+	_vigilar.call_deferred()
 	probar.call_deferred()
+
+
+func _vigilar() -> void:
+	# Cuadros de física: con --fixed-fps el reloj de pared no coincide.
+	for i in LIMITE_CUADROS:
+		if _cerrada:
+			return
+		await physics_frame
+	if _cerrada:
+		return
+	printerr("AGUA_CANAL: la prueba no terminó")
+	print("AGUA_CANAL jugador=0/0 profundidad=0 moto=0/0 profundidad moto=0 sale=false flota=false olas=false fallos=1")
+	_cerrar(false)
+
+
+func _cerrar(ok: bool) -> void:
+	if _cerrada:
+		return
+	_cerrada = true
+	quit(0 if ok else 1)
 
 
 func _esperar(cuadros: int) -> void:
 	for i in cuadros:
 		await physics_frame
+
+
+func _capas_en(soporte: Node) -> Array:
+	var capas: Array = []
+	for hijo in soporte.get_children():
+		if hijo.is_in_group(Pelicula.GRUPO):
+			capas.append(hijo)
+	return capas
+
+
+func _masa_charco(soporte: Node) -> float:
+	var total := 0.0
+	for capa in _capas_en(soporte):
+		var masa = capa.get("masa")
+		if masa == null:
+			return -1.0
+		for v in masa:
+			total += float(v)
+	return total
+
+
+func _celdas_charco(soporte: Node) -> int:
+	var n := 0
+	for capa in _capas_en(soporte):
+		var masa = capa.get("masa")
+		if masa == null:
+			return -1
+		for v in masa:
+			if float(v) > 0.0:
+				n += 1
+	return n
+
+
+func _marcas_ajenas(soporte: Node) -> int:
+	var n := 0
+	for hijo in soporte.get_children():
+		if hijo is CollisionShape3D:
+			continue
+		if not hijo.is_in_group(Pelicula.GRUPO):
+			n += 1
+	return n
 
 
 func _probar_disparo() -> bool:
@@ -245,17 +311,21 @@ func probar() -> void:
 	current_scene.add_child(soporte)
 	soporte.global_position = Vector3(12, 30, 74)
 	var cantidades: Array[float] = []
+	var celdas: Array[int] = []
 	for i in 2:
 		var gota := Efectos.GotaSangre.new()
 		gota.diametro = 0.13
 		current_scene.add_child(gota)
 		gota.global_position = soporte.global_position + Vector3.UP
 		await _esperar(34)
-		var marca := soporte.get_child(1) if soporte.get_child_count() > 1 else null
-		cantidades.append(float(marca.get_meta("tamano")) if marca != null else 0.0)
-	var manchas_ok := cantidades[0] > 0.0 and cantidades[1] > cantidades[0] and soporte.get_child_count() == 2
+		cantidades.append(_masa_charco(soporte))
+		celdas.append(_celdas_charco(soporte))
+	var capas := _capas_en(soporte).size()
+	var manchas_ok := cantidades[0] > 0.0 and cantidades[1] > cantidades[0] \
+		and celdas[0] > 0 and celdas[1] >= celdas[0] \
+		and capas == 1 and _marcas_ajenas(soporte) == 0
 	var sangre_ok := disuelta and sin_manchas_en_fondo and se_diluye and manchas_ok
-	print("CONTACTO_AGUA casquillo=", casquillo_ok, " cruce=", cruce_ok, " manchas=", cantidades)
+	print("CONTACTO_AGUA casquillo=", casquillo_ok, " cruce=", cruce_ok, " manchas=", cantidades, " celdas=", celdas, " capas=", capas)
 	print("SANGRE_AGUA disuelta=", disuelta, " sin_manchas=", sin_manchas_en_fondo, " se_diluye=", se_diluye)
 	var estela_ok := await _probar_estela(agua)
 	var gotas_ok := _probar_gotas(agua)
@@ -265,4 +335,4 @@ func probar() -> void:
 	print("AGUA_CANAL jugador=", velocidad_mojado, "/", velocidad_seco, " profundidad=", profundidad,
 		" moto=", v_mojada, "/", v_seca, " profundidad moto=", moto_mojada,
 		" sale=", salio, " flota=", flota, " olas=", cambian_olas, " fallos=", int(not ok))
-	quit(int(not ok))
+	_cerrar(ok)
