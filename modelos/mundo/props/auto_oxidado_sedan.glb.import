@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b78fskgcavlv5"
-path="res://.godot/imported/pino_medio.glb-5cad011a20f7fd48bd43660f099143d9.scn"
+uid="uid://b4x21wtsyqoeb"
+path="res://.godot/imported/auto_oxidado_sedan.glb-310c13cdf3741f617a1eb3a7baae9749.scn"
 
 [deps]
 
-source_file="res://modelos/mundo/vegetacion/pino_medio.glb"
-dest_files=["res://.godot/imported/pino_medio.glb-5cad011a20f7fd48bd43660f099143d9.scn"]
+source_file="res://modelos/mundo/props/auto_oxidado_sedan.glb"
+dest_files=["res://.godot/imported/auto_oxidado_sedan.glb-310c13cdf3741f617a1eb3a7baae9749.scn"]
 
 [params]
 

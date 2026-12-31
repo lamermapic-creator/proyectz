@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dty61h7hr62xc"
-path="res://.godot/imported/arbol_muerto.glb-92ff2480c86534e431389d1636263803.scn"
+uid="uid://bonhevtd0w01v"
+path="res://.godot/imported/poste_luz_inclinado.glb-6d98f5a9a733e9d07662a8774ce3875a.scn"
 
 [deps]
 
-source_file="res://modelos/mundo/vegetacion/arbol_muerto.glb"
-dest_files=["res://.godot/imported/arbol_muerto.glb-92ff2480c86534e431389d1636263803.scn"]
+source_file="res://modelos/mundo/props/poste_luz_inclinado.glb"
+dest_files=["res://.godot/imported/poste_luz_inclinado.glb-6d98f5a9a733e9d07662a8774ce3875a.scn"]
 
 [params]
 

@@ -39,10 +39,15 @@ void fragment() {
 	float prueba = fondo(uv,INV_PROJECTION_MATRIX)+VERTEX.z;
 	// Evita arrastrar la silueta del piloto o la ribera al agua.
 	if (prueba<.04 || abs(prueba-espesor)>max(.4,.32*espesor)) { uv = SCREEN_UV; }
-	vec3 tinte = mix(vec3(.032,.058,.046),vec3(.015,.045,.051),mar);
-	vec3 agua = mix(tinte,texture(escena,uv).rgb,exp(-espesor*vec3(1.54,1.05,1.24))*.74);
-	float espuma = (1.-smoothstep(.03,.54,espesor*max(.25,vista)))*smoothstep(.14,.92,corta.y+.42*larga.x);
-	ALBEDO = agua+vec3(.14,.16,.15)*espuma+vec3(.06,.08,.085)*pow(1.-vista,4.);
-	ROUGHNESS = .28+.04*larga.y+espuma*.25;
-	SPECULAR = .48;
+	float profundidad_vertical = espesor*max(.04,vista);
+	vec3 tinte = mix(vec3(.009,.023,.016),vec3(.006,.025,.026),mar);
+	vec3 transmision = .56*exp(-espesor*vec3(7.8,5.1,6.3));
+	vec3 agua = mix(tinte,texture(escena,uv).rgb,transmision);
+	float orilla = 1.-smoothstep(.02,.47,profundidad_vertical);
+	float espuma = orilla*smoothstep(.27,1.05,corta.y+.53*larga.x+sin(28.*profundidad_vertical)*.29);
+	float fresnel = .035+.965*pow(1.-vista,5.);
+	ALBEDO = agua*(1.-orilla*.2)+vec3(.115,.108,.075)*espuma;
+	EMISSION = vec3(.078,.101,.11)*fresnel*(FRONT_FACING?1.:.09);
+	ROUGHNESS = .32+.06*larga.y+espuma*.3;
+	SPECULAR = FRONT_FACING?.43:.06;
 }

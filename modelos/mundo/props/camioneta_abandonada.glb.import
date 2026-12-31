@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ddc1yr5s7p3yj"
-path="res://.godot/imported/pino_alto.glb-960a018559752dd9629752825351ac23.scn"
+uid="uid://b04e2pqoddmp5"
+path="res://.godot/imported/camioneta_abandonada.glb-ed607ef0b24194fa7cfab239f2139cf5.scn"
 
 [deps]
 
-source_file="res://modelos/mundo/vegetacion/pino_alto.glb"
-dest_files=["res://.godot/imported/pino_alto.glb-960a018559752dd9629752825351ac23.scn"]
+source_file="res://modelos/mundo/props/camioneta_abandonada.glb"
+dest_files=["res://.godot/imported/camioneta_abandonada.glb-ed607ef0b24194fa7cfab239f2139cf5.scn"]
 
 [params]
 

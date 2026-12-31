@@ -220,6 +220,22 @@ def building(a,b,y,w,d,l):
             cube(a,b+side*d/2,y+j,w*.83,.13,1.7,6,False)
             cube(a+side*w/2,b,y+j,.13,d*.8,1.7,6,False)
     cube(a,b+d/2,y,3,.3,3,8,False)
+    # Molduras salientes, paños oscuros retranqueados y balcones rotos.
+    if a>0 or -210<a<0:
+        for sign in (-1,1):
+            for j in range(2,l-1,5):
+                for u in [-.41,-.2,0,.2,.41]:
+                    cube(a+w*u,b+sign*(d/2+.16),y+j-.17,.32,.41,2.14,3,False)
+                cube(a,b+sign*(d/2+.17),y+j-.3,w*.87,.63,.28,0,False)
+                if j%15==7:
+                    cube(a-2,b+sign*(d/2+1),y+j-.43,w*.39,2.2,.29,0)
+                    cube(a-2,b+sign*(d/2+2),y+j+.73,w*.39,.13,.14,2,False)
+                    for n in [-1,0,1]:
+                        cube(a-2+n*w*.18,b+sign*(d/2+2),y+j-.3,.14,.14,1.12,2,False)
+        cube(a,b,y+l-.58,w+1,d+1,.4,3,False)
+        cube(a-w*.29,b+d*.24,y+l+.6,3.6,2,2,0)
+        for k in range(5):
+            cube(a-w*.29,b+d*.24+1.02,y+l+.9+k*.27,3.3,.12,.13,2,False)
 
 def house(a,b,y):
     building(a,b,y,16,14,8)
@@ -258,9 +274,14 @@ for a in range(-667,-277,60):
         if abs(a+607)+abs(b-606)<110:
             continue
         for da in [-13,13]:
-            house(a+da,b+random.randint(-8,8),6)
-house(-607,606,6)
-cube(-607,617,6,13,5,.4,1)
+            base = b+random.randint(-8,8)
+            if (a,b) in [(-667,546),(-547,546),(-607,486)]:
+                random.choice([0,1,3,5])
+                mask[b+1024-14:b+1024+17,a+da+1024-12:a+da+1024+13,1]=255
+            else:
+                house(a+da,base,6)
+random.choice([0,1,3,5])
+mask[1024+591:1024+637,1024-622:1024-591,1]=255
 export('barrio_viejo')
 for a in [-735,-680,-574,-520]:
     for b in [-48,104]:
@@ -270,7 +291,8 @@ for a in [-735,-680,-574,-520]:
 for a in [-598,-530]:
     cube(a,8,6,2,41,5,2)
 cube(-564,-12,6,70,2,5,2)
-building(-564,6,6,40,25,9)
+random.choice([0,1,3,5])
+mask[1024-10:1024+29,1024-588:1024-540,1]=255
 for a in [-755,-721,-688]:
     cube(a,-85,6,6,6,47,4)
     cube(a,-85,49,6.2,6.2,2,5,False)

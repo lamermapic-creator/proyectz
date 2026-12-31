@@ -1,4 +1,11 @@
 [gd_scene format=3]
+[ext_resource type="Script" path="res://scripts/mundo/poblador_props.gd" id="props"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/interiores/casa_prologo_interior.glb" id="int0"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/interiores/casa_suburbana_interior_a.glb" id="int1"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/interiores/casa_suburbana_interior_b.glb" id="int2"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/interiores/taller_elena_interior.glb" id="int3"]
+
+[ext_resource type="Script" path="res://scripts/mundo/efecto_subacuatico.gd" id="sumergido"]
 [ext_resource type="Script" path="res://scripts/mundo/acabados.gd" id="acabados"]
 [ext_resource type="Script" path="res://scripts/mundo/generador_vegetacion.gd" id="bosque"]
 
@@ -133,10 +140,10 @@ script = ExtResource("acabados")
 [node name="zona_industrial" parent="BlockoutMundo" instance=ExtResource("zona_industrial")]
 
 [node name="Jugador" parent="." instance=ExtResource("j")]
-position = Vector3(-637,10.6,576)
+position = Vector3(-607,10.6,634)
 
 [node name="Moto" type="CharacterBody3D" parent="."]
-position = Vector3(-632,7.5,573)
+position = Vector3(-601,7.5,631)
 script = ExtResource("m")
 
 [node name="Inspeccion" type="Camera3D" parent="."]
@@ -166,3 +173,36 @@ position = Vector3(0,-1,0)
 size = Vector3(2090,14,2090)
 shape = 3
 material = SubResource("bruma")
+
+[node name="VisionSubacuatica" type="CanvasLayer" parent="."]
+script = ExtResource("sumergido")
+
+[node name="PobladorProps" type="Node3D" parent="."]
+script = ExtResource("props")
+
+[node name="Interiores" type="Node3D" parent="."]
+script = ExtResource("acabados")
+
+[node name="Prologo" parent="Interiores" instance=ExtResource("int0")]
+position = Vector3(-607,6,606)
+
+[node name="TallerElena" parent="Interiores" instance=ExtResource("int3")]
+position = Vector3(-564,6,6)
+
+[node name="Casa00" parent="Interiores" instance=ExtResource("int1")]
+position = Vector3(-680,6,546)
+
+[node name="Casa01" parent="Interiores" instance=ExtResource("int2")]
+position = Vector3(-654,6,546)
+
+[node name="Casa10" parent="Interiores" instance=ExtResource("int2")]
+position = Vector3(-560,6,546)
+
+[node name="Casa11" parent="Interiores" instance=ExtResource("int1")]
+position = Vector3(-534,6,546)
+
+[node name="Casa20" parent="Interiores" instance=ExtResource("int1")]
+position = Vector3(-620,6,486)
+
+[node name="Casa21" parent="Interiores" instance=ExtResource("int2")]
+position = Vector3(-594,6,486)

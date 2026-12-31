@@ -2,6 +2,12 @@
 
 El botón + del menú muestra las novedades de la sangre y las huellas. Windows usa 0.0.1.5 en los campos numéricos de cuatro componentes.
 
+## Barrio Viejo y taller de Elena
+
+- El jugador aparece frente a la casa del prólogo. Se puede entrar en siete casas y conducir por la rampa del taller. El centro y los suburbios del sur tienen nuevas fachadas.
+- Se añadieron árboles con ramas y follaje recortado, pasto con viento, vehículos abandonados y restos de cuarentena. Las calles del barrio y los puentes muestran asfalto húmedo.
+- El agua oculta el fondo en profundidad. La cámara cambia de ambiente al sumergirse y recupera su aspecto al salir.
+
 ## Bosques y atmósfera de la isla
 
 - El terreno combina cuatro materiales húmedos. El bosque, los árboles secos, la maleza y las rocas respetan los accesos y el trazado de las vías. Solo los pinos altos añaden colisiones.

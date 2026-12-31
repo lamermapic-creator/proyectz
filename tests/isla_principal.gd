@@ -20,15 +20,17 @@ func probar():
 	comprobar(terreno.data.get_region_count() == 64 and not isla.has_node("Respaldo"), "Regiones y respaldo")
 	comprobar(terreno.collision_layer == 1, "Capa Terrain3D")
 	var bloques := isla.get_node("BlockoutMundo")
-	comprobar(bloques.get_child_count() == 8, "Ocho conjuntos")
+	comprobar(bloques.get_child_count() == 9 and bloques.has_node("AsfaltoBarrio"), "Ocho conjuntos")
 	for bloque in bloques.get_children():
+		if bloque.name == "AsfaltoBarrio":
+			continue
 		var solidos := bloque.find_children("*","StaticBody3D",true,false)
 		comprobar(bloque.position == Vector3.ZERO and not solidos.is_empty(), bloque.name)
 		for cuerpo in solidos:
 			comprobar(cuerpo.collision_layer == 1, "Capa de " + bloque.name)
 	var espacio := isla.get_world_3d().direct_space_state
-	for x in [-637,-632]:
-		var q := PhysicsRayQueryParameters3D.create(Vector3(x,6.5,576),Vector3(x,3,576),1)
+	for pie in [Vector3(-607,6.5,634),Vector3(-601,6.5,631)]:
+		var q := PhysicsRayQueryParameters3D.create(pie,pie-Vector3.UP*3.5,1)
 		var hit := espacio.intersect_ray(q)
 		comprobar(not hit.is_empty() and absf(hit.position.y-6)<0.05,"Apoyo al inicio")
 	for actor in [isla.get_node("Jugador"),isla.get_node("Moto")]:

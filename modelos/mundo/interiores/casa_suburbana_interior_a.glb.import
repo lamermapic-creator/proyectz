@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cylv73rhmp34s"
-path="res://.godot/imported/arbusto_maleza.glb-d6771830a9ce55f9f6a632ba18a97a21.scn"
+uid="uid://fwa3agibdjju"
+path="res://.godot/imported/casa_suburbana_interior_a.glb-901c7b152bb34543d3b02786461afeaa.scn"
 
 [deps]
 
-source_file="res://modelos/mundo/vegetacion/arbusto_maleza.glb"
-dest_files=["res://.godot/imported/arbusto_maleza.glb-d6771830a9ce55f9f6a632ba18a97a21.scn"]
+source_file="res://modelos/mundo/interiores/casa_suburbana_interior_a.glb"
+dest_files=["res://.godot/imported/casa_suburbana_interior_a.glb-901c7b152bb34543d3b02786461afeaa.scn"]
 
 [params]
 
