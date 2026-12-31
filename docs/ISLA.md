@@ -6,6 +6,16 @@ La aparición está en Barrio Viejo. La moto está cinco metros al este y tres a
 
 [Vista aérea](capturas/isla-aerea.png) · [Aparición en Barrio Viejo](capturas/isla-barrio.png)
 
+## Biomas y rendimiento
+
+La isla abre con la pintura y el bosque guardados. `recursos/terrain_data/isla_assets.tres` registra roca, musgo, barro y asfalto en ese orden. El Auto Shader combina las dos primeras capas según la pendiente y la altitud. El horneado pinta barro hasta 3 m, lo mezcla con musgo hasta 4,5 m y asigna asfalto en las vías y zonas construidas por encima de esa franja.
+
+Cada par en `texturas/mundo/pbr/` contiene albedo RGB con altura en alfa y normal RGB con rugosidad en alfa. La longitud de la normal codifica oclusión. Se conservan los cuatro canales y los mipmaps. La altura del material aporta detalle visual y no desplaza el suelo de Jolt.
+
+`mapa_mascaras.png` corresponde al EXR píxel a píxel. Sumar 1024 a X y Z para obtener columna y fila. Rojo protege vías, puentes y raíles. Verde protege construcciones, accesos y bombeo. Azul marca bosque húmedo y baja hacia cero en los humedales.
+
+`VegetacionMundo` usa 64 sectores de 256 m. Los MultiMesh de arbustos terminan a 140 m, las rocas a 350 m y los árboles a 390–450 m. Desde lejos los pinos pasan a copas de cinco lados sin sombras. Solo el pino alto genera cilindros de capa 1, agrupados por sector. Las sombras, el agua y la niebla requieren medir el rendimiento con la GPU y resolución de destino. Un paso de 16,67 ms corresponde a 60 FPS.
+
 ## Coordenadas de referencia
 
 X crece hacia el este, Z hacia el sur, Y es altura. El origen del terreno está centrado. El plano de agua está en Y = 0. En el delta y la cantera se indica la cota sumergida.
@@ -35,11 +45,15 @@ La casa del prólogo queda en (-607, 6, 606). El taller de Elena está en (-564,
 Con el editor cerrado, desde la raíz, estos comandos regeneran los recursos y sustituyen cualquier edición manual del terreno. Se probaron con Blender 4.3.2 y Godot 4.7.2.
 
 ```sh
+python3 tools/blender/pbr_isla.py
 blender --background --python tools/blender/generar_isla.py
+blender --background --python tools/blender/generar_vegetacion.py
 godot --headless --editor --import
 godot --headless -s scripts/mundo/hornear_isla.gd
 godot --headless --fixed-fps 60 -s tests/isla_principal.gd
 ```
+
+La síntesis de materiales utiliza NumPy, SciPy y Pillow. Si cambia la máscara o el relieve, reabrir la escena después del horneado y activar **VegetacionMundo → Regenerar** una vez para reemplazar `recursos/vegetacion_isla.res`. Si falta la caché, el generador calcula las posiciones al abrir. Validar con `godot --headless --fixed-fps 60 -s tests/biomas_isla.gd`. La prueba compara las alturas del EXR con las regiones, comprueba la pintura y repite la distribución.
 
 ## Integración opcional con Jugar
 

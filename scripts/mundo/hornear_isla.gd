@@ -23,7 +23,13 @@ func hornear():
 		return
 	alturas.convert(Image.FORMAT_RF)
 	color.convert(Image.FORMAT_RGBA8)
-	var mapas: Array[Image] = [alturas,null,color]
+	var zonas := Image.new()
+	if zonas.load_png_from_buffer(FileAccess.get_file_as_bytes("res://texturas/mundo/mapa_mascaras.png")) != OK or zonas.get_size() != alturas.get_size():
+		quit(1)
+		return
+	zonas.convert(Image.FORMAT_RGB8)
+	var control := pintar(alturas.get_data().to_float32_array(), zonas.get_data(), color)
+	var mapas: Array[Image] = [alturas,control,color]
 	t.data.import_images(mapas,Vector3(-1024,0,-1024),0.0,1.0)
 	print("Regiones ",t.data.get_region_count()," altura ",t.data.get_height(Vector3(-637,0,576)))
 	if t.data.get_region_count()!=64 or not is_equal_approx(t.data.get_height(Vector3(-637,0,576)),6.0):
@@ -31,3 +37,31 @@ func hornear():
 		return
 	t.data.save_directory("res://recursos/terrain_data")
 	quit()
+
+
+# El shader automático resuelve roca y musgo por pendiente. Pintar solo las
+# excepciones. El mapa de color modula el albedo, su alfa controla la humedad.
+func pintar(cotas: PackedFloat32Array, zonas: PackedByteArray, color: Image) -> Image:
+	var ids := PackedInt32Array()
+	ids.resize(cotas.size())
+	var natural := Terrain3DUtil.enc_auto(true)
+	var costa := Terrain3DUtil.enc_base(2) | Terrain3DUtil.enc_overlay(1)
+	var asfalto := Terrain3DUtil.enc_base(3) | Terrain3DUtil.enc_overlay(1)
+	var tonos := color.get_data()
+	for i in cotas.size():
+		var y := cotas[i]
+		if y < 4.5:
+			ids[i] = costa | Terrain3DUtil.enc_blend(roundi(255*smoothstep(3.0,4.5,y)))
+		elif zonas[3*i] > 51:
+			ids[i] = asfalto
+		elif zonas[3*i+1] > 51:
+			ids[i] = asfalto | Terrain3DUtil.enc_blend(74)
+		else:
+			ids[i] = natural
+		var tono := clampi(209 + (tonos[i*4+1] >> 2),210,252)
+		tonos[i*4] = tono
+		tonos[i*4+1] = tono
+		tonos[i*4+2] = tono
+		tonos[i*4+3] = 118 if y < 4.5 else 128
+	color.set_data(2048,2048,false,Image.FORMAT_RGBA8,tonos)
+	return Image.create_from_data(2048,2048,false,Image.FORMAT_RF,ids.to_byte_array())

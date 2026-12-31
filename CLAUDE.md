@@ -1,5 +1,6 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- La vegetación de la isla se lee desde `recursos/vegetacion_isla.res`. Si cambia la máscara, regenerar la distribución según `docs/ISLA.md`. Comprobar `tests/biomas_isla.gd` y `tests/isla_principal.gd`. Mantener el orden de las cuatro capas de `isla_assets.tres` sincronizado con el horneado.
 - Isla de pruebas en `escenas/mundo/isla_principal.tscn`. Leer `docs/ISLA.md` antes de regenerar las regiones. Abrir con F6, inspeccionar con F7. Validar con `tests/isla_principal.gd`.
 - Terrain3D 1.1.0 está habilitado en `project.godot`. Distribución oficial en `addons/terrain_3d/` con su licencia. Tras importar por primera vez, reiniciar el editor si no aparece el nodo `Terrain3D`.
 

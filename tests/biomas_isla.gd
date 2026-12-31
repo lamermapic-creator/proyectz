@@ -1,0 +1,60 @@
+extends SceneTree
+
+func _initialize():
+	verificar.call_deferred()
+
+func verificar():
+	var isla: Node3D = load("res://escenas/mundo/isla_principal.tscn").instantiate()
+	root.add_child(isla)
+	current_scene = isla
+	await physics_frame
+	var t: Terrain3D = isla.get_node("Terrain3D")
+	var v := isla.get_node("VegetacionMundo")
+	var datos = load("res://recursos/vegetacion_isla.res")
+	var mask: Image = v.MASCARA.get_image()
+	var altura := Image.new()
+	altura.load_exr_from_buffer(FileAccess.get_file_as_bytes("res://texturas/mundo/isla_heightmap.exr"))
+	var errores := 0
+	var mapa := t.data
+	var diferentes := 0
+	for r in mapa.get_regions_active():
+		var h: Image = r.get_height_map()
+		var esperado := altura.get_region(Rect2i(r.location*256+Vector2i(1024,1024),Vector2i(256,256)))
+		esperado.convert(Image.FORMAT_RF)
+		if h.get_data()!=esperado.get_data():
+			diferentes += 1
+	errores += diferentes
+	print("Regiones con diferencias de altura ",diferentes)
+	for i in datos.puntos.size():
+		var p: Vector3 = datos.puntos[i]
+		var m := mask.get_pixel(int(p.x)+1024,int(p.z)+1024)
+		if m.r>0.2 or m.g>0.2 or p.y<1.2 or absf(mapa.get_height(p)-p.y)>0.0001:
+			errores += 1
+	var col := 0
+	for s in v.get_children():
+		for hijo in s.get_children():
+			if hijo is StaticBody3D:
+				if hijo.collision_layer!=1:
+					errores+=1
+				col += hijo.get_child_count()
+			elif hijo is MultiMeshInstance3D and hijo.visibility_range_end<=0:
+				errores += 1
+	if col != datos.tipos.count(0) or v.get_child_count()!=64:
+		errores += 1
+	for asset in t.assets.texture_list:
+		for tex in [asset.albedo_texture,asset.normal_texture]:
+			if tex.get_size()!=Vector2(1024,1024) or not tex.get_image().has_mipmaps():
+				errores += 1
+	if t.assets.texture_list.size()!=4 or not t.material.auto_shader_enabled:
+		errores += 1
+	if mapa.get_control_base_id(Vector3(-637,6,576))!=3 or mapa.get_control_base_id(Vector3(-371,-10,-323))!=2 or not mapa.get_control_auto(Vector3(-500,0,-500)):
+		errores += 1
+	for pieza in isla.get_node("BlockoutMundo").find_children("*","MeshInstance3D",true,false):
+		for i in pieza.mesh.get_surface_count():
+			if not pieza.get_surface_override_material(i) is ShaderMaterial:
+				errores += 1
+	var repetida = v.distribuir(t)
+	if datos.puntos != repetida.puntos or datos.tipos != repetida.tipos:
+		errores += 1
+	print("Instancias ",datos.puntos.size()," cilindros ",col," fallos ",errores)
+	quit(int(errores>0))

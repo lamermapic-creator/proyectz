@@ -171,6 +171,13 @@ for hexcolor in palette:
     mat.diffuse_color=tuple((int(hexcolor[i:i+2],16)/255)**2.2 for i in (0,2,4))+(1,)
     mat.roughness=.83
     materials.append(mat)
+# R reserva la calzada y arcenes. G acumula proyecciones de las estructuras.
+mask = np.zeros((N,N,3), dtype='u1')
+mask[:,:,0] = (roads > .01)*255
+mask[:,:,2] = np.rint(255*smooth((h-3)/4)*(1-smooth((z-430)/120))).astype('u1')
+for a,d,b in bridges:
+    mask[b+1013:b+1036,a+1021:d+1028,0] = 255
+mask[1024-206:1024-144,1024-437:1024-352,1] = 255
 parts={}
 def mesh(key,verts,faces,m):
     vs,fs,ids=parts.setdefault(key,([],[],[]))
@@ -183,6 +190,10 @@ def cube(a,b,y,w,d,l,m=0,solid=True,angle=0):
     co,si=math.cos(angle),math.sin(angle)
     verts=[(a+u*co-v*si,-b+v*co+u*si,y+t) for t in (0,l)
            for u,v in [(-w/2,-d/2),(w/2,-d/2),(w/2,d/2),(-w/2,d/2)]]
+    if solid:
+        xs,ys,_ = zip(*verts)
+        mask[1024-int(max(ys))-4:1024-int(min(ys))+5,
+             1024+int(min(xs))-4:1024+int(max(xs))+5,1] = 255
     mesh('Estructura-col' if solid else 'Detalles',verts,
          [(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],m)
 
@@ -269,6 +280,9 @@ for b in [0,52,104]:
 for a,b,c,d in [(-625,120,-625,-91),(-625,-91,-495,-166),(-495,-166,-394,-166)]:
     length=math.hypot(c-a,d-b)
     theta=math.atan2(b-d,c-a)
+    for t in np.linspace(0,1,int(length)+2):
+        u,v = round(a+t*(c-a))+1024,round(b+t*(d-b))+1024
+        mask[v-5:v+6,u-5:u+6,0] = 255
     for offset in [-1,1]:
         cube((a+c)/2-offset*math.sin(theta),(b+d)/2-offset*math.cos(theta),6.08,length,.14,.15,2,False,theta)
     for t in np.arange(0,1,2/length):
@@ -293,23 +307,7 @@ for a in [533,603]:
     for i in range(12):
         w=20+.21*(i-8)**2
         cube(a,-383,9+i*4,w,w,4,5)
-# Arboledas dispersas, alejadas de las vías y las plataformas.
-for _ in range(16500):
-    a,b = random.randrange(-910,910),random.randrange(-850,850)
-    y=height(a,b)
-    if y<7 or y>122 or roads[b+1024,a+1024] or y in (9,10) or (a>0 and b>-260 and a<650):
-        continue
-    if (a+371)**2+(b+323)**2 < 150**2 or abs(a+150)<30 and abs(b+620)<30:
-        continue
-    if roads[b+1016:b+1033,a+1016:a+1033].max()>.1:
-        continue
-    l=random.uniform(6,15)
-    cube(a,b,y-2,.7,.7,l*.65,8)
-    for j in range(2):
-        r=l*(.26-j*.08)
-        low=y+l*(.21+.34*j)
-        mesh('Follaje',[(a-r,-b,low),(a,-b-r,low),(a+r,-b,low),(a,-b+r,low),(a,-b,low+l*.55)],
-             [(0,1,4),(1,2,4),(2,3,4),(3,0,4),(3,2,1,0)],random.choice([10,11]))
+# Los árboles se distribuyen por sectores en Godot, sin geometría duplicada.
 export('estacion_norte')
 for a,b in [(-703,681),(690,344),(-538,-625),(694,-486)]:
     y=height(a,b)
@@ -340,3 +338,5 @@ n=len(axis)
 mesh('Respaldo-col',[(a-1024,1024-b,float(h[b,a])) for b in axis for a in axis],
      [(k,k+n,k+n+1,k+1) for k in range(n*(n-1)) if k%n<n-1],10)
 export('terreno_preview')
+
+png('mapa_mascaras.png',mask,8,2)

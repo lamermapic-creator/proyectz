@@ -1,30 +1,48 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+uniform sampler2D profundidad : hint_depth_texture, repeat_disable, filter_nearest;
+uniform sampler2D escena : hint_screen_texture, repeat_disable, filter_linear;
 varying vec2 mundo;
-float ola(vec2 p, float t) {
-	return sin(dot(p, vec2(.83,.45)) + t) * .52
-		+ sin(dot(p, vec2(-1.25,1.9)) + t*1.31) * .29
-		+ sin(dot(p, vec2(4.0,2.3)) - t*2.2) * .13
-		+ sin(dot(p, vec2(-7.1,5.6)) + t*3.2) * .06;
-}
+
 void vertex() {
-	mundo = (MODEL_MATRIX * vec4(VERTEX,1.)).xz;
+	mundo = (MODEL_MATRIX*vec4(VERTEX,1.0)).xz;
 }
+
+// Suma analítica de las derivadas. No se desplaza la orilla ni la superficie física.
+vec2 oleaje(vec2 p, float t) {
+	vec2 a = vec2(.72,.45);
+	vec2 b = vec2(-.42,.96);
+	vec2 c = vec2(1.36,-.64);
+	return a*cos(dot(p,a)+t)+.53*b*cos(dot(p,b)-1.24*t)+.26*c*cos(dot(p,c)+1.42*t);
+}
+
+float fondo(vec2 uv, mat4 inv) {
+	float d = texture(profundidad,uv).r;
+	vec4 v = inv*vec4(uv*2.-1.,d,1.);
+	return -v.z/max(v.w,.00001);
+}
+
 void fragment() {
-	float t = TIME*.68;
-	// Filtrar las ondas que ocupan menos de un píxel en la cámara aérea.
 	float huella = max(length(dFdx(mundo)),length(dFdy(mundo)));
-	float detalle = 1.0-smoothstep(.12,1.4,huella);
-	float altura = ola(mundo,t);
-	vec2 grad = vec2(ola(mundo+vec2(.04,0.),t),ola(mundo+vec2(0.,.04),t))-altura;
-	grad *= detalle;
-	altura = mix(ola(mundo*.022,t*.12)*.28,altura,detalle);
-	float mar = smoothstep(610.,930.,length(mundo));
-	vec3 n = normalize(vec3(-grad.x,1.,-grad.y));
-	NORMAL = mat3(VIEW_MATRIX) * n;
-	float borde = pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),4.);
-	ALBEDO = mix(vec3(.037,.055,.046), vec3(.014,.046,.056),mar)
-		* (1.+.15*altura)+vec3(.085,.11,.12)*borde;
-	ROUGHNESS = .29+.065*altura;
-	SPECULAR = .52;
+	float t = TIME*.53;
+	vec2 larga = oleaje(mundo*.63,t)*(1.-smoothstep(.45,3.,huella));
+	vec2 corta = oleaje(mundo.yx*3.65+larga*.3,-t*1.64).yx*(1.-smoothstep(.08,.56,huella));
+	float mar = smoothstep(590.,930.,length(mundo));
+	vec2 pendiente = (.036*larga+.021*corta)*mix(.54,1.,mar);
+	NORMAL = mat3(VIEW_MATRIX)*normalize(vec3(pendiente.x,1.,pendiente.y));
+	if (!FRONT_FACING) { NORMAL = -NORMAL; }
+	float vista = clamp(dot(NORMAL,VIEW),0.,1.);
+	float espesor = max(0.,fondo(SCREEN_UV,INV_PROJECTION_MATRIX)+VERTEX.z);
+	vec2 borde = min(SCREEN_UV,1.-SCREEN_UV);
+	float seguro = smoothstep(.01,.08,min(borde.x,borde.y))*smoothstep(.13,.65,vista);
+	vec2 uv = SCREEN_UV + NORMAL.xy*.027*seguro*smoothstep(.0,.75,espesor);
+	float prueba = fondo(uv,INV_PROJECTION_MATRIX)+VERTEX.z;
+	// Evita arrastrar la silueta del piloto o la ribera al agua.
+	if (prueba<.04 || abs(prueba-espesor)>max(.4,.32*espesor)) { uv = SCREEN_UV; }
+	vec3 tinte = mix(vec3(.032,.058,.046),vec3(.015,.045,.051),mar);
+	vec3 agua = mix(tinte,texture(escena,uv).rgb,exp(-espesor*vec3(1.54,1.05,1.24))*.74);
+	float espuma = (1.-smoothstep(.03,.54,espesor*max(.25,vista)))*smoothstep(.14,.92,corta.y+.42*larga.x);
+	ALBEDO = agua+vec3(.14,.16,.15)*espuma+vec3(.06,.08,.085)*pow(1.-vista,4.);
+	ROUGHNESS = .28+.04*larga.y+espuma*.25;
+	SPECULAR = .48;
 }

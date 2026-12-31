@@ -2,6 +2,11 @@
 
 El botón + del menú muestra las novedades de la sangre y las huellas. Windows usa 0.0.1.5 en los campos numéricos de cuatro componentes.
 
+## Bosques y atmósfera de la isla
+
+- El terreno combina cuatro materiales húmedos. El bosque, los árboles secos, la maleza y las rocas respetan los accesos y el trazado de las vías. Solo los pinos altos añaden colisiones.
+- El agua cambia con la profundidad y forma espuma junto a las orillas. La niebla se concentra en las tierras bajas. El hormigón, el ladrillo, el metal y las calzadas muestran desgaste.
+
 ## Isla de supervivencia
 
 Nueva [escena independiente de mundo abierto](docs/ISLA.md) con 64 regiones Terrain3D, ocho conjuntos de edificios e infraestructura, vegetación, mar y río. Incluye el jugador, una moto y cámara libre. El menú y los mapas anteriores se conservan.
