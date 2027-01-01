@@ -8,6 +8,16 @@ El jugador aparece en (-607, 10.6, 634), frente al porche del prólogo en Barrio
 
 [Cantera](capturas/isla-revision-cantera.png) · [Torre](capturas/isla-revision-torre.png) · [Bombeo](capturas/isla-revision-portal.png) · [Pavimento](capturas/isla-revision-suelo.png) · [Centro](capturas/isla-revision-centro.png) · [Calle](capturas/isla-revision-calle.png) · [Patio de carga](capturas/isla-revision-patio.png)
 
+### Reproducir la revisión visual
+
+Las siete vistas de revisión muestran la [integración CC0](creditos_assets.md) del commit `216e839`. Para repetir el recorrido desde la raíz del proyecto, usar una sesión gráfica con Vulkan o D3D12 y ejecutar
+
+```sh
+godot --audio-driver Dummy --resolution 900x540 --fixed-fps 60 --rendering-method forward_plus -s tests/capturas_isla.gd
+```
+
+El script activa la cámara de inspección, guarda las imágenes en `user://capturas_isla/` e imprime la ruta local. Revisar los PNG antes de copiarlos a `docs/capturas/`. El paso de tiempo fijo sirve para comparar vistas y no mide el rendimiento de la GPU.
+
 ## Biomas y rendimiento
 
 La isla abre con la pintura y el bosque guardados. `recursos/terrain_data/isla_assets.tres` registra roca, musgo, grava costera, asfalto y lodo de humedal en ese orden. El Auto Shader combina las dos primeras capas según la pendiente y la altitud. El horneado diferencia el lodo de tierras bajas y la grava de costa hasta 3 m, lo mezcla con musgo hasta 4,5 m y asigna asfalto en las vías y zonas construidas por encima de esa franja.
