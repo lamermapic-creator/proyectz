@@ -8,6 +8,8 @@ Todos los originales de las tablas se publicaron bajo [CC0 1.0](https://creative
 
 | Original | Autoría | Destino | Licencia |
 |---|---|---|---|
+| [Roof Tiles 14](https://polyhaven.com/a/roof_tiles_14) | Rob Tuytel | `teja_pizarra` | CC0 |
+| [Rusty Corrugated Iron](https://polyhaven.com/a/rusty_corrugated_iron) | Charlotte Baglioni | `chapa_oxidada` | CC0 |
 | [Withered Grass](https://polyhaven.com/a/withered_grass) | Charlotte Baglioni | `pasto_musgo` | CC0 |
 | [Brown Mud 02](https://polyhaven.com/a/brown_mud_02) | Rob Tuytel | `lodo_pantano` | CC0 |
 | [Gravelly Sand](https://polyhaven.com/a/gravelly_sand) | Dario Barresi | `barro_costa` | CC0 |
@@ -33,6 +35,8 @@ Descomprimir cada archivo en `CARPETA/<slug>-kit/` donde slug es el último segm
 | [Nature Kit](https://opengameart.org/content/nature-kit) | kenney | `rock_largeA` → `piedra_a`, `rock_largeC` → `piedra_b`, `rock_largeF` → `piedra_c` | CC0 |
 | [Survival Kit](https://opengameart.org/content/survival-kit) | kenney | `tree-log` → `tronco`, `barrel` → `barril`, `fence` → `valla`, `workbench` → `banco`, `resource-planks` → `tablones` | CC0 |
 | [Train Kit](https://opengameart.org/content/train-kit) | kenney | `railroad-straight` → `via`, `train-carriage-tank-large` → `cisterna` | CC0 |
+
+Las casas, oficinas, naves y contenedores del catálogo se conservan como fuentes históricas. Las fachadas y contenedores en uso se construyen a escala en Blender.
 
 La celosía de radio, los guardarrieles y el cuerpo de las barreras de hormigón son geometría propia. Las piezas de Kenney complementan esas estructuras. El taller conserva el volumen transitable del proyecto.
 

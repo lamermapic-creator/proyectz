@@ -1,5 +1,9 @@
 # 0.0.0.1.05 · Pre Pre Pre Alpha
 
+## Isla · Medidas y materiales
+
+Puertas, vidrios, cubiertas, contenedores, vehículos y muebles a escala del jugador. Nuevo talud norte con guardarraíles, transición costera y filtro de pendientes. Ver [medidas y pruebas](docs/ISLA.md).
+
 El botón + del menú muestra las novedades de la sangre y las huellas. Windows usa 0.0.1.5 en los campos numéricos de cuatro componentes.
 
 ## Isla · materiales y módulos CC0

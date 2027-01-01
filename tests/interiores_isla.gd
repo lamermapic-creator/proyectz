@@ -20,6 +20,32 @@ func probar():
 	validar(edificios.get_child_count()==8,"Siete casas y taller")
 	for edificio in edificios.get_children():
 		var taller: bool = edificio.name=="TallerElena"
+		# Medir los vanos reales de los GLB importados, incluidas sus colisiones -col.
+		var escala: Dictionary = preload("res://recursos/escala_isla.json").data
+		var luz: Array = escala.porton if taller else escala.puerta
+		var base: Vector3 = edificio.position+Vector3(0,.60 if taller else .12,12.2 if taller else 9.18)
+		for dir in [Vector3.LEFT, Vector3.RIGHT, Vector3.UP]:
+			var inicio := base+Vector3.UP*2
+			var rayo := PhysicsRayQueryParameters3D.create(inicio,inicio+dir*12.,1)
+			var marco := mundo.intersect_ray(rayo)
+			var esperado: float = luz[1]-2 if dir==Vector3.UP else luz[0]*.5
+			validar(not marco.is_empty() and absf(inicio.distance_to(marco.position)-esperado)<.025,"Luz "+edificio.name+str(dir))
+		var cristales := 0
+		for pieza in edificio.find_children("*","MeshInstance3D",true,false):
+			for i in pieza.mesh.get_surface_count():
+				if pieza.mesh.surface_get_material(i).resource_name!="VidrioOscuro":
+					continue
+				var vidrio: ShaderMaterial = pieza.get_surface_override_material(i)
+				validar(vidrio.get_shader_parameter("tipo")==4,"Acabado de vidrio")
+				var vertices: PackedVector3Array = pieza.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+				var limites := AABB(vertices[0],Vector3.ZERO)
+				for vertice in vertices:
+					limites = limites.expand(vertice)
+				var local: AABB = edificio.global_transform.affine_inverse()*pieza.global_transform*limites
+				validar(absf(local.end.y+edificio.position.y-base.y-luz[1])<.01,"Dintel de "+edificio.name)
+				validar(absf(local.position.y+edificio.position.y-base.y-escala.antepecho)<.01,"Antepecho de "+edificio.name)
+				cristales += 1
+		validar(cristales>0,"Ventanas en "+edificio.name)
 		var q := PhysicsShapeQueryParameters3D.new()
 		var caja := BoxShape3D.new()
 		caja.size = Vector3(2.5 if taller else 1.65,5.6,1.2)

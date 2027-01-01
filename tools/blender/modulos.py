@@ -13,6 +13,8 @@ for name,h in zip(['Oxido','Acero','Goma','Cemento','Cal','Madera','Moho','Senal
     m.metallic=.53 if name in ['Oxido','Acero'] else .0
     m.roughness=.46 if m.metallic else .8
     mats.append(m)
+from fachadas import materiales, uv_metricas
+materiales(bpy,mats)
 parts={}
 def mesh(points,polys,mat,solid):
     vs,fs,ids=parts.setdefault(solid,([],[],[]))
@@ -22,6 +24,8 @@ def mesh(points,polys,mat,solid):
     ids.extend([mat]*len(polys))
 
 def box(x,z,y,w,d,h,m=3,solid=False,rot=(0,0,0)):
+    if isinstance(m,str):
+        m=next(i for i,mat in enumerate(mats) if mat.name==m)
     r=Euler(rot).to_matrix()
     vs=[Vector((x,-z,y+h*.5))+r@Vector((a*w,b*d,c*h)) for c in (-.5,.5)
         for a,b in [(-.5,-.5),(.5,-.5),(.5,.5),(-.5,.5)]]
@@ -40,6 +44,7 @@ def export(folder,name):
         key=name+('-col' if solid else '_detalle')
         data=bpy.data.meshes.new(key)
         data.from_pydata(verts,[],faces)
+        uv_metricas(data)
         for m in mats:
             data.materials.append(m)
         data.polygons.foreach_set('material_index',ids)

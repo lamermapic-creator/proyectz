@@ -1,5 +1,7 @@
 # CLAUDE.md — Proyecto Z (léelo antes de tocar nada)
 
+- La escala de la isla se deriva de `tools/blender/escala_jugador.py`. Validar con `tests/medidas_isla.gd` y `tests/interiores_isla.gd`. Conservar los materiales independientes de cada vano y las torres aprobadas.
+
 - Isla CC0 en `docs/creditos_assets.md`. Mantener los ID de Terrain3D 0–4 y el plano de módulos sincronizado con `generar_isla.py`. No ejecutar `pbr_isla.py` sobre los escaneos.
 
 - Validar carreteras, bases de las cinco torres, márgenes de vehículos y continuidad PBR con `tests/mapa_isla.gd`. Mantener PobladorProps antes de VegetacionMundo al regenerar la caché. Ver sustitución de escaneos en `docs/ISLA.md`.

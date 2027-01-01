@@ -77,6 +77,8 @@ func construir(forzar: bool) -> void:
 # El verde ya incluye 4 m de margen. Reservar además el radio de copa
 # contra muros y arcenes. Los vehículos se comprueban fuera del mapa vial.
 func libre(mapa: Image, u: int, v: int, radio: int, autos: Array) -> bool:
+	if u<radio or v<radio or u+radio>=2048 or v+radio>=2048:
+		return false
 	var centro := Vector2(u-1024,v-1024)
 	for auto_pos: Vector2 in autos:
 		if centro.distance_squared_to(auto_pos)<pow(7.0+radio,2):
@@ -113,6 +115,8 @@ func distribuir(suelo: Terrain3D) -> Datos:
 					continue
 				var ny := suelo.data.get_normal(p).y
 				var tipo: int
+				if not is_finite(ny) or ny<.72:
+					continue
 				if salto == 12:
 					if ny < 0.79 or p.y>134 or rng.randf() > lerpf(0.28,0.91,m.b):
 						continue
@@ -125,7 +129,7 @@ func distribuir(suelo: Terrain3D) -> Datos:
 					if p.y>4 and ny>0.87 and Vector2(p.x+371,p.z+323).length()>155:
 						continue
 					tipo = 4 if p.y<=4 else 5
-				if not libre(mascara,u,v,5 if tipo<3 else (2 if tipo>=4 else 1),autos):
+				if not libre(mascara,u,v,8 if tipo<3 else (2 if tipo>=4 else 1),autos):
 					continue
 				datos.puntos.append(p)
 				datos.tipos.append(tipo)
@@ -167,6 +171,18 @@ func montar(datos: Datos) -> void:
 		raiz.free()
 	for extra in ["piedra_a","piedra_b","piedra_c","tronco"]:
 		mallas.append(CC0.malla(extra))
+	var roca := StandardMaterial3D.new()
+	roca.albedo_texture = preload("res://texturas/mundo/pbr/roca_acantilado_albedo_height.png")
+	roca.normal_enabled = true
+	roca.normal_texture = preload("res://texturas/mundo/pbr/roca_acantilado_normal_roughness.png")
+	roca.roughness_texture = roca.normal_texture
+	roca.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_ALPHA
+	roca.uv1_triplanar = true
+	roca.uv1_world_triplanar = true
+	roca.uv1_scale = Vector3.ONE*.22
+	for id in [4,5,14,15,18,19,20]:
+		for superficie in mallas[id].get_surface_count():
+			mallas[id].surface_set_material(superficie,roca)
 	hierba = mallas[8]
 	pastos_ribera = [mallas[16],mallas[17]]
 	maleza = mallas[3]
@@ -192,8 +208,8 @@ func montar(datos: Datos) -> void:
 		var sector := int(p.x+1024)/256 + 8*(int(p.z+1024)/256)
 		if tipo < 3:
 			var variantes := SECOS.duplicate() if tipo==2 else VIVOS.duplicate()
-			if tipo!=2 and p.y>50:
-				variantes = [0,1,6]
+			if tipo!=2 and p.z < -170 and p.x < 180:
+				variantes = [9,10,11,12]
 			variantes.erase(anterior)
 			tipo = variantes[rng.randi()%variantes.size()]
 			anterior = tipo
@@ -210,10 +226,12 @@ func montar(datos: Datos) -> void:
 		var desigual := Vector3(rng.randf_range(.86,1.14),1,rng.randf_range(.82,1.19))
 		if tipo in [18,19,20]:
 			desigual *= Vector3(2.7,1.5,2.4)
-			p.y -= .26
+
 		elif tipo==21:
 			desigual *= Vector3(4.3,.94,1.1)
 			p.y -= .09
+		if tipo in [4,5,14,15,18,19,20]:
+			p.y = datos.puntos[i].y - .4*mallas[tipo].get_aabb().size.y*escala*desigual.y
 		var pose := Transform3D(giro.scaled_local(desigual*escala),p)
 		if tipo==3:
 			var clave := Vector2i(floori(p.x/32),floori(p.z/32))
@@ -223,9 +241,9 @@ func montar(datos: Datos) -> void:
 		else:
 			sectores[sector][tipo].append(pose)
 	var copa := QuadMesh.new()
-	copa.size = Vector2(9,13)
+	copa.size = Vector2(12,13)
 	var verde := StandardMaterial3D.new()
-	verde.albedo_texture = preload(TEX+"silueta_pino_rgba.png")
+	verde.albedo_texture = preload(TEX+"silueta_frondosa.png")
 	verde.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	verde.alpha_scissor_threshold = .25
 	verde.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y

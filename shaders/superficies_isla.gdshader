@@ -22,7 +22,24 @@ void fragment() {
 	vec3 base = tono.rgb*(.73+.34*polvo+.26*veta);
 	float metal = 0.;
 	float rugoso = .84;
-	if (tipo<=1) {
+	if (tipo==4) {
+		base = tono.rgb*(.63+.51*veta);
+		rugoso = .13+.1*polvo;
+		metal = .28;
+	} else if (tipo>=5) {
+		vec2 uv = UV * (tipo==5 ? .68 : .54);
+		vec4 relieve = texture(detalle_muro,uv);
+		vec3 mapa = texture(muro,uv).rgb;
+		float oxido = smoothstep(.04,.18,mapa.r-mapa.b);
+		base *= clamp(mapa.r * (tipo==5 ? 4.2 : 2.9),.42,1.6);
+		if (tipo==6) {
+			base = mix(base,vec3(.104,.041,.019),oxido*.74);
+			metal = .54*(1.-oxido);
+		}
+		NORMAL_MAP = relieve.xyz;
+		NORMAL_MAP_DEPTH = .81;
+		rugoso = relieve.a+oxido*.19;
+	} else if (tipo<=1) {
 		vec2 uv = vec2(p.x,-p.y)*(tipo==1?.107:.083);
 		vec3 color = texture(muro,uv).rgb;
 		vec4 n = texture(detalle_muro,uv);
@@ -41,5 +58,5 @@ void fragment() {
 	float suciedad = clamp(.52*humedad+.32*(1.-smoothstep(5.,10.,pos.y))+.2*moteado.g,0.,1.);
 	ALBEDO = mix(base,base*vec3(.44,.52,.43),suciedad);
 	METALLIC = metal;
-	ROUGHNESS = clamp(rugoso-.14*humedad-.11*metal+.09*(polvo-.5),.55,.96);
+	ROUGHNESS = tipo==4 ? rugoso : clamp(rugoso-.14*humedad-.11*metal+.09*(polvo-.5),.55,.96);
 }

@@ -1,7 +1,8 @@
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent))
-from modulos import box,cyl,export
+from escala_jugador import cotas_prop
+from modulos import box,cyl,export,parts
 from random import uniform as r,seed
 from math import pi
 seed(52)
@@ -32,6 +33,14 @@ for truck in [False,True]:
     box(0,-4.74,.62,3.98,.38,.3,1,False,(0,.064,0))
     for j in range(4):
         box(0,-4.69,.97+j*.14,1.72,.14,.07,2)
+    destino=cotas_prop('camioneta' if truck else 'sedan')
+    puntos=[p for vertices,_,_ in parts.values() for p in vertices]
+    for eje,medida in enumerate(destino):
+        bajo=min(p[eje] for p in puntos)
+        alto=max(p[eje] for p in puntos)
+        centro=bajo if eje==2 else (alto+bajo)/2
+        for p in puntos:
+            p[eje]=(p[eje]-centro)*medida/(alto-bajo)
     export('props','camioneta_abandonada' if truck else 'auto_oxidado_sedan')
 box(0,0,0,.38,.38,12,0,True,(0,.17,0))
 box(2.33,0,11.69,3.13,.24,.2,1)

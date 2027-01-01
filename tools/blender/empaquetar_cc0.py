@@ -8,6 +8,8 @@ from scipy.ndimage import gaussian_filter
 src = Path(sys.argv[1])
 dst = Path(__file__).resolve().parents[2]/"texturas/mundo/pbr"
 pares = [
+    ("roof_tiles_14","teja_pizarra",[60,61,62],15),
+    ("rusty_corrugated_iron","chapa_oxidada",[90,72,60],24),
     ("withered_grass","pasto_musgo",[79,83,62],11),
     ("brown_mud_02","lodo_pantano",[69,60,50],12),
     ("gravelly_sand","barro_costa",[89,83,73],14),
@@ -17,6 +19,8 @@ pares = [
     ("brick_wall_003","ladrillo_viejo",[108,82,68],22),
 ]
 for nombre, destino, tono, contraste in pares:
+    if len(sys.argv)>2 and nombre not in sys.argv[2:]:
+        continue
     def leer(canal, modo='L'):
         im = Image.open(src/(nombre+'_'+canal+'.jpg'))
         assert im.size == (1024,1024)

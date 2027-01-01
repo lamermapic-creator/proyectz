@@ -54,9 +54,17 @@ func pintar(cotas: PackedFloat32Array, zonas: PackedByteArray, color: Image) -> 
 		var y := cotas[i]
 		var x := i%2048-653
 		var z := i/2048-701
+		var pendiente := 0.
+		if y<9. and i>=2048 and i<cotas.size()-2048 and i%2048 not in [0,2047]:
+			pendiente = Vector2(cotas[i+1]-cotas[i-1],cotas[i+2048]-cotas[i-2048]).length()*.5
 		if y < 4.5 and y > -4.0 and x*x+z*z<145*145:
 			var limo := .38+.24*sin(.084*x+.039*z)+.21*cos(.113*z-.052*x)
 			ids[i] = cantera | Terrain3DUtil.enc_blend(roundi(255*clampf(limo,0.,1.)))
+		elif y<9. and pendiente>.32 and zonas[i*3]<52 and zonas[i*3+1]<52:
+			# Mismo par roca/grava a ambos lados de la cota del mar.
+			var ruido := .48*sin(x*.091+z*.16)+.35*cos(z*.061-x*.19)
+			var roca := smoothstep(-1.8,7.9,y+ruido+minf(2.4,pendiente))
+			ids[i] = cantera | Terrain3DUtil.enc_blend(roundi(255*(1.-roca)))
 		elif y < 4.5 and y > -2.0 and zonas[3*i]<52 and zonas[3*i+1]<52 and (z>770 or abs(x-556)<157):
 			var arena := .33+.21*sin(.052*x+.039*z)+.18*sin(.11*z-.06*x)
 			ids[i] = humedal | Terrain3DUtil.enc_blend(roundi(255*clampf(arena,0.,1.)))
