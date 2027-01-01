@@ -28,7 +28,7 @@ func verificar():
 	for i in datos.puntos.size():
 		var p: Vector3 = datos.puntos[i]
 		var m := mask.get_pixel(int(p.x)+1024,int(p.z)+1024)
-		if m.r>0.2 or m.g>0.2 or p.y<1.2 or absf(mapa.get_height(p)-p.y)>0.0001:
+		if mapa.get_normal(p).y < .72 or m.r>0.2 or m.g>0.2 or p.y<1.2 or absf(mapa.get_height(p)-p.y)>0.0001:
 			errores += 1
 	var vistos := {}
 	for i in range(9, v.MODELOS.size()):

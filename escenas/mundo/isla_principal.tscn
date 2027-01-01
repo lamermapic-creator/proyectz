@@ -1,4 +1,6 @@
 [gd_scene format=3]
+[ext_resource type="PackedScene" path="res://modelos/mundo/manzanas_505.glb" id="manzanas_505"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/manzanas_435.glb" id="manzanas_435"]
 [ext_resource type="Script" path="res://scripts/mundo/poblador_props.gd" id="props"]
 [ext_resource type="PackedScene" path="res://modelos/mundo/interiores/casa_prologo_interior.glb" id="int0"]
 [ext_resource type="PackedScene" path="res://modelos/mundo/interiores/casa_suburbana_interior_a.glb" id="int1"]
@@ -123,6 +125,10 @@ cast_shadow = 0
 [node name="BlockoutMundo" type="Node3D" parent="."]
 script = ExtResource("acabados")
 
+[node name="manzanas_435" parent="BlockoutMundo" instance=ExtResource("manzanas_435")]
+
+[node name="manzanas_505" parent="BlockoutMundo" instance=ExtResource("manzanas_505")]
+
 [node name="barrio_viejo" parent="BlockoutMundo" instance=ExtResource("barrio_viejo")]
 
 [node name="cantera_oculta" parent="BlockoutMundo" instance=ExtResource("cantera_oculta")]
@@ -143,7 +149,7 @@ script = ExtResource("acabados")
 position = Vector3(-607,10.6,634)
 
 [node name="Moto" type="CharacterBody3D" parent="."]
-position = Vector3(-601,7.5,631)
+position = Vector3(-601,7.5,635)
 script = ExtResource("m")
 
 [node name="Inspeccion" type="Camera3D" parent="."]

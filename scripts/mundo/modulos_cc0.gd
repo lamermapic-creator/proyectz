@@ -3,19 +3,9 @@ extends Node3D
 ## Módulos con origen al pie. Cada celda del plano contiene dimensiones de diseño.
 const PLANO = preload("res://recursos/modulos_isla.json")
 const FUENTES = {
-	"casa_a": preload("res://modelos/mundo/arquitectura/casa_a.glb"),
-	"casa_b": preload("res://modelos/mundo/arquitectura/casa_b.glb"),
-	"casa_c": preload("res://modelos/mundo/arquitectura/casa_c.glb"),
-	"casa_d": preload("res://modelos/mundo/arquitectura/casa_d.glb"),
-	"centro_a": preload("res://modelos/mundo/arquitectura/centro_a.glb"),
-	"centro_b": preload("res://modelos/mundo/arquitectura/centro_b.glb"),
-	"centro_c": preload("res://modelos/mundo/arquitectura/centro_c.glb"),
 	"chimenea": preload("res://modelos/mundo/arquitectura/chimenea.glb"),
 	"cisterna": preload("res://modelos/mundo/arquitectura/cisterna.glb"),
 	"deposito": preload("res://modelos/mundo/arquitectura/deposito.glb"),
-	"galpon": preload("res://modelos/mundo/arquitectura/galpon.glb"),
-	"nave": preload("res://modelos/mundo/arquitectura/nave.glb"),
-	"oficinas": preload("res://modelos/mundo/arquitectura/oficinas.glb"),
 	"silo": preload("res://modelos/mundo/arquitectura/silo.glb"),
 	"tubo": preload("res://modelos/mundo/arquitectura/tubo.glb"),
 	"union": preload("res://modelos/mundo/arquitectura/union.glb"),
@@ -25,7 +15,6 @@ const FUENTES = {
 	"barril": preload("res://modelos/mundo/props/barril.glb"),
 	"cama": preload("res://modelos/mundo/props/cama.glb"),
 	"camioneta": preload("res://modelos/mundo/props/camioneta.glb"),
-	"contenedor": preload("res://modelos/mundo/props/contenedor.glb"),
 	"estante": preload("res://modelos/mundo/props/estante.glb"),
 	"farola": preload("res://modelos/mundo/props/farola.glb"),
 	"furgon": preload("res://modelos/mundo/props/furgon.glb"),
@@ -42,18 +31,28 @@ const FUENTES = {
 }
 
 static var mallas := {}
-static var patina: ShaderMaterial
+static var acabados := {}
 
 static func malla(nombre: String) -> Mesh:
 	if not mallas.has(nombre):
 		var origen: Node = FUENTES[nombre].instantiate()
 		var pieza: MeshInstance3D = origen.find_children("*","MeshInstance3D",true,false)[0]
 		var recurso := pieza.mesh.duplicate() as Mesh
-		if not patina:
-			patina = ShaderMaterial.new()
-			patina.shader = preload("res://shaders/patina_isla.gdshader")
-			patina.set_shader_parameter("manchas",preload("res://texturas/mundo/pbr/hormigon_humedo_albedo_height.png"))
-		recurso.surface_set_material(0,patina)
+		var tipo := "metal"
+		if nombre.begins_with("piedra"):
+			tipo = "piedra"
+		elif nombre in ["tronco","mesa","estante","banco","tablones","cama","valla"]:
+			tipo = "madera"
+		elif nombre in ["sedan","camioneta","furgon"]:
+			tipo = "carroceria"
+		if not acabados.has(tipo):
+			var mat := ShaderMaterial.new()
+			mat.shader = preload("res://shaders/patina_isla.gdshader")
+			mat.set_shader_parameter("madera",tipo=="madera")
+			mat.set_shader_parameter("carroceria",tipo=="carroceria")
+			mat.set_shader_parameter("manchas",preload("res://texturas/mundo/vegetacion/corteza_pino_albedo.png") if tipo=="madera" else preload("res://texturas/mundo/pbr/chapa_oxidada_albedo_height.png"))
+			acabados[tipo] = mat
+		recurso.surface_set_material(0,acabados[tipo])
 		mallas[nombre] = recurso
 		origen.free()
 	return mallas[nombre]

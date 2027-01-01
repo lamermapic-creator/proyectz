@@ -20,7 +20,7 @@ func probar():
 	comprobar(terreno.data.get_region_count() == 64 and not isla.has_node("Respaldo"), "Regiones y respaldo")
 	comprobar(terreno.collision_layer == 1, "Capa Terrain3D")
 	var bloques := isla.get_node("BlockoutMundo")
-	comprobar(bloques.get_child_count() == 9 and bloques.has_node("AsfaltoBarrio"), "Ocho conjuntos")
+	comprobar(bloques.get_child_count() == 11 and bloques.has_node("AsfaltoBarrio") and bloques.has_node("manzanas_435") and bloques.has_node("manzanas_505"), "Diez conjuntos")
 	for bloque in bloques.get_children():
 		if bloque.name == "AsfaltoBarrio":
 			continue
@@ -29,7 +29,7 @@ func probar():
 		for cuerpo in solidos:
 			comprobar(cuerpo.collision_layer == 1, "Capa de " + bloque.name)
 	var espacio := isla.get_world_3d().direct_space_state
-	for pie in [Vector3(-607,6.5,634),Vector3(-601,6.5,631)]:
+	for pie in [Vector3(-607,6.5,634),Vector3(-601,6.5,635)]:
 		var q := PhysicsRayQueryParameters3D.create(pie,pie-Vector3.UP*3.5,1)
 		var hit := espacio.intersect_ray(q)
 		comprobar(not hit.is_empty() and absf(hit.position.y-6)<0.05,"Apoyo al inicio")

@@ -48,9 +48,9 @@ void fragment() {
 	vec3 transmision = .56*exp(-espesor*vec3(7.8,5.1,6.3));
 	vec3 agua = mix(tinte,texture(escena,uv).rgb,transmision);
 	float orilla = 1.-smoothstep(.02,.47,profundidad_vertical);
-	float espuma = orilla*smoothstep(.27,1.05,corta.y+.53*larga.x+deriva.x*.26);
+	float espuma = orilla*(1.-smoothstep(.1,.57,huella))*smoothstep(.32,1.16,corta.y+.38*larga.x+deriva.x*.51);
 	float fresnel = .035+.965*pow(1.-vista,5.);
-	ALBEDO = agua*(1.-orilla*.2)+vec3(.115,.108,.075)*espuma;
+	ALBEDO = agua*(1.-orilla*.2)+vec3(.065,.063,.047)*espuma;
 	EMISSION = vec3(.078,.101,.11)*fresnel*(FRONT_FACING?1.:.09);
 	ROUGHNESS = .37+.049*deriva.x+.031*larga.y+espuma*.3;
 	SPECULAR = FRONT_FACING?.43:.06;

@@ -68,8 +68,8 @@ func probar():
 	for i in datos.puntos.size():
 		if datos.tipos[i]<3:
 			var p: Vector3 = datos.puntos[i]
-			comprobar(vegetacion.libre(mascara,int(p.x)+1024,int(p.z)+1024,5,props.autos),"Margen de árbol "+str(p))
-	for nombre in ["lodo_pantano","hormigon_humedo","ladrillo_viejo","pasto_musgo","barro_costa","roca_acantilado","tierra_asfalto_roto"]:
+			comprobar(vegetacion.libre(mascara,int(p.x)+1024,int(p.z)+1024,8,props.autos),"Margen de árbol "+str(p))
+	for nombre in ["teja_pizarra","chapa_oxidada","lodo_pantano","hormigon_humedo","ladrillo_viejo","pasto_musgo","barro_costa","roca_acantilado","tierra_asfalto_roto"]:
 		for sufijo in ["albedo_height","normal_roughness"]:
 			var ruta := "res://texturas/mundo/pbr/%s_%s.png" % [nombre,sufijo]
 			var imagen := Image.new()

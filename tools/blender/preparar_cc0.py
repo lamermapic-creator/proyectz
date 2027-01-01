@@ -6,6 +6,8 @@ from pathlib import Path
 import bpy
 import numpy as np
 from mathutils import Vector
+sys.path.insert(0,str(Path(__file__).parent))
+from escala_jugador import cotas_prop
 
 fuentes = Path(sys.argv[-1]).resolve()
 raiz = Path(__file__).resolve().parents[2]/'modelos/mundo'
@@ -35,7 +37,16 @@ def preparar(kit,nombre,original,carpeta):
     ext='.obj' if kit in ['modular-low-poly-pipes','furniture-kit'] else '.glb'
     archivo=next(ruta.rglob(original+ext))
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    if ext=='.obj':
+    if kit=='modular-low-poly-pipes':
+        # Las rutas absolutas de las imágenes del MTL del autor no son portables.
+        # Estas tuberías reciben la chapa local. Importar solo la geometría.
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as temp:
+            obj=Path(temp)/archivo.name
+            obj.write_bytes(b''.join(linea for linea in archivo.read_bytes().splitlines(True)
+                                     if not linea.lstrip().startswith((b'mtllib ',b'usemtl '))))
+            bpy.ops.wm.obj_import(filepath=str(obj))
+    elif ext=='.obj':
         bpy.ops.wm.obj_import(filepath=str(archivo))
     else:
         bpy.ops.import_scene.gltf(filepath=str(archivo))
@@ -80,6 +91,10 @@ def preparar(kit,nombre,original,carpeta):
     v=(v-v.min(0))/np.ptp(v,axis=0)-[.5,.5,0]
     if nombre=='valla':
         v[:,2]*=1-.58*np.maximum(0,v[:,0]+.19)
+    medidas=cotas_prop(nombre)
+    if medidas:
+        # El GLB unitario se escala en el nodo. Verificar las dimensiones finales.
+        assert np.allclose(np.ptp(v*medidas,axis=0),medidas)
     m=bpy.data.meshes.new(nombre)
     m.from_pydata(v.tolist(),[],caras)
     color=m.color_attributes.new(name='COLOR_0',type='FLOAT_COLOR',domain='CORNER')
