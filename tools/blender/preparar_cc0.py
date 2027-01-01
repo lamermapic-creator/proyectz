@@ -83,6 +83,20 @@ def preparar(kit,nombre,original,carpeta):
             tono=(rgb*.34+.66*valor)*[.35,.37,.38]+.009
             if nombre in ('camioneta','sedan','furgon','contenedor','cisterna','tubo','union','barril') and valor>.15:
                 tono=tono*.51+[.093,.034,.013]
+            if nombre in ('sedan','camioneta','furgon'):
+                # Índices del atlas de Car Kit. No teñir ruedas, cristales y ópticas
+                # con el pigmento oxidado de la carrocería. UV vertical de Blender.
+                u,v=m.uv_layers.active.data[f.loop_start].uv
+                columna,fila=int(u*8),int((1-v)*4)
+                if obj.name.lower().startswith('wheel') or (fila==2 and columna==2):
+                    tono=[.014,.015,.014]
+                elif fila==3:
+                    tono={0:[.014,.036,.068],1:[.36,.245,.121],2:[.21,.023,.017]}[columna]
+                elif fila==2:
+                    tono=[.066,.062,.057] if columna==3 else [.2,.195,.176]
+                else:
+                    tono={'sedan':[.21,.079,.052],'camioneta':[.061,.103,.083],
+                          'furgon':[.09,.118,.122]}[nombre]
             if nombre.startswith('piedra'):
                 tono=np.array([.053,.062,.057])+valor*.09
             colores.extend([(*tono,1.)]*len(f.vertices))

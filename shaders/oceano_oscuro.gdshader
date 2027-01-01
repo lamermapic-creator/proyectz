@@ -29,8 +29,11 @@ void fragment() {
 	mat2 sesgo = mat2(vec2(-.617273,.786749),vec2(-.786749,-.617273));
 	vec2 dominio = giro*mundo;
 	vec2 deriva = oleaje(dominio*.041,t*.21);
-	vec2 larga = transpose(giro)*oleaje(dominio*.517+deriva*1.71,t)*(1.-smoothstep(.45,3.,huella));
-	vec2 corta = transpose(sesgo)*oleaje(sesgo*mundo*2.71828+larga*.72+deriva,-t*1.64)*(1.-smoothstep(.08,.56,huella));
+	// Desfasar los trenes de ondas antes de combinarlos. Evita máximos
+	// especulares alineados cuando la cámara apunta hacia el sol.
+	vec2 remolino = oleaje(sesgo*dominio*.173+deriva,-t*.61);
+	vec2 larga = transpose(giro)*oleaje(dominio*.517+deriva*1.71+remolino*1.03,t)*(1.-smoothstep(.45,3.,huella));
+	vec2 corta = transpose(sesgo)*oleaje(sesgo*mundo*2.71828+larga*.72+remolino+deriva,-t*1.64)*(1.-smoothstep(.08,.56,huella));
 	float mar = smoothstep(590.,930.,length(mundo));
 	vec2 pendiente = (.036*larga+.021*corta)*mix(.54,1.,mar);
 	NORMAL = mat3(VIEW_MATRIX)*normalize(vec3(pendiente.x,1.,pendiente.y));
@@ -52,6 +55,6 @@ void fragment() {
 	float fresnel = .035+.965*pow(1.-vista,5.);
 	ALBEDO = agua*(1.-orilla*.2)+vec3(.065,.063,.047)*espuma;
 	EMISSION = vec3(.078,.101,.11)*fresnel*(FRONT_FACING?1.:.09);
-	ROUGHNESS = .37+.049*deriva.x+.031*larga.y+espuma*.3;
-	SPECULAR = FRONT_FACING?.43:.06;
+	ROUGHNESS = .47+.037*deriva.x+.024*larga.y+espuma*.3;
+	SPECULAR = FRONT_FACING?.23:.06;
 }

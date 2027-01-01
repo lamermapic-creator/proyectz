@@ -655,7 +655,7 @@ modulo('tablones',-613,609.4,6.12,5,2,.9)
 for lado in (-1,1):
     modulo('banco',-564+lado*13,1,6.6,*cotas_prop('banco'))
     modulo('estante',-564+lado*13,-4.9,6.6,8,2,6.8)
-    modulo('tubo',-564+lado*12,18.94,13.6,11,1,1,0,False)
+    modulo('tubo',-564+lado*12,18.94,16.25,11,1,1,0,False)
 modulo('silo',-591,5,6,8,9,10)
 
 (ROOT/'recursos/modulos_isla.json').write_text(json.dumps(modulos,indent=1)+'\n')

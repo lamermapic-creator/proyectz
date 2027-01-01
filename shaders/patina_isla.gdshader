@@ -14,11 +14,15 @@ void fragment() {
 	vec3 detalle = texture(manchas,p*(madera ? vec2(.29,.1) : vec2(.15))).rgb;
 	float oxido = madera ? 0. : smoothstep(.04,.16,detalle.r-detalle.b);
 	vec3 base = COLOR.rgb * clamp(detalle.r*2.2+.34,.61,1.37);
-	ALBEDO = mix(base,base*vec3(.78,.41,.23),oxido);
+	ALBEDO = mix(base,carroceria ? vec3(.145,.051,.021) : base*vec3(.78,.41,.23),oxido);
 	METALLIC = madera ? 0. : .46*(1.-oxido);
 	ROUGHNESS = madera ? .87 : .63+.29*oxido;
-	if (carroceria && COLOR.b>COLOR.r*1.08 && COLOR.b>.045) {
+	if (carroceria && COLOR.b>COLOR.r*2. && COLOR.b>.045) {
 		ALBEDO = vec3(.012,.024,.028);
 		ROUGHNESS = .21;
+	} else if (carroceria && COLOR.r < .02) {
+		ALBEDO = COLOR.rgb;
+		METALLIC = 0.;
+		ROUGHNESS = .93;
 	}
 }

@@ -10,6 +10,12 @@ El jugador aparece en (-607, 10.6, 634), frente al porche del prólogo en Barrio
 
 ## Medición y escala
 
+[Porche](capturas/escala-prologo.png) · [Entrada doble](capturas/escala-centro.png) · [Portón](capturas/escala-taller.png) · [Centro](capturas/escala-calle.png) · [Aceras](capturas/escala-barrio.png)
+
+[Suburbios](capturas/escala-casa.png) · [Cabaña](capturas/escala-refugio.png) · [Contenedores](capturas/escala-muelle.png) · [Patio de carga](capturas/escala-carga.png)
+
+[Montaña](capturas/escala-montana.png) · [Guardarraíl](capturas/escala-curva.png) · [Orilla](capturas/escala-litoral.png) · [Bosque costero](capturas/escala-costa.png)
+
 Godot 4.7.2, 60 pasos por segundo en la isla. El modelo de pie mide **H = 5,961683 studs** de alto. La cápsula del torso mide 2,5 studs y tiene **R = 0,85**. La caja de la cabeza termina a 5,55 sobre el suelo. La cámara al hombro quedó a 6,115972 y el pivote de la cabeza a 5,098974. La envolvente visual de la moto mide **2,133940 de ancho × 6,609862 de largo × 3,942793 de alto**. La coronilla del piloto sentado alcanza 6,041951 sobre el plano de apoyo. Estas medidas varían ligeramente con la animación. La conversión del proyecto es 0,31 m por stud.
 
 | Elemento | Ancho × alto en studs | Ancho × alto en m aprox. |
