@@ -63,8 +63,8 @@ func inicio():
 		var cam := Vector3(.63,0,fondo-1.5)
 		var destino := Vector3(-ancho*.68,3.,fondo*.22)
 		if id=="Prologo":
-			cam = Vector3(1.,0,fondo-1.64)
-			destino = Vector3(-ancho*.61,3.2,2.2)
+			cam = Vector3(-4.5,0,2.7)
+			destino = Vector3(6.3,3.32,4.7)
 		elif id=="TallerElena":
 			cam = Vector3(1.8,0,fondo-1.54)
 			destino = Vector3(-ancho*.58,3.45,1.65)
@@ -75,6 +75,9 @@ func inicio():
 			cam = Vector3(1.,0,-fondo+1.9)
 			destino = Vector3(-ancho*.63,2.83,-fondo*.32)
 		await foto(id,a+ojo+cam,a+destino,68.)
+		if "--refugio" in OS.get_cmdline_user_args():
+			quit(errores)
+			return
 	await foto("casas",Vector3(-661,13,577),Vector3(-667,10.6,552),58)
 	await foto("naves",Vector3(-693,42,39),Vector3(-707,17,-23),55)
 	await foto("centro",Vector3(462,12,43),Vector3(469,15,8),68)
