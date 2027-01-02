@@ -41,7 +41,7 @@ def export(folder,name):
     path=root/'modelos/mundo'/folder
     path.mkdir(exist_ok=True,parents=True)
     for solid,(verts,faces,ids) in parts.items():
-        key=name+('-col' if solid else '_detalle')
+        key=name+('-colonly' if solid=='rampa' else ('-col' if solid else '_detalle'))
         data=bpy.data.meshes.new(key)
         data.from_pydata(verts,[],faces)
         uv_metricas(data)

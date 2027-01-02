@@ -270,54 +270,6 @@ def export(name):
     bpy.ops.object.delete()
     parts.clear()
 
-def bloque(a,b,y,w,d,pisos,uso,estilo=0):
-    vivienda=uso=='casa'
-    industrial=uso=='nave'
-    alto=CASA if vivienda else (NAVE if industrial else OFICINA)
-    puerta=PUERTA if vivienda else (PORTON if industrial else DOBLE)
-    pared=['Pared','Ladrillo','Pared','Ladrillo'][estilo%4]
-    piso=y+.1
-    cube(a,b,piso-CIMIENTO,w,d,CIMIENTO,'Alfeizar')
-    # Núcleo cerrado detrás de los marcos. Los paños quedan en el plano exterior.
-    cube(a,b,piso,w-2*MURO,d-2*MURO,alto*pisos,2)
-    for k in range(pisos):
-        base=piso+alto*k
-        for lado in range(4):
-            def panel(x,z,dy,an,f,h0,mat,col):
-                if lado%2:
-                    cube(a+(1 if lado==1 else -1)*(w/2+z),b+x,base+dy,f,an,h0,mat,False)
-                else:
-                    cube(a+x,b+(1 if lado==0 else -1)*(d/2+z),base+dy,an,f,h0,mat,False)
-            # Acceso por ambas fachadas en oficinas. Costados sin puerta.
-            acceso=k==0 and (lado==0 or (lado==2 and not vivienda))
-            marco=puerta if acceso else (0,puerta[1])
-            frente(panel,d-2*MURO if lado%2 else w,alto,marco,False,
-                   'Chapa' if industrial else pared,k==0 and estilo==1 and lado==0)
-        if not vivienda:
-            cube(a,b,base+alto-.46,w+.56,d+.56,.44,'Marco',False)
-    cima=piso+alto*pisos
-    if vivienda:
-        subida=H*(.43+.09*estilo)
-        # Faldones inclinados con protección de aleros, sin hojas coplanares.
-        for signo in [-1,1]:
-            vs=[(a+dx,-b+signo*t,cima+subida*(1-t/(d/2))+dh)
-                for dh in (0,.31) for t in (0,d/2+.72) for dx in (-w/2-.75,w/2+.75)]
-            caras=[(0,2,3,1),(4,5,7,6),(0,1,5,4),(2,6,7,3),(0,4,6,2),(1,3,7,5)]
-            mesh('Estructura-col',vs,caras if signo>0 else [f[::-1] for f in caras],indices['Pizarra' if estilo!=3 else 'Chapa'])
-        vs=[(a+dx,-b+dz,cima+h0) for dx in [-w/2,w/2] for dz,h0 in [(-d/2,0),(d/2,0),(0,subida)]]
-        mesh('Detalles',vs,[(2,1,0),(3,4,5)],indices[pared])
-        cube(a-w*.29,b,cima,1.6,1.6,subida+1.65,'Ladrillo',False)
-    else:
-        cube(a,b,cima,w+.7,d+.7,.38,'Chapa' if industrial else 'Alfeizar')
-        cube(a-w*.22,b,cima+.38,5,4,2.3,2)
-        for j in range(5):
-            cube(a-w*.22,b+2.08,cima+.67+j*.35,4,.16,.15,8,False)
-
-def building(a,b,y,w,d,l):
-    random.choice([0,1,3,5])
-    uso='casa' if a==-150 else ('nave' if b<0 else 'oficina')
-    bloque(a,b,y,w,d,1 if uso!='oficina' else max(1,round(l/OFICINA)),uso)
-
 # El GLB normalizado se instancia con sus dimensiones de parcela en Godot.
 modulos=[]
 def modulo(nombre,a,b,y,w,d,l,giro=0,solido=True):
@@ -326,19 +278,6 @@ def modulo(nombre,a,b,y,w,d,l,giro=0,solido=True):
         rx=math.ceil((abs(math.cos(giro))*w+abs(math.sin(giro))*d)/2)+4
         rz=math.ceil((abs(math.cos(giro))*d+abs(math.sin(giro))*w)/2)+4
         mask[1024+round(b)-rz:1025+round(b)+rz,1024+round(a)-rx:1025+round(a)+rx,1]=255
-
-def house(a,b,y):
-    giro = random.choice([0,0,1,2,3])*math.pi/2
-    w = random.choice([14,16,17])
-    d = random.choice([12,14,15])
-    l = random.choice([7,8,9])
-    variante = random.choice(['casa_a','casa_b','casa_c','casa_d'])
-    extra = random.choice([0,.3,.6,.9,1.2,1.5])
-    bloque(a,b,y,w,d,1,'casa',ord(variante[-1])-97)
-
-def manzana(a,b,w,d,l):
-    random.choice([0,1,3,5])
-    bloque(a,b,6,w,d,max(1,round(l/OFICINA)),'oficina',(a+b)%4)
 
 def plaza(a,b,y):
     cube(a,b,y-.7,32,23,.81,0)
@@ -358,37 +297,10 @@ def ruina(a,b,y):
         cube(a+random.uniform(-9,9),b+random.uniform(-8,8),y+.45,
              random.uniform(2,5),random.uniform(1,4),random.uniform(.6,3),random.choice([0,1,3]),True,i)
 
-for a in [-145,-75,435,505,575]:
-    for b in [-9,81,171,261,351]:
-        if a==435 and b==171:
-            building(a,b,6,46,32,19)
-            building(a+12,b-19,6,18,17,31)
-            cube(a-13,b+16.3,16,8,.6,2,9,False)
-            cube(a-13,b+16.3,13,2,.6,8,9,False)
-            for i in range(13):
-                cube(a+random.uniform(-20,20),b+random.uniform(18,29),6,4,3,random.uniform(.6,3),0,True,i)
-        else:
-            for dz in [-18,18]:
-                u,v = a+random.randint(-4,4), b+dz+random.randint(-2,2)
-                tipo = random.random()
-                if tipo<.15:
-                    plaza(u,v,6)
-                elif tipo<.26:
-                    ruina(u,v,6)
-                else:
-                    w,d = random.randint(22,37),random.randint(18,27)
-                    if random.random()<.35:
-                        w,d = d,min(w,27)
-                    manzana(u,v,w,d,random.randint(26,108) if a>0 else random.randint(12,42))
-    if a in (435,505):
-        export('manzanas_'+str(a))
-for b in [-9,81,171,261]:
-    for a in [656,706,739]:
-        for offset in [-18,18]:
-            if random.random()<.78:
-                house(a+random.randint(-1,1),b+offset+random.randint(-4,4),6)
+plaza(-145,10,6)
+ruina(-75,105,6)
 for a in [490,579,618]:
-    bloque(a,492,5,29,42,1,'nave')
+
 
     for i in [-1,1]:
         x0=a+8*i
@@ -403,30 +315,7 @@ for a in [490,579,618]:
     for i in range(6):
         cube(a-12+i*4,580,5,.17,10,.04,7,False)
 export('centro_urbano')
-for a in range(-667,-277,60):
-    for b in range(366,696,60):
-        if abs(a+607)+abs(b-606)<110:
-            continue
-        for da in [-13,13]:
-            base = b+random.randint(-8,8)
-            if (a,b) in [(-667,546),(-547,546),(-607,486)]:
-                random.choice([0,1,3,5])
-                mask[b+1024-14:b+1024+17,a+da+1024-12:a+da+1024+13,1]=255
-            else:
-                if random.random()<.83:
-                    house(a+da,base,6)
-random.choice([0,1,3,5])
-mask[1024+591:1024+637,1024-622:1024-591,1]=255
-for a in range(-697,-277,60):
-    for b in range(336,696,60):
-        for lado in [-1,1]:
-            offset=lado*(6+ACERA/2)
-            cube(a+30,b+offset,5.7,48,ACERA,.30+BORDILLO,'Bordillo')
-            cube(a+offset,b+30,5.7,ACERA,48-2*ACERA,.30+BORDILLO,'Bordillo')
-export('barrio_viejo')
-for a in [-735,-680,-574,-520]:
-    for b in [-48,104]:
-        bloque(a,b,6,39,73,1,'nave')
+
 for a in [-598,-530]:
     cube(a,8,6,2,41,5,2)
 cube(-564,-12,6,70,2,5,2)
@@ -437,7 +326,7 @@ for a in [-755,-721,-688]:
     cube(a,-85,49,6.2,6.2,2,5,False)
 # Terminal de mercancías. Portones, muelles de carga, pilas y topes.
 for b in [-5,83]:
-    bloque(-792,b,6,26,35,1,'nave')
+
     cube(-775,b,5.75,8,35,1.34,0)
     for k in [-11,0,11]:
 
@@ -465,9 +354,6 @@ for a,b,c,d in [(-625,120,-625,-91),(-625,-91,-495,-166),(-495,-166,-356,-166)]:
     for t in np.arange(0,1,2/length):
         cube(a+t*(c-a),b+t*(d-b),6,.34,3,.09,8,False,theta)
 export('zona_industrial')
-for a,b in [(-140,566),(-105,605),(-92,563),(-135,610)]:
-    house(a,b,4)
-export('suburbios_sur')
 def barra(p,q,r,m=2,solid=False,n=6):
     """Perfil tubular entre centros, en orden X,Z,altura."""
     from mathutils import Vector
@@ -528,14 +414,11 @@ def claro(a,b):
     suelo = h[j+1018:j+1031,i+1018:i+1031]
     return i,j,float(suelo.min())-1,float(suelo.max())+.56
 
-building(-150,-631,179,18,9,7)
 # El acceso llega por el este. La torre queda al suroeste del refugio.
 assert not mask[408:421,841:854,0].any()
 cube(-177,-610,175,11,11,5,0)
 mast(-177,-610,180,60)
 # Complejo de refrigeración de la costa noreste.
-for a in [515,562,609]:
-    building(a,-445,9,33,42,17)
 for a in [533,603]:
     for i in range(12):
         w=20+.21*(i-8)**2
@@ -543,7 +426,7 @@ for a in [533,603]:
 # Los árboles se distribuyen por sectores en Godot, sin geometría duplicada.
 export('estacion_norte')
 meta['torres'] = [[-177,180,-610,60]]
-for a,b in [(-703,681),(690,344),(-538,-625),(694,-486)]:
+for a,b in [(-703,681),(630,344),(-538,-625),(694,-486)]:
     a,b,base,y=claro(a,b)
     cube(a,b,base,12,12,y-base,0)
     mast(a,b,y,72)
@@ -613,32 +496,15 @@ for j in range(9):
 cube(-353,-166,6,1,10,9,6)
 for i in range(12):
     cube(-353.6,-166,6.4+.7*i,.35,10,.18,2,False)
-# Sala de bombas. Ventanas retranqueadas dentro de marcos de acero.
-cube(-402,-188,5,29,12,10,3)
-cube(-402,-188,14.98,30,13,.62,2)
-cube(-402,-188,5,29.6,12.6,2,0)
-for a in [-414,-409,-404,-399,-394,-389]:
-    cube(a,-181.8,10,3.67,.47,3.15,6,False)
-    for dx in [-1.86,0,1.86]:
-        cube(a+dx,-181.48,9.91,.24,.36,3.5,2,False)
-    for y in [9.82,13.21]:
-        cube(a,-181.53,y,4,.68,.25,0,False)
-
-cube(-416.76,-188,6,.64,5.4,6.4,8)
-for j in range(8):
-    cube(-417.14,-188,6.33+j*.73,.22,5.54,.15,2,False)
-for a in [-415,-389]:
-    barra((a,-181.41,6),(a,-181.41,15.2),.21,8)
-barra((-416,-181.45,15.13),(-388,-181.45,15.13),.25,8)
 for a in [-408,-399]:
-    modulo('silo',a,-188,15.6,7,7,5)
+    modulo('silo',a,-188,15.93,7,7,5)
     modulo('tubo',a,-201,7.15,16,1.7,1.7,math.pi/2,False)
     for b in [-196,-202,-208]:
         cube(a,b,height(a,b)-1,2.2,.52,8-height(a,b),0)
         barra((a,b-.15,8),(a,b+.15,8),1,2)
     barra((a,-209,8),(a,-209,height(a,-209)-1),.85,8)
 modulo('union',-400,-166,17.5,2.6,7,1.7,math.pi/2,False)
-modulo('chimenea',-391,-188,15.6,3,3,9)
+modulo('chimenea',-391,-188,15.93,3,3,9)
 modulo('tubo',-401,-166,17.5,13,1,1,math.pi/2,False)
 export('cantera_oculta')
 axis=list(range(0,N,8))+[N-1]
@@ -647,18 +513,39 @@ mesh('Respaldo-col',[(a-1024,1024-b,float(h[b,a])) for b in axis for a in axis],
      [(k,k+n,k+n+1,k+1) for k in range(n*(n-1)) if k%n<n-1],10)
 export('terreno_preview')
 
-# Interiores abiertos conservan sus muros, suelo y rampa originales.
-modulo('mesa',-601,609.5,6.12,*cotas_prop('mesa'))
-modulo('estante',-612,598.2,6.12,5,1.6,5.5)
-modulo('cama',-601,601,6.12,*cotas_prop('cama'))
-modulo('tablones',-613,609.4,6.12,5,2,.9)
 for lado in (-1,1):
-    modulo('banco',-564+lado*13,1,6.6,*cotas_prop('banco'))
-    modulo('estante',-564+lado*13,-4.9,6.6,8,2,6.8)
     modulo('tubo',-564+lado*12,18.94,16.25,11,1,1,0,False)
 modulo('silo',-591,5,6,8,9,10)
 
 (ROOT/'recursos/modulos_isla.json').write_text(json.dumps(modulos,indent=1)+'\n')
+from parcelas import plan
+huellas=plan(ROOT,mask,height,cube)
+export('patios')
+# Recortar el bordillo contra las parcelas, también en las seis casas con porche.
+def acera(x,z,w,d):
+    piezas=[(x-w/2,z-d/2,x+w/2,z+d/2)]
+    for a,b,c,e in huellas:
+        if abs(a-x)>(w+c)/2+.2 or abs(b-z)>(d+e)/2+.2:
+            continue
+        resto=[]
+        for a0,b0,a1,b1 in piezas:
+            u,v=max(a0,a-c/2-.12),max(b0,b-e/2-.12)
+            r,t=min(a1,a+c/2+.12),min(b1,b+e/2+.12)
+            if u<r and v<t:
+                resto.extend([(a0,b0,u,b1),(r,b0,a1,b1),(u,b0,r,v),(u,t,r,b1)])
+            else:
+                resto.append((a0,b0,a1,b1))
+        piezas=resto
+    for u,v,r,t in piezas:
+        if min(r-u,t-v)>.05:
+            cube((u+r)/2,(v+t)/2,5.7,r-u,t-v,.30+BORDILLO,'Bordillo')
+for a in range(-697,-277,60):
+    for b in range(336,696,60):
+        for lado in [-1,1]:
+            offset=lado*(6+ACERA/2)
+            acera(a+30,b+offset,48,ACERA)
+            acera(a+offset,b+30,ACERA,48-2*ACERA)
+export('barrio_viejo')
 png('mapa_mascaras.png',mask,8,2)
 
 (ROOT/'recursos/escala_isla.json').write_text(json.dumps(dict(altura=H,auto=AUTO,bordillo=BORDILLO,

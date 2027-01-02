@@ -1,6 +1,5 @@
 [gd_scene format=3]
-[ext_resource type="PackedScene" path="res://modelos/mundo/manzanas_505.glb" id="manzanas_505"]
-[ext_resource type="PackedScene" path="res://modelos/mundo/manzanas_435.glb" id="manzanas_435"]
+[ext_resource type="Script" path="res://scripts/mundo/gestor_streaming_interiores.gd" id="distrito"]
 [ext_resource type="Script" path="res://scripts/mundo/poblador_props.gd" id="props"]
 [ext_resource type="PackedScene" path="res://modelos/mundo/interiores/casa_prologo_interior.glb" id="int0"]
 [ext_resource type="PackedScene" path="res://modelos/mundo/interiores/casa_suburbana_interior_a.glb" id="int1"]
@@ -25,7 +24,7 @@
 [ext_resource type="PackedScene" path="res://modelos/mundo/centro_urbano.glb" id="centro_urbano"]
 [ext_resource type="PackedScene" path="res://modelos/mundo/estacion_norte.glb" id="estacion_norte"]
 [ext_resource type="PackedScene" path="res://modelos/mundo/puentes_carreteras.glb" id="puentes_carreteras"]
-[ext_resource type="PackedScene" path="res://modelos/mundo/suburbios_sur.glb" id="suburbios_sur"]
+[ext_resource type="PackedScene" path="res://modelos/mundo/patios.glb" id="patios"]
 [ext_resource type="PackedScene" path="res://modelos/mundo/terreno_preview.glb" id="terreno_preview"]
 [ext_resource type="PackedScene" path="res://modelos/mundo/torres_radio.glb" id="torres_radio"]
 [ext_resource type="PackedScene" path="res://modelos/mundo/zona_industrial.glb" id="zona_industrial"]
@@ -125,9 +124,7 @@ cast_shadow = 0
 [node name="BlockoutMundo" type="Node3D" parent="."]
 script = ExtResource("acabados")
 
-[node name="manzanas_435" parent="BlockoutMundo" instance=ExtResource("manzanas_435")]
 
-[node name="manzanas_505" parent="BlockoutMundo" instance=ExtResource("manzanas_505")]
 
 [node name="barrio_viejo" parent="BlockoutMundo" instance=ExtResource("barrio_viejo")]
 
@@ -139,7 +136,7 @@ script = ExtResource("acabados")
 
 [node name="puentes_carreteras" parent="BlockoutMundo" instance=ExtResource("puentes_carreteras")]
 
-[node name="suburbios_sur" parent="BlockoutMundo" instance=ExtResource("suburbios_sur")]
+[node name="patios" parent="BlockoutMundo" instance=ExtResource("patios")]
 
 [node name="torres_radio" parent="BlockoutMundo" instance=ExtResource("torres_radio")]
 
@@ -196,25 +193,28 @@ position = Vector3(-607,6,606)
 position = Vector3(-564,6,6)
 
 [node name="Casa00" parent="Interiores" instance=ExtResource("int1")]
-position = Vector3(-680,6,546)
+position = Vector3(-681,6,546)
 
 [node name="Casa01" parent="Interiores" instance=ExtResource("int2")]
-position = Vector3(-654,6,546)
+position = Vector3(-653,6,546)
 
 [node name="Casa10" parent="Interiores" instance=ExtResource("int2")]
-position = Vector3(-560,6,546)
+position = Vector3(-561,6,546)
 
 [node name="Casa11" parent="Interiores" instance=ExtResource("int1")]
-position = Vector3(-534,6,546)
+position = Vector3(-533,6,546)
 
 [node name="Casa20" parent="Interiores" instance=ExtResource("int1")]
-position = Vector3(-620,6,486)
+position = Vector3(-621,6,486)
 
 [node name="Casa21" parent="Interiores" instance=ExtResource("int2")]
-position = Vector3(-594,6,486)
+position = Vector3(-593,6,486)
 
 [node name="Arquitectura" type="Node3D" parent="."]
 script = ExtResource("cc0")
 
 [node name="PaisajeSonoro" type="Node" parent="."]
 script = ExtResource("sonido")
+
+[node name="Distrito" type="Node3D" parent="."]
+script = ExtResource("distrito")

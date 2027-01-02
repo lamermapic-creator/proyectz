@@ -14,17 +14,14 @@ const FUENTES = {
 	"banco": preload("res://modelos/mundo/props/banco.glb"),
 	"barril": preload("res://modelos/mundo/props/barril.glb"),
 	"cama": preload("res://modelos/mundo/props/cama.glb"),
-	"camioneta": preload("res://modelos/mundo/props/camioneta.glb"),
 	"estante": preload("res://modelos/mundo/props/estante.glb"),
 	"farola": preload("res://modelos/mundo/props/farola.glb"),
-	"furgon": preload("res://modelos/mundo/props/furgon.glb"),
 	"mesa": preload("res://modelos/mundo/props/mesa.glb"),
 	"piedra_a": preload("res://modelos/mundo/props/piedra_a.glb"),
 	"piedra_b": preload("res://modelos/mundo/props/piedra_b.glb"),
 	"piedra_c": preload("res://modelos/mundo/props/piedra_c.glb"),
 	"poste": preload("res://modelos/mundo/props/poste.glb"),
 	"restos": preload("res://modelos/mundo/props/restos.glb"),
-	"sedan": preload("res://modelos/mundo/props/sedan.glb"),
 	"tablones": preload("res://modelos/mundo/props/tablones.glb"),
 	"tronco": preload("res://modelos/mundo/props/tronco.glb"),
 	"valla": preload("res://modelos/mundo/props/valla.glb"),
@@ -43,8 +40,6 @@ static func malla(nombre: String) -> Mesh:
 			tipo = "piedra"
 		elif nombre in ["tronco","mesa","estante","banco","tablones","cama","valla"]:
 			tipo = "madera"
-		elif nombre in ["sedan","camioneta","furgon"]:
-			tipo = "carroceria"
 		if not acabados.has(tipo):
 			var mat := ShaderMaterial.new()
 			mat.shader = preload("res://shaders/patina_isla.gdshader")

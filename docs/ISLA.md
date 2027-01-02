@@ -4,6 +4,8 @@ Abrir `res://escenas/mundo/isla_principal.tscn` en Godot 4.7.2 y ejecutar con **
 
 El jugador aparece en (-607, 10.6, 634), frente al porche del prólogo en Barrio Viejo. La moto está seis unidades al este y una al sur. Acercarse y pulsar **F**. Para inspeccionar la isla, pulsar **F7** o **F8** (el editor puede reservar F8 para detener la partida). Usar el ratón para mirar, WASD para volar, E/Q para subir o bajar y Mayús para acelerar. Repetir la tecla de inspección para volver.
 
+Ver [densidad, pruebas de Jolt y expansión](DENSIDAD_ISLA.md) para la revisión actual. Las vistas siguientes documentan fases anteriores.
+
 [Vista aérea](capturas/isla-aerea.png) · [Aparición en Barrio Viejo](capturas/isla-barrio.png) · [Interior del prólogo](capturas/isla-casa.png) · [Acceso al taller de Elena](capturas/isla-taller.png)
 
 [Cantera](capturas/isla-revision-cantera.png) · [Torre](capturas/isla-revision-torre.png) · [Bombeo](capturas/isla-revision-portal.png) · [Pavimento](capturas/isla-revision-suelo.png) · [Centro](capturas/isla-revision-centro.png) · [Calle](capturas/isla-revision-calle.png) · [Patio de carga](capturas/isla-revision-patio.png)
@@ -72,7 +74,7 @@ Terrain3D proyecta en laderas y aplica variación de baja frecuencia y doble esc
 
 ## Interiores y controles de edición
 
-Entrar por la puerta abierta frente al inicio. Hay otras seis casas transitables, cuatro en Z = 546 y dos en Z = 486. El taller de Elena se abre hacia el sur. Conducir en dirección norte por X = -564 desde Z = 31 para entrar por la rampa. Las fachadas del centro urbano y de los suburbios del sur siguen siendo exteriores.
+Entrar por la puerta abierta frente al inicio. El distrito tiene 195 edificios transitables. Las seis casas de porche se distribuyen alrededor del prólogo, cuatro en Z = 546 y dos en Z = 486. El taller de Elena se abre hacia el sur. Conducir en dirección norte por X = -564 desde Z = 31 para entrar por la rampa. Las fachadas del centro urbano y de los suburbios del sur siguen siendo exteriores.
 
 Los nodos **PobladorProps** y **VegetacionMundo** se inicializan solos. No hay que pulsar nada. Para reconstruir los objetos de carretera en el editor usar **PobladorProps → Regenerar**. El entorno submarino sigue a la cámara activa cuando su coordenada Y baja de cero y restaura el entorno previo al emerger. Con F7 y Q se puede inspeccionar el río sin mover al jugador.
 
@@ -96,7 +98,7 @@ La casa del prólogo queda en (-607, 6, 606). El taller de Elena está en (-564,
 ## Archivos y regeneración
 
 - `tools/blender/generar_isla.py` crea geometría y mapas con semillas fijas. El plano usa studs. Se preservan las dimensiones y velocidades propias del jugador y de la moto de Proyecto Z, originalmente en studs.
-- `modelos/mundo/` contiene centro_urbano, barrio_viejo, zona_industrial, suburbios_sur, estacion_norte, torres_radio, puentes_carreteras, cantera_oculta y terreno_preview en GLB con sus ajustes de importación. Las mallas -col generan geometría estática en capa 1.
+- `modelos/mundo/` contiene centro_urbano, barrio_viejo, zona_industrial, patios, arquitectura/cascarones, interiores, estacion_norte, torres_radio, puentes_carreteras, cantera_oculta y terreno_preview en GLB con sus ajustes de importación. Las mallas -col generan geometría estática en capa 1.
 - `texturas/mundo/` incluye isla_heightmap.exr en studs (canal R de 32 bits), isla_heightmap_16bit.png normalizado entre -20 y 180, suelo.png y grano.png.
 - `recursos/terrain_data/` contiene isla_meta.json y las regiones .res de 256 × 256. Cada píxel representa un stud. La silueta y los hitos se estimaron a partir de la perspectiva de referencia.
 - `scripts/mundo/isla.gd` activa la cámara y selecciona un solo suelo al iniciar. Si faltan regiones, sustituye Terrain3D por la malla de respaldo de menor resolución.
@@ -106,16 +108,17 @@ Con el editor cerrado, desde la raíz, estos comandos regeneran los recursos y s
 
 ```sh
 # Los escaneos y módulos CC0 ya están preparados. Ver creditos_assets.md.
-python3 tools/blender/silueta_frondosa.py
+# Conservar árboles, torres, vehículos y los demás recursos ya aprobados.
 blender --background --python tools/blender/generar_isla.py
-blender --background --python tools/blender/generar_vegetacion.py
-blender --background --python tools/blender/generar_props.py
+blender --background --python tools/blender/generar_cascarones.py
+blender --background --python tools/blender/generar_mobiliario.py
 blender --background --python tools/blender/generar_edificios_interiores.py
 godot --headless --editor --import
 godot --headless -s scripts/mundo/hornear_isla.gd
 godot --headless --fixed-fps 60 -s tests/isla_principal.gd
 godot --headless --fixed-fps 60 -s tests/interiores_isla.gd
 godot --headless --fixed-fps 60 -s tests/mapa_isla.gd
+godot --headless --fixed-fps 60 -s tests/densidad_isla.gd
 ```
 
 La síntesis de materiales utiliza NumPy, SciPy y Pillow. Si cambia la máscara o el relieve, reabrir la escena después del horneado y activar **VegetacionMundo → Regenerar** una vez para reemplazar `recursos/vegetacion_isla.res`. Si falta la caché, el generador calcula las posiciones al abrir. Validar con `godot --headless --fixed-fps 60 -s tests/biomas_isla.gd`. La prueba compara las alturas del EXR con las regiones, comprueba la pintura y repite la distribución.
