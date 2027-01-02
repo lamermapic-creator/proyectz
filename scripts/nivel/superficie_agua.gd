@@ -20,6 +20,8 @@ var _atenuacion := PackedFloat32Array()
 var _vecinas := PackedInt32Array()
 var _pesos := PackedVector2Array()
 var _agua := PackedByteArray()
+var _primera_celda := Vector2i.ZERO
+var _ultima_celda := Vector2i.ZERO
 var _minimo := Vector2.ZERO
 var _maximo := Vector2.ZERO
 var _corriente := Vector2.ZERO
@@ -82,11 +84,20 @@ func enfocar(punto: Vector2) -> void:
 
 
 func _calcular_bordes() -> void:
+	_primera_celda = Vector2i(CELDAS,CELDAS)
+	_ultima_celda = Vector2i.ZERO
 	for y in CELDAS:
 		for x in CELDAS:
 			var i := y * CELDAS + x
 			var p := origen + Vector2(x, y) * PASO
 			_agua[i] = int(p.x >= _minimo.x and p.x <= _maximo.x and p.y >= _minimo.y and p.y <= _maximo.y)
+			if _agua[i]:
+				_primera_celda = _primera_celda.min(Vector2i(x,y))
+				_ultima_celda = _ultima_celda.max(Vector2i(x+1,y+1))
+			else:
+				# Los dos buffers deben quedar a cero al alternar el paso.
+				_siguiente[i] = 0.0
+				_altura[i] = 0.0
 			var distancia := minf(minf(p.x - _minimo.x, _maximo.x - p.x), minf(p.y - _minimo.y, _maximo.y - p.y))
 			var borde := mini(mini(x, CELDAS - 1 - x), mini(y, CELDAS - 1 - y))
 			# La franja absorbente solo existe si el campo acaba antes que el agua.
@@ -172,24 +183,25 @@ func _resolver() -> void:
 	const PRESION := 1.0 / (PASO * PASO) * 35.0 * 0.94 * INTERVALO
 	var maximo := 0.0
 	var arrastre := _corriente * (INTERVALO / PASO)
-	for i in CELDAS * CELDAS:
-		if _agua[i] == 0:
-			_siguiente[i] = 0.0
-			continue
-		var indice := i * 4
-		var h := _altura[i]
-		var izq := _altura[_vecinas[indice]]
-		var der := _altura[_vecinas[indice + 1]]
-		var arriba := _altura[_vecinas[indice + 2]]
-		var abajo := _altura[_vecinas[indice + 3]]
-		var laplaciano := izq + der + arriba + abajo - 4.0 * h
-		var v := (_velocidad[i] + laplaciano * PRESION) * _atenuacion[i] * 0.952
-		_velocidad[i] = v
-		var conv := (h - izq if arrastre.x > 0.0 else der - h) * arrastre.x
-		conv += (h - arriba if arrastre.y > 0.0 else abajo - h) * arrastre.y
-		var nivel := (h + v * INTERVALO - conv) * _atenuacion[i]
-		_siguiente[i] = nivel
-		maximo = maxf(maximo, absf(nivel))
+	# El canal y la piscina delimitan rectángulos. Recorrer únicamente sus filas mojadas.
+	for y in range(_primera_celda.y, _ultima_celda.y):
+		var fila := y * CELDAS
+		for i in range(fila + _primera_celda.x, fila + _ultima_celda.x):
+			var indice := i * 4
+			var h := _altura[i]
+			var izq := _altura[_vecinas[indice]]
+			var der := _altura[_vecinas[indice + 1]]
+			var arriba := _altura[_vecinas[indice + 2]]
+			var abajo := _altura[_vecinas[indice + 3]]
+			var laplaciano := izq + der + arriba + abajo - 4.0 * h
+			var atenuacion := _atenuacion[i]
+			var v := (_velocidad[i] + laplaciano * PRESION) * atenuacion * 0.952
+			_velocidad[i] = v
+			var conv := (h - izq if arrastre.x > 0.0 else der - h) * arrastre.x
+			conv += (h - arriba if arrastre.y > 0.0 else abajo - h) * arrastre.y
+			var nivel := (h + v * INTERVALO - conv) * atenuacion
+			_siguiente[i] = nivel
+			maximo = maxf(maximo, absf(nivel))
 	var tmp := _altura
 	_altura = _siguiente
 	_siguiente = tmp

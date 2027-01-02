@@ -36,6 +36,7 @@ var _contactos := {}
 var _estelas: Array[Vector4] = []
 var _perfiles_estela: Array[Vector4] = []
 var _emisores := {}
+var _estelas_publicadas := false
 var _formas_contacto := {}
 var _sumergidos := {}
 var _cuerpos: Array[PhysicsBody3D] = []
@@ -696,6 +697,11 @@ func _cerrar_estela(id: int) -> void:
 
 
 func _publicar_estelas(reloj_visual: float) -> void:
+	if _emisores.is_empty() and _estelas.is_empty():
+		if _estelas_publicadas:
+			_material.set_shader_parameter("estelas_activas", 0)
+			_estelas_publicadas = false
+		return
 	for id in _emisores.keys():
 		var emisor: Dictionary = _emisores[id]
 		if emisor.cuerpo.get_ref() == null or reloj_visual - float(emisor.frente.z) > 0.22:
@@ -726,6 +732,7 @@ func _publicar_estelas(reloj_visual: float) -> void:
 			continue
 		frentes.append(frente)
 		formas.append(_perfiles_estela[i])
+	_estelas_publicadas = not frentes.is_empty()
 	_material.set_shader_parameter("estelas_activas", frentes.size())
 	if not frentes.is_empty():
 		frentes.resize(MAX_ESTELAS)
