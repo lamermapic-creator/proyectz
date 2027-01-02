@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c2ceil0ylvydi"
-path="res://.godot/imported/manzanas_435.glb-3f8b93096fd5d95090d4180a40b01b5c.scn"
+uid="uid://4bg6js4clenm"
+path="res://.godot/imported/kit.glb-d2f2d6c8c87af813440724dd021c9cf0.scn"
 
 [deps]
 
-source_file="res://modelos/mundo/manzanas_435.glb"
-dest_files=["res://.godot/imported/manzanas_435.glb-3f8b93096fd5d95090d4180a40b01b5c.scn"]
+source_file="res://modelos/mundo/interiores/kit.glb"
+dest_files=["res://.godot/imported/kit.glb-d2f2d6c8c87af813440724dd021c9cf0.scn"]
 
 [params]
 

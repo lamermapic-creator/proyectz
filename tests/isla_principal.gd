@@ -20,7 +20,7 @@ func probar():
 	comprobar(terreno.data.get_region_count() == 64 and not isla.has_node("Respaldo"), "Regiones y respaldo")
 	comprobar(terreno.collision_layer == 1, "Capa Terrain3D")
 	var bloques := isla.get_node("BlockoutMundo")
-	comprobar(bloques.get_child_count() == 11 and bloques.has_node("AsfaltoBarrio") and bloques.has_node("manzanas_435") and bloques.has_node("manzanas_505"), "Diez conjuntos")
+	comprobar(bloques.get_child_count() == 9 and bloques.has_node("AsfaltoBarrio") and bloques.has_node("patios") and isla.has_node("Distrito"), "Conjuntos y distrito modular")
 	for bloque in bloques.get_children():
 		if bloque.name == "AsfaltoBarrio":
 			continue

@@ -1,5 +1,9 @@
 # 0.0.0.1.05 · Pre Pre Pre Alpha
 
+## Isla · Distrito e interiores
+
+195 edificios accesibles, 268 plantas y cuatro vehículos dañados aportados por el equipo. Se corrigieron las cubiertas, las separaciones entre casas y los bordillos que atravesaban los muros. Las plantas se amueblan según la distancia a la cámara. [Auditoría y pruebas](docs/DENSIDAD_ISLA.md).
+
 ## Isla · Medidas y materiales
 
 Puertas, vidrios, cubiertas, contenedores, vehículos y muebles a escala del jugador. Nuevo talud norte con guardarraíles, transición costera y filtro de pendientes. Ver [medidas y pruebas](docs/ISLA.md).

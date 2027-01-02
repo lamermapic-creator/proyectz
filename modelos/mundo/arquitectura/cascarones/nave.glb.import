@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ceocf813ut8oc"
-path="res://.godot/imported/manzanas_505.glb-f369f534976e0d4d90b7cf6cb540599f.scn"
+uid="uid://cdscgl8qf41l0"
+path="res://.godot/imported/nave.glb-5f8a5728a5b19c811cc96ba536473dca.scn"
 
 [deps]
 
-source_file="res://modelos/mundo/manzanas_505.glb"
-dest_files=["res://.godot/imported/manzanas_505.glb-f369f534976e0d4d90b7cf6cb540599f.scn"]
+source_file="res://modelos/mundo/arquitectura/cascarones/nave.glb"
+dest_files=["res://.godot/imported/nave.glb-5f8a5728a5b19c811cc96ba536473dca.scn"]
 
 [params]
 

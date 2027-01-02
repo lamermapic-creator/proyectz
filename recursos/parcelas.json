@@ -1,0 +1,1668 @@
+{
+ "metro": 3.2258064516129035,
+ "paso": 3.548387096774194,
+ "h": 5.961683,
+ "muro": 0.7096774193548387,
+ "tramo": 4.41164542,
+ "recorrido": 10.134861100000002,
+ "tipos": {
+  "estuco": {
+   "w": 19,
+   "d": 18,
+   "plantas": 1,
+   "alto": 10.7310294,
+   "luz": 3.27892565,
+   "azotea": false
+  },
+  "ladrillo": {
+   "w": 18,
+   "d": 19,
+   "plantas": 1,
+   "alto": 10.7310294,
+   "luz": 3.27892565,
+   "azotea": false
+  },
+  "cabana": {
+   "w": 17,
+   "d": 14,
+   "plantas": 1,
+   "alto": 10.7310294,
+   "luz": 3.27892565,
+   "azotea": false
+  },
+  "granja": {
+   "w": 23,
+   "d": 20,
+   "plantas": 1,
+   "alto": 10.7310294,
+   "luz": 3.27892565,
+   "azotea": false
+  },
+  "pareada": {
+   "w": 20,
+   "d": 21,
+   "plantas": 1,
+   "alto": 10.7310294,
+   "luz": 3.27892565,
+   "azotea": false
+  },
+  "tienda": {
+   "w": 19,
+   "d": 22,
+   "plantas": 1,
+   "alto": 12.5195343,
+   "luz": 6.5578513,
+   "azotea": false
+  },
+  "clinica": {
+   "w": 24,
+   "d": 23,
+   "plantas": 1,
+   "alto": 12.5195343,
+   "luz": 6.5578513,
+   "azotea": false
+  },
+  "diner": {
+   "w": 21,
+   "d": 17,
+   "plantas": 1,
+   "alto": 12.5195343,
+   "luz": 6.5578513,
+   "azotea": false
+  },
+  "escuela": {
+   "w": 35,
+   "d": 23,
+   "plantas": 1,
+   "alto": 12.5195343,
+   "luz": 6.5578513,
+   "azotea": false
+  },
+  "gasolinera": {
+   "w": 21,
+   "d": 18,
+   "plantas": 1,
+   "alto": 12.5195343,
+   "luz": 6.5578513,
+   "azotea": false
+  },
+  "control": {
+   "w": 13,
+   "d": 13,
+   "plantas": 1,
+   "alto": 10.7310294,
+   "luz": 3.27892565,
+   "azotea": false
+  },
+  "garaje": {
+   "w": 16,
+   "d": 19,
+   "plantas": 1,
+   "alto": 12.5195343,
+   "luz": 8.38709677419355,
+   "azotea": false
+  },
+  "banco": {
+   "w": 32,
+   "d": 29,
+   "plantas": 3,
+   "alto": 12.5195343,
+   "luz": 6.5578513,
+   "azotea": true
+  },
+  "oficinas": {
+   "w": 34,
+   "d": 30,
+   "plantas": 4,
+   "alto": 12.5195343,
+   "luz": 6.5578513,
+   "azotea": false
+  },
+  "apartamentos": {
+   "w": 32,
+   "d": 31,
+   "plantas": 3,
+   "alto": 12.5195343,
+   "luz": 6.5578513,
+   "azotea": false
+  },
+  "central": {
+   "w": 35,
+   "d": 32,
+   "plantas": 5,
+   "alto": 12.5195343,
+   "luz": 6.5578513,
+   "azotea": false
+  },
+  "nave": {
+   "w": 38,
+   "d": 46,
+   "plantas": 1,
+   "alto": 17.885049,
+   "luz": 8.38709677419355,
+   "azotea": false
+  },
+  "hangares": {
+   "w": 32,
+   "d": 39,
+   "plantas": 1,
+   "alto": 17.885049,
+   "luz": 8.38709677419355,
+   "azotea": false
+  },
+  "taller": {
+   "w": 26,
+   "d": 31,
+   "plantas": 1,
+   "alto": 17.885049,
+   "luz": 8.38709677419355,
+   "azotea": false
+  },
+  "bombeo": {
+   "w": 29,
+   "d": 12,
+   "plantas": 1,
+   "alto": 9.48,
+   "luz": 3.27892565,
+   "azotea": false
+  }
+ },
+ "parcelas": [
+  {
+   "tipo": "central",
+   "x": -137,
+   "z": -22,
+   "y": 6.492,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "apartamentos",
+   "x": -145,
+   "z": 63,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "tienda",
+   "x": -160,
+   "z": 99,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": -130,
+   "z": 102,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "oficinas",
+   "x": -141,
+   "z": 153,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": -131,
+   "z": 188,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "banco",
+   "x": -149,
+   "z": 243,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": -160,
+   "z": 279,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -130,
+   "z": 282,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "central",
+   "x": -145,
+   "z": 333,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "clinica",
+   "x": -160,
+   "z": 369,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": -130,
+   "z": 372,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "oficinas",
+   "x": -79,
+   "z": -27,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "tienda",
+   "x": -90,
+   "z": 9,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "tienda",
+   "x": -60,
+   "z": 12,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "banco",
+   "x": -75,
+   "z": 63,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "central",
+   "x": -71,
+   "z": 153,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": -90,
+   "z": 189,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": -60,
+   "z": 192,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "apartamentos",
+   "x": -79,
+   "z": 243,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "clinica",
+   "x": -90,
+   "z": 279,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -60,
+   "z": 282,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "oficinas",
+   "x": -75,
+   "z": 333,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "escuela",
+   "x": -75,
+   "z": 371,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "central",
+   "x": 431,
+   "z": -27,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": 420,
+   "z": 9,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "tienda",
+   "x": 450,
+   "z": 12,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "apartamentos",
+   "x": 435,
+   "z": 63,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": 420,
+   "z": 99,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": 450,
+   "z": 102,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "oficinas",
+   "x": 439,
+   "z": 153,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "clinica",
+   "x": 420,
+   "z": 189,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": 450,
+   "z": 192,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "banco",
+   "x": 431,
+   "z": 243,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "tienda",
+   "x": 420,
+   "z": 279,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": 450,
+   "z": 282,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "central",
+   "x": 435,
+   "z": 333,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": 420,
+   "z": 369,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": 450,
+   "z": 372,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "oficinas",
+   "x": 501,
+   "z": -27,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": 490,
+   "z": 9,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "tienda",
+   "x": 520,
+   "z": 12,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "banco",
+   "x": 505,
+   "z": 63,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "clinica",
+   "x": 490,
+   "z": 99,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": 520,
+   "z": 102,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "central",
+   "x": 509,
+   "z": 153,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": 519,
+   "z": 188,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "apartamentos",
+   "x": 501,
+   "z": 243,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": 490,
+   "z": 279,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": 520,
+   "z": 282,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "oficinas",
+   "x": 505,
+   "z": 333,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": 490,
+   "z": 369,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": 520,
+   "z": 372,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "central",
+   "x": 571,
+   "z": -27,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "clinica",
+   "x": 560,
+   "z": 9,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "tienda",
+   "x": 590,
+   "z": 12,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "apartamentos",
+   "x": 575,
+   "z": 63,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "tienda",
+   "x": 560,
+   "z": 99,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": 590,
+   "z": 102,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "oficinas",
+   "x": 579,
+   "z": 153,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": 560,
+   "z": 189,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": 590,
+   "z": 192,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "banco",
+   "x": 571,
+   "z": 243,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": 560,
+   "z": 279,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": 590,
+   "z": 282,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "central",
+   "x": 575,
+   "z": 333,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "clinica",
+   "x": 560,
+   "z": 369,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "diner",
+   "x": 590,
+   "z": 372,
+   "y": 6.09,
+   "barrio": "centro",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": 656,
+   "z": -26,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": 656,
+   "z": 10,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": 656,
+   "z": 82,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": 656,
+   "z": 154,
+   "y": 6.121,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": 656,
+   "z": 190,
+   "y": 6.128,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": 656,
+   "z": 262,
+   "y": 6.183,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": 706,
+   "z": -26,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": 706,
+   "z": 10,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": 706,
+   "z": 82,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": 706,
+   "z": 154,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": 706,
+   "z": 190,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": 706,
+   "z": 262,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": 739,
+   "z": -26,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "pareada",
+   "x": 739,
+   "z": 10,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": 739,
+   "z": 82,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": 739,
+   "z": 154,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "pareada",
+   "x": 739,
+   "z": 190,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": 739,
+   "z": 262,
+   "y": 6.09,
+   "barrio": "este",
+   "giro": 0
+  },
+  {
+   "tipo": "hangares",
+   "x": 490,
+   "z": 491,
+   "y": 5.09,
+   "barrio": "puerto",
+   "giro": 0
+  },
+  {
+   "tipo": "hangares",
+   "x": 579,
+   "z": 491,
+   "y": 5.09,
+   "barrio": "puerto",
+   "giro": 0
+  },
+  {
+   "tipo": "hangares",
+   "x": 618,
+   "z": 491,
+   "y": 5.09,
+   "barrio": "puerto",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -679,
+   "z": 362,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -654,
+   "z": 366,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "granja",
+   "x": -667,
+   "z": 423,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": -679,
+   "z": 486,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -654,
+   "z": 482,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "ladrillo",
+   "x": -679,
+   "z": 610,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -654,
+   "z": 606,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "granja",
+   "x": -667,
+   "z": 663,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -619,
+   "z": 364,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -594,
+   "z": 362,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "ladrillo",
+   "x": -619,
+   "z": 426,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": -594,
+   "z": 420,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "pareada",
+   "x": -607,
+   "z": 543,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": -619,
+   "z": 664,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": -594,
+   "z": 660,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -559,
+   "z": 366,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -534,
+   "z": 366,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "granja",
+   "x": -547,
+   "z": 423,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": -559,
+   "z": 490,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -534,
+   "z": 482,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "escuela",
+   "x": -547,
+   "z": 606,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "granja",
+   "x": -547,
+   "z": 663,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -499,
+   "z": 368,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -474,
+   "z": 362,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "ladrillo",
+   "x": -499,
+   "z": 430,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": -474,
+   "z": 420,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": -499,
+   "z": 482,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -474,
+   "z": 486,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "pareada",
+   "x": -487,
+   "z": 543,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "ladrillo",
+   "x": -499,
+   "z": 606,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -474,
+   "z": 602,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": -499,
+   "z": 668,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": -474,
+   "z": 660,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "gasolinera",
+   "x": -427,
+   "z": 359,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "granja",
+   "x": -427,
+   "z": 423,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": -439,
+   "z": 484,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -414,
+   "z": 482,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -439,
+   "z": 546,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "ladrillo",
+   "x": -414,
+   "z": 540,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "ladrillo",
+   "x": -439,
+   "z": 608,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -414,
+   "z": 606,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "granja",
+   "x": -427,
+   "z": 663,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -379,
+   "z": 362,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -354,
+   "z": 362,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "ladrillo",
+   "x": -379,
+   "z": 424,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": -354,
+   "z": 420,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": -379,
+   "z": 486,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -354,
+   "z": 486,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "escuela",
+   "x": -367,
+   "z": 546,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "ladrillo",
+   "x": -379,
+   "z": 610,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -354,
+   "z": 602,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": -379,
+   "z": 662,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": -354,
+   "z": 660,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -319,
+   "z": 364,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -294,
+   "z": 366,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "granja",
+   "x": -307,
+   "z": 423,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": -319,
+   "z": 488,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -294,
+   "z": 482,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -319,
+   "z": 550,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "ladrillo",
+   "x": -294,
+   "z": 540,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "ladrillo",
+   "x": -319,
+   "z": 602,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -294,
+   "z": 606,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "granja",
+   "x": -307,
+   "z": 663,
+   "y": 6.09,
+   "barrio": "barrio",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": -149,
+   "z": 554,
+   "y": 4.147,
+   "barrio": "sur",
+   "giro": 0
+  },
+  {
+   "tipo": "ladrillo",
+   "x": -149,
+   "z": 613,
+   "y": 4.094,
+   "barrio": "sur",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -120,
+   "z": 554,
+   "y": 4.09,
+   "barrio": "sur",
+   "giro": 0
+  },
+  {
+   "tipo": "ladrillo",
+   "x": -120,
+   "z": 613,
+   "y": 4.094,
+   "barrio": "sur",
+   "giro": 0
+  },
+  {
+   "tipo": "estuco",
+   "x": -91,
+   "z": 554,
+   "y": 4.09,
+   "barrio": "sur",
+   "giro": 0
+  },
+  {
+   "tipo": "pareada",
+   "x": -91,
+   "z": 613,
+   "y": 4.112,
+   "barrio": "sur",
+   "giro": 0
+  },
+  {
+   "tipo": "nave",
+   "x": -735,
+   "z": -45,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "nave",
+   "x": -735,
+   "z": 104,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "taller",
+   "x": -735,
+   "z": 154,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": -735,
+   "z": 7,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -735,
+   "z": 59,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "nave",
+   "x": -680,
+   "z": -45,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "nave",
+   "x": -680,
+   "z": 104,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "taller",
+   "x": -680,
+   "z": 154,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": -680,
+   "z": 7,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -680,
+   "z": 59,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "nave",
+   "x": -574,
+   "z": -45,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "nave",
+   "x": -574,
+   "z": 104,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "taller",
+   "x": -574,
+   "z": 154,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "tienda",
+   "x": -574,
+   "z": 59,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "hangares",
+   "x": -520,
+   "z": -45,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "hangares",
+   "x": -520,
+   "z": 104,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "taller",
+   "x": -520,
+   "z": 154,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "garaje",
+   "x": -520,
+   "z": 59,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "taller",
+   "x": -792,
+   "z": -5,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "taller",
+   "x": -792,
+   "z": 83,
+   "y": 6.09,
+   "barrio": "fabrica",
+   "giro": 0
+  },
+  {
+   "tipo": "hangares",
+   "x": 515,
+   "z": -445,
+   "y": 9.09,
+   "barrio": "norte",
+   "giro": 0
+  },
+  {
+   "tipo": "hangares",
+   "x": 609,
+   "z": -445,
+   "y": 9.09,
+   "barrio": "norte",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": 562,
+   "z": -449,
+   "y": 9.09,
+   "barrio": "norte",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": -153,
+   "z": -625,
+   "y": 180.09,
+   "barrio": "cima",
+   "giro": 0
+  },
+  {
+   "tipo": "bombeo",
+   "x": -402,
+   "z": -188,
+   "y": 6.09,
+   "barrio": "cantera",
+   "giro": 0
+  },
+  {
+   "tipo": "gasolinera",
+   "x": 490,
+   "z": -134,
+   "y": 6.09,
+   "barrio": "ruta",
+   "giro": 0
+  },
+  {
+   "tipo": "granja",
+   "x": 586,
+   "z": -96,
+   "y": 6.09,
+   "barrio": "ruta",
+   "giro": 0
+  },
+  {
+   "tipo": "control",
+   "x": -648,
+   "z": 164,
+   "y": 6.09,
+   "barrio": "ruta",
+   "giro": 0
+  },
+  {
+   "tipo": "cabana",
+   "x": -506,
+   "z": 12,
+   "y": 6.09,
+   "barrio": "ruta",
+   "giro": 0
+  }
+ ]
+}
