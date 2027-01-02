@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cwr2q8f6tlj1b"
-path="res://.godot/imported/suburbios_sur.glb-49a387ebc964ed523b4ec7d1e284a886.scn"
+uid="uid://cv2haadp126lq"
+path="res://.godot/imported/garaje.glb-f6a54b62d2f08b0daa9adf6f43e19433.scn"
 
 [deps]
 
-source_file="res://modelos/mundo/suburbios_sur.glb"
-dest_files=["res://.godot/imported/suburbios_sur.glb-49a387ebc964ed523b4ec7d1e284a886.scn"]
+source_file="res://modelos/mundo/arquitectura/cascarones/garaje.glb"
+dest_files=["res://.godot/imported/garaje.glb-f6a54b62d2f08b0daa9adf6f43e19433.scn"]
 
 [params]
 
