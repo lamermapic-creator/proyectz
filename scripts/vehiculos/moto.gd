@@ -1897,7 +1897,7 @@ func _emisor_motor(nombre: String, posicion: Vector3, alcance: float) -> AudioEs
 func _mezclar_bucle(emisor: AudioEspacial, amplitud: float, nivel: float, tono: float) -> void:
 	if amplitud < 0.009:
 		if emisor.playing:
-			emisor.stop()
+			emisor.detener()
 		return
 	emisor.nivel_fuente_db = nivel + linear_to_db(amplitud)
 	emisor.pitch_scale = tono

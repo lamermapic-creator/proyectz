@@ -11,13 +11,24 @@ var _espera := 0.0
 var _consulta := PhysicsRayQueryParameters3D.new()
 
 
+func _ready() -> void:
+	set_physics_process(false)
+	finished.connect(detener)
+
 func reproducir() -> void:
-	if DisplayServer.get_name() != "headless":
-		play()
+	if DisplayServer.get_name() == "headless":
+		return
+	play()
+	set_physics_process(true)
+
+func detener() -> void:
+	stop()
+	set_physics_process(false)
 
 
 func _physics_process(dt: float) -> void:
-	if not playing or DisplayServer.get_name() == "headless":
+	if not playing:
+		set_physics_process(false)
 		return
 	_espera -= dt
 	if _espera > 0.0:

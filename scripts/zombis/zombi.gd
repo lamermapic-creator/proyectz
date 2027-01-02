@@ -648,6 +648,8 @@ func _sentir_contacto() -> void:
 		_percibir(j.global_position, 1.0, true)
 
 
+const PARTES_VISIBLES := [&"Head", &"UpperTorso", &"LowerTorso"]
+var _consulta_cuerpos := PhysicsRayQueryParameters3D.new()
 var _consulta_visibilidad := PhysicsRayQueryParameters3D.new()
 
 
@@ -769,32 +771,30 @@ func _fraccion_visible(j: Node3D, ojos: Vector3, cuerpos := true) -> float:
 	if r == null:
 		return 0.0
 	var piezas: Dictionary = r.P
-	var q := _rayo_visibilidad(ojos, _no_tapan(j))
+	var excluir := _no_tapan(j)
+	var q := _rayo_visibilidad(ojos, excluir)
 	var espacio := get_world_3d().direct_space_state
 	var vistas := 0
-	for n in ["Head", "UpperTorso", "LowerTorso"]:
+	for n in PARTES_VISIBLES:
 		var nd: Node3D = piezas.get(n)
 		if nd == null:
 			continue
-		q.to = nd.global_position
-		if espacio.intersect_ray(q).is_empty() and not (cuerpos and _zombi_tapa(ojos, nd.global_position)):
+		var destino := nd.global_position
+		q.to = destino
+		if espacio.intersect_ray(q).is_empty() and not (cuerpos and _zombi_tapa(espacio, ojos, destino, excluir)):
 			vistas += 1
 	return vistas / 3.0
 
 
 ## Otro zombi vivo de pie entre los ojos y el punto. El propio, el jugador, la moto y los maniquíes no tapan.
-func _zombi_tapa(ojos: Vector3, destino: Vector3) -> bool:
-	var espacio := get_world_3d().direct_space_state
-	var excluir: Array[RID] = [get_rid()]
-	var j := _jugador()
-	if j is CollisionObject3D:
-		excluir.append((j as CollisionObject3D).get_rid())
-	var m = j.get("moto") if j != null else null
-	if m is CollisionObject3D and is_instance_valid(m):
-		excluir.append((m as CollisionObject3D).get_rid())
-	for _intento in 4:
-		var q := PhysicsRayQueryParameters3D.create(ojos, destino, 4)
-		q.exclude = excluir
+func _zombi_tapa(espacio: PhysicsDirectSpaceState3D, ojos: Vector3, destino: Vector3, excluir: Array[RID]) -> bool:
+	var q := _consulta_cuerpos
+	q.from = ojos
+	q.to = destino
+	q.collision_mask = 4
+	var excluidos := excluir
+	for intento in 4:
+		q.exclude = excluidos
 		var hit := espacio.intersect_ray(q)
 		if hit.is_empty():
 			return false
@@ -803,7 +803,9 @@ func _zombi_tapa(ojos: Vector3, destino: Vector3) -> bool:
 			var otro := col as Zombi
 			if otro != self and otro.vivo() and otro.en_pie():
 				return true
-		excluir.append(hit.rid)
+		if intento == 0:
+			excluidos = excluir.duplicate()
+		excluidos.append(hit.rid)
 	return false
 
 

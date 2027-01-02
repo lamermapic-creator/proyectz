@@ -32,6 +32,7 @@ var generador := Generador.new()
 var edificios: Array[Dictionary] = []
 var pendientes: Array[Dictionary] = []
 var anterior := Vector2.INF
+var metro: float = MAPA.data.metro
 
 func _ready() -> void:
 	var plano: Dictionary = MAPA.data
@@ -92,20 +93,22 @@ func actualizar(foco: Vector3, presupuesto: int):
 		anterior = punto
 		pendientes.clear()
 		for datos in edificios:
-			var distancia := punto.distance_to(Vector2(datos.base.x,datos.base.z))/float(MAPA.data.metro)
-			var cerca := 136. if datos.nivel==2 else 130.
-			var medio := 226. if datos.nivel>=1 else 220.
-			datos.objetivo = 2 if distancia<=cerca else (1 if distancia<=medio else 0)
+			var distancia := punto.distance_squared_to(Vector2(datos.base.x,datos.base.z))
+			var cerca := (136. if datos.nivel==2 else 130.) * metro
+			var medio := (226. if datos.nivel>=1 else 220.) * metro
+			datos.objetivo = 2 if distancia<=cerca*cerca else (1 if distancia<=medio*medio else 0)
 			if datos.nivel!=datos.objetivo:
 				datos.distancia = distancia
 				pendientes.append(datos)
 		pendientes.sort_custom(func(a,b): return a.distancia>b.distancia)
 	for i in mini(presupuesto,pendientes.size()):
 		var datos: Dictionary = pendientes.pop_back()
-		if datos.grupo:
+		datos.nivel = datos.objetivo
+		if datos.nivel==0:
 			datos.grupo.free()
 			datos.grupo = null
-		datos.nivel = datos.objetivo
-		if datos.nivel>0:
+		elif datos.grupo:
+			generador.amueblar(datos.grupo,datos,datos.nivel==2)
+		else:
 			datos.grupo = generador.montar(datos,datos.nivel==2)
 			add_child(datos.grupo,true)

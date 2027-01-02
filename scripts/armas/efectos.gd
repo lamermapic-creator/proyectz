@@ -674,16 +674,19 @@ class RegueroSangre extends MeshInstance3D:
 static func _par_gotas(a: GotaSangre, b: GotaSangre, dt: float) -> void:
 	var delta := b.global_position - a.global_position
 	var contacto := 0.5 * (a.diametro + b.diametro)
-	var d := delta.length()
-	if d > contacto * 1.95 or d < 0.0001:
+	var d2 := delta.length_squared()
+	var alcance := contacto * 1.95
+	if d2 > alcance * alcance or d2 < 0.00000001:
 		return
 	var relativa := b.velocidad - a.velocidad
-	if relativa.length_squared() > 36.0:
+	var velocidad2 := relativa.length_squared()
+	if velocidad2 > 36.0:
 		return
+	var d := sqrt(d2)
 	var ma := a.diametro * a.diametro * a.diametro
 	var mb := b.diametro * b.diametro * b.diametro
 	var peso := mb / (ma + mb)
-	if d < contacto * 0.78 and relativa.length_squared() < 1.44 and ma + mb < 0.018:
+	if d < contacto * 0.78 and velocidad2 < 1.44 and ma + mb < 0.018:
 		# Dos gotas a ambos lados de una chapa fina no pueden fusionarse.
 		var q := PhysicsRayQueryParameters3D.create(a.global_position, b.global_position, 1 | ObjetoDinamico.CAPA)
 		if not a.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
@@ -1456,5 +1459,8 @@ static func sonido(ctx: Node, tipo: String, pos, vol := 1.0, tono := 1.0) -> voi
 		p.max_distance = 650.0
 	raiz.add_child(p)
 	p.global_position = pos
-	p.play()
+	p.reproducir()
+	if not p.playing:
+		p.queue_free()
+		return
 	p.finished.connect(p.queue_free)

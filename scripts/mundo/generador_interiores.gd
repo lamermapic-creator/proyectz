@@ -40,6 +40,8 @@ const MAPAS := {
 }
 var piezas := {}
 var materiales := {}
+var cajas_colision := {}
+var mallas_panel := {}
 var claves := {}
 var cotas: Dictionary = PLANO.data
 
@@ -97,19 +99,24 @@ func acabado(i: int) -> ShaderMaterial:
 
 func solido(padre: StaticBody3D, centro: Vector3, tam: Vector3) -> void:
 	var forma := CollisionShape3D.new()
-	var caja := BoxShape3D.new()
-	caja.size = tam
-	forma.shape = caja
+	if not cajas_colision.has(tam):
+		var caja := BoxShape3D.new()
+		caja.size = tam
+		cajas_colision[tam] = caja
+	forma.shape = cajas_colision[tam]
 	forma.position = centro
 	padre.add_child(forma)
 
 func panel(padre: StaticBody3D, centro: Vector3, tam: Vector3, color: int) -> void:
-	var caja := BoxMesh.new()
-	caja.size = tam
-	caja.material = acabado(color)
+	var clave := Vector4(tam.x,tam.y,tam.z,color)
+	if not mallas_panel.has(clave):
+		var caja := BoxMesh.new()
+		caja.size = tam
+		caja.material = acabado(color)
+		mallas_panel[clave] = caja
 	var visual := MeshInstance3D.new()
 	visual.position = centro
-	visual.mesh = caja
+	visual.mesh = mallas_panel[clave]
 	padre.add_child(visual)
 	if color>=4:
 		solido(padre,centro,tam)
@@ -141,10 +148,23 @@ func montar(datos: Dictionary, completo: bool) -> Node3D:
 		piso.name = "Planta%d" % k
 		piso.position.y = k*datos.medidas.alto
 		raiz.add_child(piso)
-		distribuir(piso,datos,k,completo)
+		montar_tabiques(piso,datos,k)
+		piso.set_meta(&"tabiques",piso.get_child_count())
+	if completo:
+		amueblar(raiz,datos,true)
 	return raiz
 
-func distribuir(piso: StaticBody3D, datos: Dictionary, k: int, completo: bool):
+func amueblar(raiz: Node3D, datos: Dictionary, completo: bool) -> void:
+	for k in raiz.get_child_count():
+		var piso := raiz.get_child(k) as StaticBody3D
+		if completo:
+			montar_muebles(piso,datos,k)
+		else:
+			var tabiques: int = piso.get_meta(&"tabiques")
+			for i in range(piso.get_child_count()-1,tabiques-1,-1):
+				piso.get_child(i).free()
+
+func montar_tabiques(piso: StaticBody3D, datos: Dictionary, k: int) -> void:
 	var m: Dictionary = datos.medidas
 	var w: float = m.w*.5-cotas.muro
 	var d: float = m.d*.5-cotas.muro
@@ -169,8 +189,17 @@ func distribuir(piso: StaticBody3D, datos: Dictionary, k: int, completo: bool):
 			panel(piso,Vector3(lado*(w+margen)*.5,h*.5,.235),Vector3(longitud,h,.036),tinte)
 		if not porche and longitud>5. and layout%2==0:
 			panel(piso,Vector3(lado*(margen+.17),h*.5,corte-.95),Vector3(.32,h,1.56),tinte)
-	if not completo:
-		return
+
+func montar_muebles(piso: StaticBody3D, datos: Dictionary, k: int) -> void:
+	var m: Dictionary = datos.medidas
+	var w: float = m.w*.5-cotas.muro
+	var d: float = m.d*.5-cotas.muro
+	var torre: bool = m.plantas>1
+	var layout: int = (datos.plano+k)%4
+	var margen := maxf(cotas.paso*.5+.22,m.luz*.5+.14)
+	var porche: bool = datos.tipo=="Prologo" or datos.tipo.begins_with("Casa")
+	var cortes := [-.14,0.,.14,0.]
+	var corte: float = 0. if porche else cortes[layout]*d
 	var inicio: float = -w+2*cotas.tramo+.24 if torre else -w
 	panel(piso,Vector3((inicio+w)*.5,.013,0),Vector3(w-inicio,.024,2*d),datos.paleta%4)
 	var rng := RandomNumberGenerator.new()

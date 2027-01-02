@@ -289,8 +289,18 @@ func instanciar(sector: Node3D, lote: Array, malla: Mesh, inicio: float, fin: fl
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = malla
 	mm.instance_count = lote.size()
+	var buffer := PackedFloat32Array()
+	buffer.resize(lote.size()*12)
 	for i in lote.size():
-		mm.set_instance_transform(i,lote[i])
+		var pose: Transform3D = lote[i]
+		var base := i*12
+		for fila in 3:
+			var indice := base + fila*4
+			buffer[indice] = pose.basis.x[fila]
+			buffer[indice+1] = pose.basis.y[fila]
+			buffer[indice+2] = pose.basis.z[fila]
+			buffer[indice+3] = pose.origin[fila]
+	mm.buffer = buffer
 	var nodo := MultiMeshInstance3D.new()
 	nodo.multimesh = mm
 	nodo.visibility_range_begin = inicio

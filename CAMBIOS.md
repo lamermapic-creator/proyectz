@@ -1,5 +1,9 @@
 # 0.0.0.1.05 · Pre Pre Pre Alpha
 
+## Rendimiento
+
+Al cambiar la distancia de carga, la isla conserva los tabiques y carga o retira solo el mobiliario. Comparte las mallas y formas de tamaño idéntico y envía las transformaciones de vegetación por lote. El agua calcula únicamente las filas mojadas y evita publicar estelas vacías repetidamente. La visión zombi reutiliza las consultas físicas. La sangre descarta pares lejanos antes de calcular la distancia y el audio espacial deja de consultar oclusión cuando termina el sonido.
+
 ## Isla · Distrito e interiores
 
 195 edificios accesibles, 268 plantas y cuatro vehículos dañados aportados por el equipo. Se corrigieron las cubiertas, las separaciones entre casas y los bordillos que atravesaban los muros. Las plantas se amueblan según la distancia a la cámara. [Auditoría y pruebas](docs/DENSIDAD_ISLA.md).
